@@ -265,6 +265,7 @@ def _file_problems(rows, listed, unit, ayah_counts, problems):
             "counts.files is %d; the file table holds %d" % (listed, len(rows)))
     seen = set()
     covered = {}
+    qualities = set()
     for quality, part, surah, ayah, path, size, sha256, duration in rows:
         where = "file %s" % (safe_name(path) if _PATH.fullmatch(path)
                              else "with a path that is not valid")
@@ -280,6 +281,7 @@ def _file_problems(rows, listed, unit, ayah_counts, problems):
         if duration is not None and duration < 1:
             problems.append(
                 "%s: duration_ms %d is not positive" % (where, duration))
+        qualities.add(quality)
         if part in ("basmala", "istiadha"):
             if surah is not None or ayah is not None:
                 problems.append("%s: the %s file has a surah or ayah" % (where, part))
@@ -295,7 +297,7 @@ def _file_problems(rows, listed, unit, ayah_counts, problems):
         if part == "ayah" and surah is not None and ayah is not None:
             covered.setdefault(quality, set()).add((surah, ayah))
     if unit == "ayah":
-        _coverage_problems(covered, ayah_counts, problems)
+        _coverage_problems(covered, qualities, ayah_counts, problems)
 
 
 def _address_problems(where, part, surah, ayah, ayah_counts, problems):
@@ -314,11 +316,11 @@ def _address_problems(where, part, surah, ayah, ayah_counts, problems):
                 % (where, surah, ayah_counts[surah]))
 
 
-def _coverage_problems(covered, ayah_counts, problems):
+def _coverage_problems(covered, qualities, ayah_counts, problems):
     every = {(s, a) for s, count in ayah_counts.items()
              for a in range(1, count + 1)}
-    for quality in sorted(covered):
-        missing = every - covered[quality]
+    for quality in sorted(qualities):
+        missing = every - covered.get(quality, set())
         if missing:
             first = min(missing)
             problems.append(

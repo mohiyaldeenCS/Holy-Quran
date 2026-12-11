@@ -287,6 +287,16 @@ class VerifierTest(_Case):
             with self.subTest(expected=expected):
                 self.assert_problem(self.mutated(change), expected, directories)
 
+    def test_an_id_or_pack_that_is_a_list_or_object_is_a_problem_not_a_crash(self):
+        directories = {RECITATION: self.recitation_dir, TAFSIR: self.tafsir_dir}
+        for value in ([], ["x"], {"a": 1}):
+            for change, expected in (
+                (lambda c: c["packs"][0].update(id=value), "catalogue.packs[0].id is not"),
+                (lambda c: c["recitations"][0].update(pack=value), "pack"),
+            ):
+                with self.subTest(value=value, expected=expected):
+                    self.assert_problem(self.mutated(change), expected, directories)
+
     def test_a_data_file_that_is_not_the_one_listed(self):
         (self.recitation_dir / "recitation.sqlite").write_bytes(b"changed")
         problems = self.problems(self.catalogue_json, {RECITATION: self.recitation_dir, TAFSIR: self.tafsir_dir})

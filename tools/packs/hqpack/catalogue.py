@@ -21,10 +21,10 @@ from pathlib import Path
 from . import digest
 from .catalogue_config import read_catalogue_config
 from .errors import PackError
+from .signing import SIGNATURE_FILE
 from .verify_catalogue import verify_catalogue
 
 CATALOGUE_FILE = "catalogue.json"
-SIGNATURE_FILE = "manifest.json.sig"
 FORMAT_VERSION = 1
 
 

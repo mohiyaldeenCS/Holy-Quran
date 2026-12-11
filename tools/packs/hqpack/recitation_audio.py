@@ -37,8 +37,9 @@ def audio_name(surah: int, ayah: int) -> str:
     return "%03d%03d.mp3" % (surah, ayah)
 
 
-def read_audio_folder(folder, ayah_counts) -> list:
-    """The `AudioFile` of every ayah, in mushaf order; `ayah_counts` is {surah: ayah count}."""
+def read_audio_folder(folder, ayah_counts, kbps) -> list:
+    """The `AudioFile` of every ayah, in mushaf order; `ayah_counts` is {surah: ayah count}.
+    Every frame of every file must be at the constant bit rate `kbps`; variable bit rate is refused."""
     folder = Path(folder)
     if not folder.is_dir():
         raise PackError("the audio folder does not exist or is not a folder")
@@ -59,9 +60,7 @@ def read_audio_folder(folder, ayah_counts) -> list:
         )
     files = []
     for name, (surah, ayah) in expected.items():
-        files.append(_read(found[name], name, surah, ayah))
-    if len(files) != sum(ayah_counts.values()):
-        raise PackError("the index holds %d files, not the %d ayat of the counts" % (len(files), sum(ayah_counts.values())))
+        files.append(_read(found[name], name, surah, ayah, kbps))
     return files
 
 
@@ -72,7 +71,7 @@ def listing_sha256(files) -> str:
     return digest.sha256_bytes(lines.encode("ascii"))
 
 
-def _read(path, name, surah, ayah):
+def _read(path, name, surah, ayah, kbps):
     try:
         mode = os.lstat(path).st_mode
     except OSError:
@@ -86,7 +85,7 @@ def _read(path, name, surah, ayah):
     if not data:
         raise PackError("%s is empty" % name)
     try:
-        check_frames(data)
+        check_frames(data, kbps)
     except PackError as error:
         raise PackError("%s is not an MP3 file: %s" % (name, error)) from None
     return AudioFile(surah, ayah, name, len(data), digest.sha256_bytes(data))

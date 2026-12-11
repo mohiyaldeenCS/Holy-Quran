@@ -144,6 +144,17 @@ class RefusalTest(_Case):
                 (self.work.audio / rf.names()[0]).write_bytes(data)
                 self.assert_refused("%s is not an MP3 file" % rf.names()[0])
 
+    def test_a_declared_quality_that_the_frames_do_not_have(self):
+        self.work.rewrite_config(quality_kbps=128)
+        self.assert_refused("is at 8 kbit/s, not the declared 128")
+
+    def test_a_file_whose_frames_are_at_another_rate_than_declared(self):
+        data = b"".join(
+            mp3_factory.frame(version="2", sample_rate=24000, kbps=kbps, mode="mono", body=b"abcd") for kbps in (8, 16)
+        )
+        (self.work.audio / rf.names()[0]).write_bytes(data)
+        self.assert_refused("%s is not an MP3 file" % rf.names()[0])
+
     def test_an_id3_tag_with_no_audio(self):
         (self.work.audio / rf.names()[0]).write_bytes(mp3_factory.id3v2())
         self.assert_refused("is not an MP3 file")

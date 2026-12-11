@@ -30,7 +30,6 @@ _TRUST_GRADES = ("A", "B", "C")
 
 @dataclass(frozen=True)
 class RecitationConfig:
-    path: Path
     pack_id: str
     version: int
     changelog: list
@@ -95,7 +94,6 @@ def _config(path, document):
         raise PackError("base_url %s" % problem)
     version = sj.positive_int(document["version"], "version")
     return RecitationConfig(
-        path=path,
         pack_id=pack_id,
         version=version,
         changelog=_changelog(document["changelog"], version),

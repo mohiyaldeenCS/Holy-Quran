@@ -106,6 +106,7 @@ class _Header:
     length: int
     channel_mode: str
     channels: int
+    bitrate: int = 0
 
     @property
     def mpeg1(self):
@@ -152,11 +153,11 @@ def read_mp3(data: bytes) -> Mp3Audio:
     return _audio(data, audio, audio[0], info, _xing_count(info, len(audio)))
 
 
-def check_frames(data: bytes) -> int:
+def check_frames(data: bytes, kbps: int | None = None) -> int:
     """The number of frames of an MPEG audio Layer III file whose frames, from the first byte after
     an ID3v2 tag to the first byte of the end tags, follow one another exactly, with one MPEG version,
     sample rate and channel count; any other file is refused at its byte offset. No side information
-    is read and no sample decoded: a pack's index needs to know that a file is whole MP3, not its level."""
+    is read and no sample decoded (with `kbps`, every frame must be at that constant bit rate): a pack's index needs to know that a file is whole MP3, not its level."""
     start = _id3v2_end(data)
     end = _audio_end(data, start)
     first = None
@@ -168,6 +169,10 @@ def check_frames(data: bytes) -> int:
             first = header
         else:
             _check_same(first, header)
+        if kbps is not None and header.bitrate != kbps * 1000:
+            raise PackError(
+                "the frame at byte %d is at %d kbit/s, not the declared %d" % (position, header.bitrate // 1000, kbps)
+            )
         if position + header.length > end:
             raise PackError(
                 "the frame at byte %d is truncated: %d of its %d bytes are present"
@@ -324,6 +329,7 @@ def _header(data, offset, end):
         length=coefficient * bitrate // sample_rate + ((b2 >> 1) & 1),
         channel_mode=mode,
         channels=1 if mode == "mono" else 2,
+        bitrate=bitrate,
     )
 
 

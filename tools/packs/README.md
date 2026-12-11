@@ -1276,7 +1276,9 @@ file `SSSAAA.mp3` per ayah. The audio is neither copied nor changed and is not i
 the pack; the pack holds each file's name (`path`), byte size and SHA-256, the
 reciter, the style, the unit (`ayah`) and `base_url`, the address the files are
 hosted at. One build is one folder, so one quality (`quality_kbps`); a pack of
-several qualities is not built here. `duration_ms` is NULL: no source states it
+several qualities is not built here. `quality_kbps` is checked against the files: every
+frame header of every file must give exactly that constant bit rate, so a file with a
+different or variable rate, or a description that states another rate, is refused. `duration_ms` is NULL: no source states it
 exactly, and the tool decodes nothing. No basmala or isti'adha file is indexed (the
 folders hold none); a folder entry that is not an ayah file is refused.
 

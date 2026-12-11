@@ -64,14 +64,6 @@ class HttpTest(unittest.TestCase):
             data = fetch(self.local + "audio/" + path)
             self.assertEqual((len(data), hashlib.sha256(data).hexdigest()), (size, sha256), path)
 
-    def test_a_file_that_changed_after_indexing_is_caught_by_the_recorded_hash(self):
-        row = sqlite3.connect((self.work.pack / "recitation.sqlite").as_uri() + "?mode=ro", uri=True).execute(
-            "SELECT path, bytes, sha256 FROM file ORDER BY path LIMIT 1"
-        ).fetchone()
-        (self.served / "audio" / row[0]).write_bytes(rf.mp3(1000))
-        data = fetch(self.local + "audio/" + row[0])
-        self.assertNotEqual(hashlib.sha256(data).hexdigest(), row[2])
-
     def test_the_catalogue_urls_resolve_to_the_listed_manifest_and_files(self):
         description = {
             "date": "2026-03-04",

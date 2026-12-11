@@ -52,7 +52,7 @@ def build_recitation_pack(config_path, ayah_counts_path, out_root):
     destination = out_root / config.pack_id / str(config.version)
     if destination.exists():
         raise PackError("%s exists; a pack version is never rebuilt in place" % destination)
-    files = read_audio_folder(config.audio, ayah_counts)
+    files = read_audio_folder(config.audio, ayah_counts, config.quality_kbps)
     listing = listing_sha256(files)
 
     created_root = not out_root.exists()

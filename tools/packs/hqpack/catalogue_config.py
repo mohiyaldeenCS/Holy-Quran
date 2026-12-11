@@ -8,7 +8,6 @@ version, hashes and sizes are never in it: they are read from its manifest and f
 from __future__ import annotations
 
 import os
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,7 +18,6 @@ _KEYS = ("date", "packs", "recitations")
 _PACK_KEYS = ("dir", "manifest_url", "signature_url", "file_urls", "title", "source", "role")
 _RECITATION_KEYS = ("id", "pack", "rights_complete", "word_timing")
 ROLES = ("first-use-tafsir",)
-ID = re.compile(r"[a-z0-9][a-z0-9-]*")
 
 
 @dataclass(frozen=True)

@@ -69,10 +69,11 @@ def verify_catalogue(data, directories=None) -> list:
     _recitations(recitations, by_id, problems)
     if directories is not None:
         for entry in packs:
-            if isinstance(entry, dict) and entry.get("id") in directories:
+            if isinstance(entry, dict) and isinstance(entry.get("id"), str) and entry["id"] in directories:
                 _disk_problems(entry, Path(directories[entry["id"]]), problems)
         for entry in recitations:
-            pack = by_id.get(entry.get("pack")) if isinstance(entry, dict) else None
+            name = entry.get("pack") if isinstance(entry, dict) else None
+            pack = by_id.get(name) if isinstance(name, str) else None
             if pack is not None and pack.get("id") in directories:
                 _recitation_disk_problems(entry, Path(directories[pack["id"]]), problems)
     return problems

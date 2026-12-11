@@ -163,6 +163,10 @@ class DatabaseFaultTest(_Case):
         self.edit("DELETE FROM file WHERE path = '003004.mp3'")
         self.assert_problem("quality 8 lacks 1 of the 9 ayat, the first being 3:4")
 
+    def test_a_quality_with_only_surah_files_still_lacks_every_ayah(self):
+        self.edit("INSERT INTO file VALUES (16, 'surah', 1, NULL, 'q16/001.mp3', 5, '%s', NULL)" % ("0" * 64))
+        self.assert_problem("quality 16 lacks 9 of the 9 ayat, the first being 1:1")
+
     def test_a_second_quality_must_cover_everything_too(self):
         self.edit("INSERT INTO file SELECT 16, part, surah, ayah, 'q16/' || path, bytes, sha256, NULL FROM file WHERE surah = 1")
         self.assert_problem("quality 16 lacks 6 of the 9 ayat, the first being 2:1")
