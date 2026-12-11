@@ -1013,6 +1013,18 @@
   "@connectionFailed": {
     "description": "One of the identity's short error sentences: the connection failed. Source: docs/prd/PRD.ar.md (§7.5)."
   },
+  "playerFileMissing": "تعذّر العثور على الملف",
+  "@playerFileMissing": {
+    "description": "Shown in the player when the recitation has no file on the device and none could be fetched (PlayerError.fileMissing). Same voice as connectionFailed. Source: D-219."
+  },
+  "playerPlaybackFailed": "تعذّر تشغيل التلاوة",
+  "@playerPlaybackFailed": {
+    "description": "Shown in the player when the recitation could not be decoded or played (PlayerError.playbackFailed). Same voice as connectionFailed. Source: D-219."
+  },
+  "resourceFileRejected": "الملف لم يجتز التحقق",
+  "@resourceFileRejected": {
+    "description": "Title of the alert on a recitation file that failed its integrity check, beside the re-download action (RecitationFileRejected). Same voice as downloadNotSaved. Source: D-219."
+  },
   "noBookmarksYet": "لا توجد علامات بعد",
   "@noBookmarksYet": {
     "description": "One of the identity's short empty-state sentences: no bookmarks yet. Source: docs/prd/PRD.ar.md (§7.5)."
