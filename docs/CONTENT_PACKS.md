@@ -249,6 +249,8 @@ A pack built by the pipeline is accepted when the app's integrity suite passes o
 flutter test test/integrity --dart-define=HOLYQURAN_PACK_DIR=<path to pack-id/version>
 ```
 
+Add `--dart-define=HOLYQURAN_REQUIRE_SIGNATURE=true` once the pack is signed: the suite then also fails any real pack whose manifest signature is not valid for `manifestPublicKeys`.
+
 The suite takes its expected values from the manifest, which the pipeline checked
 against the source (PRD §9.4) and the signature binds. No count of surahs or ayat is
 written in Dart.
