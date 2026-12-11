@@ -12,8 +12,9 @@ const hqpkApplicationId = 1213288523;
 /// asked for.
 const packFormatVersion = 1;
 
-/// The format version of tafsir and recitation packs, the newest they have.
-const newestPackFormatVersion = 2;
+/// The format version of tafsir and recitation packs, the newest they have
+/// (format 3 is of text packs only).
+const aspectPackFormatVersion = 2;
 
 /// The format version of a text pack stored with its presentation spans, the
 /// newest of any kind.

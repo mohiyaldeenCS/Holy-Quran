@@ -7,9 +7,12 @@ import '../../domain/models/verified_pack.dart';
 import '../../utils/result.dart';
 import '../services/pack_font_service.dart';
 
-/// The font a text pack carries (format 3). Text of the pack is drawn only
-/// once [state] is [PackFontLoaded]; before that, and when loading failed,
-/// the text is not shown, so that it never paints in a fallback font.
+/// The font a text pack carries (format 3). Text of the pack is to be drawn
+/// only once [state] is [PackFontLoaded]; before that, and when loading
+/// failed, it is not to be shown, so that it never paints in a fallback font.
+///
+/// Nothing consumes this yet: `quran_text.dart` still draws with
+/// `AppFonts.quran`. Task T11 connects the font and this state to it.
 abstract interface class PackFontRepository implements Listenable {
   PackFontState get state;
 }
@@ -32,7 +35,7 @@ final class LocalPackFontRepository extends ChangeNotifier
   /// [UnsupportedPackFormat] when the pack carries no font file, with
   /// [FileHashMismatch] when the file is missing or is not the one the
   /// manifest names by hash, and with [ManifestUnreadable] when the engine
-  /// refuses the font; the state is then [PackFontFailed].
+  /// refuses the font by throwing anything; the state is then [PackFontFailed].
   Future<Result<PackFont>> load(VerifiedPack pack) => _loading ??= _load(pack);
 
   Future<Result<PackFont>> _load(VerifiedPack pack) async {
@@ -51,7 +54,8 @@ final class LocalPackFontRepository extends ChangeNotifier
       );
     } on FileHashMismatch catch (failure) {
       return _fail(FileHashMismatch(manifest.id, failure.file));
-    } on Exception catch (error) {
+    } catch (error) {
+      // The engine may throw an Error or any object; all are a failed pack.
       return _fail(ManifestUnreadable(manifest.id, 'font not loaded: $error'));
     }
     _state = PackFontLoaded(font.family);

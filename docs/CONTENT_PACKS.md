@@ -614,6 +614,31 @@ one it writes). Nothing in this section is Quran text; every value is a placehol
   refused.
 - `files` is exactly `text.sqlite`. The font file is not in it (below).
 
+### Format 3 as the app defines it (D-206 (3))
+
+Format 3 is the app's definition; the pipeline (task T3) conforms to it, not the other
+way round. A format 3 pack is, field by field:
+
+| Part | Format 3 |
+| --- | --- |
+| Tables of `text.sqlite` | format 2's seven tables, each with the columns of format 2, plus `presentation` |
+| `search_form` table and the `search_forms` source | as in format 2; the table may hold no rows, and then no `search_forms` source is listed |
+| `counts.search_forms` | required object; `{}` when the pack has no search forms |
+| `counts.presentations` | required non-negative integer, the rows of `presentation`; `0` when none |
+| `font.family`, `font.version`, `font.sha256` | required strings, as in format 1 and 2 |
+| `font.copyright` | required key. A string, or `null` when the font gives no copyright line. A manifest **without** the key is refused; `null` is accepted and read as absent (the app shows no copyright line). An empty or guessed string is never to be written in its place. Formats 1 and 2 have no such key |
+| `files` | exactly `text.sqlite`; the font file is not listed |
+| Font file | `font.ttf`, beside `manifest.json`, hashed by `font.sha256` only |
+| `user_version`, `format_version` | both 3 |
+
+The app refuses any other key in `font` and in `counts`.
+
+The pack font has no consumer in the app yet: the reader's text widget
+(`quran_text.dart`) still draws with the font the app holds (`AppFonts.quran`).
+`PackFontRepository` loads and checks the font and exposes its state, and task T11
+connects that font and state to the drawing of text. Until then a format 3 pack's text
+is drawn in the app's font.
+
 ### The font file
 
 The pack's font is `font.ttf`, beside `manifest.json` in the pack directory and outside

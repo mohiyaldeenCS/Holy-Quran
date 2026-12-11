@@ -138,6 +138,26 @@ void main() {
     expect(fonts.state, isA<PackFontFailed>());
   });
 
+  test('anything thrown by the registration fails the pack', () async {
+    for (final thrown in <Object>[
+      StateError('refused'),
+      ArgumentError('refused'),
+      'refused',
+    ]) {
+      final fonts = repository(
+        // ignore: only_throw_errors
+        register: (_, _) async => throw thrown,
+      );
+      final result = await fonts.load(await verified());
+      expect(
+        (result as Failure<PackFont>).error,
+        isA<ManifestUnreadable>().having((f) => f.pack, 'pack', _id),
+        reason: '$thrown',
+      );
+      expect(fonts.state, isA<PackFontFailed>());
+    }
+  });
+
   test('a pack of format 1 or 2 has no font file to load', () async {
     for (final version in [1, 2]) {
       final fonts = repository();

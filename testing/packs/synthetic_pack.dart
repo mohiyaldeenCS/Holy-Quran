@@ -334,7 +334,8 @@ const List<SyntheticSurah> defaultSyntheticSurahs = [
 
 /// [surahs] stored with their presentation: every ayah ends with
 /// [syntheticEnding], and the first of each surah also opens with
-/// [syntheticOpening].
+/// [syntheticOpening]. An ayah that already has an opening or an ending keeps
+/// it.
 List<SyntheticSurah> withSyntheticPresentation(List<SyntheticSurah> surahs) => [
   for (final surah in surahs)
     SyntheticSurah(
@@ -348,8 +349,8 @@ List<SyntheticSurah> withSyntheticPresentation(List<SyntheticSurah> surahs) => [
             ayah.text,
             words: ayah.spans,
             marks: ayah.markSpans,
-            opening: index == 0 ? syntheticOpening : '',
-            ending: syntheticEnding,
+            opening: index == 0 ? syntheticOpening : ayah.opening,
+            ending: ayah.ending.isEmpty ? syntheticEnding : ayah.ending,
           ),
       ],
     ),
@@ -357,7 +358,9 @@ List<SyntheticSurah> withSyntheticPresentation(List<SyntheticSurah> surahs) => [
 
 /// Three surahs stored with their presentation, whose ayat are those of
 /// [defaultSyntheticSurahs] and one more, in the first surah, that holds a
-/// pause-like mark joined to its word, cut from it at its offset.
+/// pause-like mark joined to its word, cut from it at its offset. That ayah
+/// has an opening span as well as a mark, so that a mark's stored offset is
+/// shifted by the opening's length.
 final List<SyntheticSurah> presentedSyntheticSurahs = withSyntheticPresentation(
   [
     for (final (index, surah) in defaultSyntheticSurahs.indexed)
@@ -375,6 +378,7 @@ final List<SyntheticSurah> presentedSyntheticSurahs = withSyntheticPresentation(
               'Synthetic\u{6D6} joined',
               words: [(0, 9), (11, 17)],
               marks: [(afterWord: 1, start: 9, end: 10)],
+              opening: syntheticOpening,
             ),
           ],
         ),

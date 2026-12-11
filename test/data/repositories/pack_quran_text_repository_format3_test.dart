@@ -183,6 +183,23 @@ void main() {
       expect(shown.substring(9, 10), '\u{6D6}');
     });
 
+    test('shifts a mark by the opening span stored before its ayah', () async {
+      final at = _at('hafs:1:5');
+      final raw = RawPack.open(pack.textFile);
+      addTearDown(raw.close);
+      final stored = raw.marks(1, 5).single;
+      // The ayah opens with a presentation span, so the mark is stored
+      // that many code units later than it is read.
+      expect(stored.$3 - 9, syntheticOpening.length);
+      final mark = ok(await repository.marks(at)).single;
+      expect((mark.start, mark.end), (9, 10));
+      expect(
+        ok(await repository.ayahText(at)).verbatim
+            .substring(mark.start, mark.end),
+        '\u{6D6}',
+      );
+    });
+
     test('finds an ayah or a word by address', () async {
       expect(ok(await repository.contains(_at('hafs:1:5'))), isTrue);
       expect(ok(await repository.contains(_at('hafs:1:5:2'))), isTrue);
@@ -192,8 +209,9 @@ void main() {
 
     test('counts the presentation rows against the manifest', () async {
       final counts = pack.manifest['counts']! as Map<String, Object?>;
-      // Every ayah has an ending; the first of each surah also an opening.
-      expect(counts['presentations'], 9 + 3);
+      // Every ayah has an ending; the first of each surah, and the ayah that
+      // also has a mark, an opening.
+      expect(counts['presentations'], 9 + 3 + 1);
       expect(ok(await repository.surahs()), hasLength(3));
     });
   });
@@ -232,7 +250,7 @@ void main() {
   group('a corrupted format 3 pack', () {
     final faults = {
       SyntheticFormat3Fault.wrongPresentationCount:
-          'counts.presentations is 13; the pack holds 12',
+          'counts.presentations is 14; the pack holds 13',
       SyntheticFormat3Fault.presentationNotAtEdge:
           'hafs:1:1: presentation span 1 is not at an edge of the ayah',
       SyntheticFormat3Fault.presentationOverlapsWord:

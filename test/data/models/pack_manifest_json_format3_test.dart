@@ -73,7 +73,7 @@ void main() {
       SourceRole.searchForms,
     ]);
     expect(manifest.counts.presentations, counts(valid)['presentations']);
-    expect(manifest.counts.presentations, 12);
+    expect(manifest.counts.presentations, 13);
     expect(manifest.counts.searchForms.keys, defaultSyntheticSearchFormKinds);
     expect(manifest.files.map((f) => f.name), [textPackFileName]);
   });

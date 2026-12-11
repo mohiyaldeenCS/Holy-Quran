@@ -59,9 +59,9 @@ void main() {
       ],
     );
     expect(raw.tables().every((t) => t.strict), isTrue);
-    expect(raw.count('presentation'), 12);
+    expect(raw.count('presentation'), 13);
     final counts = pack.manifest['counts']! as Map<String, Object?>;
-    expect(counts['presentations'], 12);
+    expect(counts['presentations'], 13);
     expect(
       counts.keys,
       containsAllInOrder(['marks', 'presentations', 'divisions']),
@@ -183,8 +183,8 @@ void main() {
       final pack = await build(
         fault: SyntheticFormat3Fault.wrongPresentationCount,
       );
-      expect((pack.manifest['counts']! as Map)['presentations'], 13);
-      expect(open(pack).count('presentation'), 12);
+      expect((pack.manifest['counts']! as Map)['presentations'], 14);
+      expect(open(pack).count('presentation'), 13);
     });
 
     test('presentationNotAtEdge moves the opening span inward', () async {
@@ -223,8 +223,8 @@ void main() {
       expect(raw.presentation(1, 1), [
         (1, 0, 0, pack.surahs[0].ayat[0].stored.length),
       ]);
-      expect((pack.manifest['counts']! as Map)['presentations'], 11);
-      expect(raw.count('presentation'), 11);
+      expect((pack.manifest['counts']! as Map)['presentations'], 12);
+      expect(raw.count('presentation'), 12);
     });
 
     test('missingFont deletes the font file', () async {

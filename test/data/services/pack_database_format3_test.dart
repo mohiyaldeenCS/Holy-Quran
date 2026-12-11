@@ -65,7 +65,7 @@ void main() {
     final counts = open().rowCounts();
     final manifest = pack.manifest['counts']! as Map<String, Object?>;
     expect(counts.presentations, manifest['presentations']);
-    expect(counts.presentations, 12);
+    expect(counts.presentations, 13);
     expect(counts.ayat, manifest['ayat']);
     expect(counts.words, manifest['words']);
     expect(counts.marks, manifest['marks']);

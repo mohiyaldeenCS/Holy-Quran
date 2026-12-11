@@ -235,7 +235,7 @@ Future<SyntheticRecitationPack> buildSyntheticRecitationPack(
   final file = File('${directory.path}/$recitationFileName');
   writePackFile(
     file,
-    userVersion: newestPackFormatVersion,
+    userVersion: aspectPackFormatVersion,
     schema: _schema,
     fill: (db) {
       db.execute(
@@ -258,7 +258,7 @@ Future<SyntheticRecitationPack> buildSyntheticRecitationPack(
   );
 
   final manifest = syntheticManifest(
-    formatVersion: newestPackFormatVersion,
+    formatVersion: aspectPackFormatVersion,
     id: id,
     kind: 'recitation',
     version: version,
