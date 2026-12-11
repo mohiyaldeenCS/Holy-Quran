@@ -16,15 +16,66 @@ const amiriQuranFontPath = 'assets/fonts/AmiriQuran-Regular.ttf';
 
 const textFileName = 'text.sqlite';
 
+/// The font file beside a synthetic format 3 pack, outside its `files`
+/// (docs/CONTENT_PACKS.md, "Format version 3").
+const fontFileName = 'font.ttf';
+
+/// The copyright line of the synthetic font of a format 3 manifest.
+const syntheticFontCopyright = 'Synthetic font copyright';
+
+/// A synthetic opening presentation span, as format 3 stores one: a sign and
+/// U+00A0. Private-use, so that it is plainly not a Quran sign.
+const syntheticOpening = '\u{E000}\u{A0}';
+
+/// A synthetic ending presentation span: U+00A0 and a number glyph.
+const syntheticEnding = '\u{A0}\u{E001}';
+
 /// A mark of a synthetic ayah: the number of the word it follows (0 before
 /// the first word) and its UTF-16 half-open span.
 typedef SyntheticMark = ({int afterWord, int start, int end});
 
 /// One synthetic ayah. Its text is never Quran text.
+///
+/// [text] is the ayah's own span, what the app shows; [words], [marks], [spans]
+/// and [markSpans] count from its start. In a format 3 pack the ayah is stored
+/// as [stored], [opening] and [ending] around [text], presentation spans of
+/// their own, and the offsets stored are shifted by [shift].
 final class SyntheticAyah {
-  const SyntheticAyah(this.text, {this.words, this.marks});
+  const SyntheticAyah(
+    this.text, {
+    this.words,
+    this.marks,
+    this.opening = '',
+    this.ending = '',
+  });
 
   final String text;
+
+  /// The presentation span before [text], or empty.
+  final String opening;
+
+  /// The presentation span after [text], or empty.
+  final String ending;
+
+  /// The text as a format 3 pack stores it.
+  String get stored => '$opening$text$ending';
+
+  /// The offset of [text] in [stored].
+  int get shift => opening.length;
+
+  bool get isPresented => opening.isNotEmpty || ending.isNotEmpty;
+
+  /// The presentation spans a format 3 pack stores for this ayah: the
+  /// number of words before each, and its UTF-16 half-open span in [stored].
+  List<({int afterWord, int start, int end})> get presentationSpans => [
+    if (opening.isNotEmpty) (afterWord: 0, start: 0, end: opening.length),
+    if (ending.isNotEmpty)
+      (
+        afterWord: spans.length,
+        start: opening.length + text.length,
+        end: stored.length,
+      ),
+  ];
 
   /// UTF-16 half-open spans, when given.
   final List<(int, int)>? words;
@@ -166,6 +217,36 @@ enum SyntheticFault {
   wrongMarkCount,
 }
 
+/// One defect of a format 3 pack, built apart from the [SyntheticFault]s.
+enum SyntheticFormat3Fault {
+  /// `counts.presentations` is one more than stored.
+  wrongPresentationCount,
+
+  /// The first presentation span of the first presented ayah lies inside
+  /// the ayah, at neither edge; the counts and every hash are consistent
+  /// with it.
+  presentationNotAtEdge,
+
+  /// The opening span of the first presented ayah ends one code unit inside
+  /// its first word; the counts and every hash are consistent with it.
+  presentationOverlapsWord,
+
+  /// The ending span of the first presented ayah has an `after_word` one
+  /// too large; the counts and every hash are consistent with it.
+  presentationWrongAfterWord,
+
+  /// The first presented ayah stores one presentation span that covers all
+  /// of it, so that nothing is left to show; the counts and every hash are
+  /// consistent with it.
+  presentationEmptyBody,
+
+  /// `font.ttf` is deleted after the manifest is written.
+  missingFont,
+
+  /// One byte of `font.ttf` is changed after hashing.
+  changedFont,
+}
+
 /// A built pack and what it truly holds. [manifest] is what the pack claims;
 /// the other fields describe what was stored, so a fault shows up as a
 /// difference between the two.
@@ -179,6 +260,7 @@ final class SyntheticPack {
     required this.surahSha256,
     required this.counts,
     required this.searchForms,
+    required this.presentation,
     required this.fault,
   });
 
@@ -196,11 +278,21 @@ final class SyntheticPack {
 
   /// The search forms stored, empty in format 1.
   final List<SyntheticSearchForm> searchForms;
+
+  /// The presentation spans stored, by `(surah, ayah)`; empty before format 3.
+  final Map<(int, int), List<SyntheticPresentation>> presentation;
   final SyntheticFault? fault;
 
   File get textFile => File('${directory.path}/$textFileName');
   File get manifestFile => File('${directory.path}/$manifestFileName');
+
+  /// The font file beside a format 3 pack.
+  File get fontFile => File('${directory.path}/$fontFileName');
 }
+
+/// A presentation span as stored: the words before it and its half-open
+/// UTF-16 span in the stored text.
+typedef SyntheticPresentation = ({int afterWord, int start, int end});
 
 /// Three short surahs of plainly synthetic text that would change under any
 /// normalising, trimming or offset error: a precomposed and a decomposed
@@ -239,6 +331,59 @@ const List<SyntheticSurah> defaultSyntheticSurahs = [
     ayat: [SyntheticAyah('Synthetic last ayah')],
   ),
 ];
+
+/// [surahs] stored with their presentation: every ayah ends with
+/// [syntheticEnding], and the first of each surah also opens with
+/// [syntheticOpening]. An ayah that already has an opening or an ending keeps
+/// it.
+List<SyntheticSurah> withSyntheticPresentation(List<SyntheticSurah> surahs) => [
+  for (final surah in surahs)
+    SyntheticSurah(
+      name: surah.name,
+      basmala: surah.basmala,
+      revelationPlace: surah.revelationPlace,
+      revelationOrder: surah.revelationOrder,
+      ayat: [
+        for (final (index, ayah) in surah.ayat.indexed)
+          SyntheticAyah(
+            ayah.text,
+            words: ayah.spans,
+            marks: ayah.markSpans,
+            opening: index == 0 ? syntheticOpening : ayah.opening,
+            ending: ayah.ending.isEmpty ? syntheticEnding : ayah.ending,
+          ),
+      ],
+    ),
+];
+
+/// Three surahs stored with their presentation, whose ayat are those of
+/// [defaultSyntheticSurahs] and one more, in the first surah, that holds a
+/// pause-like mark joined to its word, cut from it at its offset. That ayah
+/// has an opening span as well as a mark, so that a mark's stored offset is
+/// shifted by the opening's length.
+final List<SyntheticSurah> presentedSyntheticSurahs = withSyntheticPresentation(
+  [
+    for (final (index, surah) in defaultSyntheticSurahs.indexed)
+      if (index != 0)
+        surah
+      else
+        SyntheticSurah(
+          name: surah.name,
+          basmala: surah.basmala,
+          revelationPlace: surah.revelationPlace,
+          revelationOrder: surah.revelationOrder,
+          ayat: [
+            ...surah.ayat,
+            const SyntheticAyah(
+              'Synthetic\u{6D6} joined',
+              words: [(0, 9), (11, 17)],
+              marks: [(afterWord: 1, start: 9, end: 10)],
+              opening: syntheticOpening,
+            ),
+          ],
+        ),
+  ],
+);
 
 const List<SyntheticDivision> defaultSyntheticDivisions = [
   SyntheticDivision('juz', 1, 1, 1),
@@ -324,6 +469,19 @@ CREATE TABLE sajda (
   FOREIGN KEY (surah, ayah) REFERENCES ayah(surah, number)
 ) STRICT, WITHOUT ROWID''';
 
+// Added by format 3 (docs/CONTENT_PACKS.md, "Format version 3").
+const _presentationTable = '''
+CREATE TABLE presentation (
+  surah        INTEGER NOT NULL,
+  ayah         INTEGER NOT NULL,
+  number       INTEGER NOT NULL,
+  after_word   INTEGER NOT NULL,
+  start_offset INTEGER NOT NULL,
+  end_offset   INTEGER NOT NULL,
+  PRIMARY KEY (surah, ayah, number),
+  FOREIGN KEY (surah, ayah) REFERENCES ayah(surah, number)
+) STRICT, WITHOUT ROWID''';
+
 // Added by format 2 (docs/CONTENT_PACKS.md, "Format version 2").
 const _searchFormTable = '''
 CREATE TABLE search_form (
@@ -338,22 +496,36 @@ CREATE TABLE search_form (
 
 /// Builds `<root>/<id>/<version>/` with `text.sqlite` and `manifest.json`
 /// as docs/CONTENT_PACKS.md defines them in [formatVersion], then applies
-/// [fault], if any. In format 2 every word has one synthetic form of each of
-/// [searchFormKinds], changed by [searchFormFault], if any. The manifest
-/// carries the hash of [fontBytes], read from [amiriQuranFontPath] when not
-/// given: that path is relative to the repository, which a device lacks.
+/// [fault], if any. From format 2 every word has one synthetic form of each of
+/// [searchFormKinds], changed by [searchFormFault], if any; no kinds is a pack
+/// with none. The manifest carries the hash of [fontBytes], read from
+/// [amiriQuranFontPath] when not given: that path is relative to the
+/// repository, which a device lacks. In format 3 the ayat are stored with
+/// their presentation spans, those [SyntheticAyah.opening] and
+/// [SyntheticAyah.ending] give, and the font is written beside the pack as
+/// [fontFileName] with [fontCopyright] in its manifest entry.
+/// [editPresentation] replaces the presentation rows of the first presented
+/// ayah with what it makes of them, for a defect no
+/// [SyntheticFormat3Fault] names; the counts and every hash follow the rows.
 Future<SyntheticPack> buildSyntheticPack(
   Directory root, {
   List<SyntheticSurah> surahs = defaultSyntheticSurahs,
   List<SyntheticDivision> divisions = defaultSyntheticDivisions,
   List<(int, int)> sajdas = defaultSyntheticSajdas,
   SyntheticFault? fault,
+  SyntheticFormat3Fault? format3Fault,
+  List<SyntheticPresentation> Function(
+    List<SyntheticPresentation> rows,
+    SyntheticAyah ayah,
+  )?
+  editPresentation,
   String id = 'synthetic-text',
   int version = 1,
   int formatVersion = packFormatVersion,
   List<String> searchFormKinds = defaultSyntheticSearchFormKinds,
   SyntheticSearchFormFault? searchFormFault,
   Uint8List? fontBytes,
+  String? fontCopyright = syntheticFontCopyright,
 }) async {
   if (formatVersion < 2 && searchFormFault != null) {
     throw ArgumentError.value(
@@ -361,6 +533,12 @@ Future<SyntheticPack> buildSyntheticPack(
       'searchFormFault',
       'needs format 2',
     );
+  }
+  final presented = formatVersion >= presentedPackFormatVersion;
+  if (!presented &&
+      (surahs.any((s) => s.ayat.any((a) => a.isPresented)) ||
+          format3Fault != null)) {
+    throw ArgumentError('Presentation spans and their faults need format 3');
   }
   final kinds = formatVersion < 2 ? const <String>[] : searchFormKinds;
   final stored = switch (fault) {
@@ -384,6 +562,17 @@ Future<SyntheticPack> buildSyntheticPack(
   final directory = await Directory('${root.path}/$id/$version')
       .create(recursive: true);
   final textFile = File('${directory.path}/$textFileName');
+
+  final presentation = {
+    for (final (s, surah) in stored.indexed)
+      for (final (a, ayah) in surah.ayat.indexed)
+        if (presented && ayah.isPresented)
+          (s + 1, a + 1): ayah.presentationSpans,
+  };
+  _applyPresentationFault(presentation, format3Fault, editPresentation, {
+    for (final (s, surah) in stored.indexed)
+      for (final (a, ayah) in surah.ayat.indexed) (s + 1, a + 1): ayah,
+  });
 
   final searchForms = syntheticSearchForms(stored, [
     ...kinds,
@@ -411,14 +600,23 @@ Future<SyntheticPack> buildSyntheticPack(
     sajdas,
     formatVersion,
     searchForms,
+    presentation,
     fault,
   );
+
+  final fontContent = fontBytes ?? await File(amiriQuranFontPath).readAsBytes();
+  if (presented) {
+    await File('${directory.path}/$fontFileName').writeAsBytes(fontContent);
+  }
 
   final textBytes = await textFile.readAsBytes();
   final surahSha256 = {
     for (var i = 0; i < stored.length; i++)
       '${i + 1}': surahDigest(
-        [for (final ayah in stored[i].ayat) utf8.encode(ayah.text)],
+        [
+          for (final ayah in stored[i].ayat)
+            utf8.encode(presented ? ayah.stored : ayah.text),
+        ],
         basmala: switch (stored[i].basmala) {
           final basmala? => utf8.encode(basmala),
           null => null,
@@ -436,6 +634,11 @@ Future<SyntheticPack> buildSyntheticPack(
       0,
       (n, s) => s.ayat.fold<int>(n, (m, a) => m + a.markSpans.length),
     ),
+    if (presented)
+      'presentations': presentation.values.fold<int>(
+        0,
+        (n, spans) => n + spans.length,
+      ),
     'divisions': {
       for (final kind in _divisionKinds)
         kind: divisions.where((d) => d.kind == kind).length,
@@ -457,16 +660,15 @@ Future<SyntheticPack> buildSyntheticPack(
       version: version,
       formatVersion: formatVersion,
       hasSearchForms: kinds.isNotEmpty,
-      fontSha256: sha256
-          .convert(fontBytes ?? await File(amiriQuranFontPath).readAsBytes())
-          .toString(),
+      fontSha256: sha256.convert(fontContent).toString(),
+      fontCopyright: fontCopyright,
       textSha256: sha256.convert(textBytes).toString(),
       textBytes: textBytes.length,
       surahSha256: surahSha256,
       counts: counts,
     ),
   );
-  _applyManifestFault(manifest, fault);
+  _applyManifestFault(manifest, fault, format3Fault);
 
   await writeManifest(directory, manifest);
 
@@ -475,6 +677,16 @@ Future<SyntheticPack> buildSyntheticPack(
       await _flipFirstByteOf(textFile, utf8.encode(stored[0].ayat[0].text));
     case SyntheticFault.missingFile:
       await textFile.delete();
+    default:
+  }
+  switch (format3Fault) {
+    case SyntheticFormat3Fault.missingFont:
+      await File('${directory.path}/$fontFileName').delete();
+    case SyntheticFormat3Fault.changedFont:
+      final font = File('${directory.path}/$fontFileName');
+      final bytes = await font.readAsBytes();
+      bytes[bytes.length ~/ 2] ^= 0x01;
+      await font.writeAsBytes(bytes);
     default:
   }
 
@@ -487,22 +699,84 @@ Future<SyntheticPack> buildSyntheticPack(
     surahSha256: surahSha256,
     counts: counts,
     searchForms: searchForms,
+    presentation: presentation,
     fault: fault,
   );
+}
+
+/// Changes the presentation rows of the first presented ayah, in surah and
+/// ayah order, as [fault] says; the other faults leave them as they are.
+void _applyPresentationFault(
+  Map<(int, int), List<SyntheticPresentation>> presentation,
+  SyntheticFormat3Fault? fault,
+  List<SyntheticPresentation> Function(
+    List<SyntheticPresentation> rows,
+    SyntheticAyah ayah,
+  )?
+  edit,
+  Map<(int, int), SyntheticAyah> ayat,
+) {
+  if (presentation.isEmpty) return;
+  final first =
+      (presentation.keys.toList()
+            ..sort((a, b) => a.$1 != b.$1 ? a.$1 - b.$1 : a.$2 - b.$2))
+          .first;
+  final rows = presentation[first]!;
+  final ayah = ayat[first]!;
+  switch (fault) {
+    case SyntheticFormat3Fault.presentationNotAtEdge:
+      final row = rows.first;
+      rows[0] = (
+        afterWord: row.afterWord,
+        start: row.start + 1,
+        end: row.end + 1,
+      );
+    case SyntheticFormat3Fault.presentationOverlapsWord:
+      final row = rows.first;
+      rows[0] = (afterWord: row.afterWord, start: row.start, end: row.end + 1);
+    case SyntheticFormat3Fault.presentationWrongAfterWord:
+      final row = rows.last;
+      rows[rows.length - 1] = (
+        afterWord: row.afterWord + 1,
+        start: row.start,
+        end: row.end,
+      );
+    case SyntheticFormat3Fault.presentationEmptyBody:
+      rows
+        ..clear()
+        ..add((afterWord: 0, start: 0, end: ayah.stored.length));
+    default:
+  }
+  if (edit != null) presentation[first] = edit(rows, ayah);
 }
 
 List<SyntheticSurah> _withLeadingBom(List<SyntheticSurah> surahs) {
   final ayah = surahs[0].ayat[0];
   return _withFirstAyah(
     surahs,
-    SyntheticAyah(
-      '\u{FEFF}${ayah.text}',
-      words: [for (final (start, end) in ayah.spans) (start + 1, end + 1)],
-      marks: [
-        for (final mark in ayah.markSpans)
-          (afterWord: mark.afterWord, start: mark.start + 1, end: mark.end + 1),
-      ],
-    ),
+    ayah.opening.isNotEmpty
+        ? SyntheticAyah(
+            ayah.text,
+            words: ayah.spans,
+            marks: ayah.markSpans,
+            opening: '\u{FEFF}${ayah.opening}',
+            ending: ayah.ending,
+          )
+        : SyntheticAyah(
+            '\u{FEFF}${ayah.text}',
+            words: [
+              for (final (start, end) in ayah.spans) (start + 1, end + 1),
+            ],
+            marks: [
+              for (final mark in ayah.markSpans)
+                (
+                  afterWord: mark.afterWord,
+                  start: mark.start + 1,
+                  end: mark.end + 1,
+                ),
+            ],
+            ending: ayah.ending,
+          ),
   );
 }
 
@@ -515,6 +789,8 @@ List<SyntheticSurah> _withOverlappingSpans(List<SyntheticSurah> surahs) {
       ayah.text,
       words: [(firstStart, firstEnd), (firstEnd - 1, secondEnd), ...rest],
       marks: ayah.markSpans,
+      opening: ayah.opening,
+      ending: ayah.ending,
     ),
   );
 }
@@ -535,7 +811,13 @@ List<SyntheticSurah> _withFirstMarkAfterWord(
         surahs,
         s,
         a,
-        SyntheticAyah(ayah.text, words: ayah.spans, marks: marks),
+        SyntheticAyah(
+          ayah.text,
+          words: ayah.spans,
+          marks: marks,
+          opening: ayah.opening,
+          ending: ayah.ending,
+        ),
       );
     }
   }
@@ -574,6 +856,7 @@ void _writeDatabase(
   List<(int, int)> sajdas,
   int formatVersion,
   List<SyntheticSearchForm> searchForms,
+  Map<(int, int), List<SyntheticPresentation>> presentation,
   SyntheticFault? fault,
 ) => writePackFile(
   file,
@@ -590,6 +873,7 @@ void _writeDatabase(
           ? table.replaceFirst('STRICT, ', '')
           : table,
     if (formatVersion >= 2) _searchFormTable,
+    if (formatVersion >= presentedPackFormatVersion) _presentationTable,
   ],
   fill: (db) {
     // Text is bound as the UTF-8 bytes written here and cast to TEXT, so the
@@ -612,10 +896,12 @@ void _writeDatabase(
       );
       for (var a = 0; a < surah.ayat.length; a++) {
         final ayah = surah.ayat[a];
+        final presented = formatVersion >= presentedPackFormatVersion;
+        final shift = presented ? ayah.shift : 0;
         db.execute('INSERT INTO ayah VALUES (?, ?, CAST(? AS TEXT))', [
           s + 1,
           a + 1,
-          _bytes(ayah.text),
+          _bytes(presented ? ayah.stored : ayah.text),
         ]);
         final words = ayah.spans;
         for (var w = 0; w < words.length; w++) {
@@ -623,8 +909,8 @@ void _writeDatabase(
             s + 1,
             a + 1,
             w + 1,
-            words[w].$1,
-            words[w].$2,
+            words[w].$1 + shift,
+            words[w].$2 + shift,
           ]);
         }
         final marks = ayah.markSpans;
@@ -634,8 +920,19 @@ void _writeDatabase(
             a + 1,
             m + 1,
             marks[m].afterWord,
-            marks[m].start,
-            marks[m].end,
+            marks[m].start + shift,
+            marks[m].end + shift,
+          ]);
+        }
+        final spans = presentation[(s + 1, a + 1)] ?? const [];
+        for (var p = 0; p < spans.length; p++) {
+          db.execute('INSERT INTO presentation VALUES (?, ?, ?, ?, ?, ?)', [
+            s + 1,
+            a + 1,
+            p + 1,
+            spans[p].afterWord,
+            spans[p].start,
+            spans[p].end,
           ]);
         }
       }
@@ -668,6 +965,7 @@ Map<String, Object?> _manifest({
   required int formatVersion,
   required bool hasSearchForms,
   required String fontSha256,
+  required String? fontCopyright,
   required String textSha256,
   required int textBytes,
   required Map<String, String> surahSha256,
@@ -679,7 +977,13 @@ Map<String, Object?> _manifest({
   version: version,
   fields: {
     'edition': 'synthetic-edition',
-    'font': {'family': 'Amiri Quran', 'version': '1.003', 'sha256': fontSha256},
+    'font': {
+      'family': 'Amiri Quran',
+      'version': '1.003',
+      'sha256': fontSha256,
+      if (formatVersion >= presentedPackFormatVersion)
+        'copyright': fontCopyright,
+    },
     'sources': [
       syntheticSource('text', 1, {
         'synthetic_type': 'synthetic',
@@ -687,6 +991,8 @@ Map<String, Object?> _manifest({
         'synthetic_level': 1,
       }),
       syntheticSource('edition_map', 4, null),
+      if (formatVersion >= presentedPackFormatVersion)
+        syntheticSource('witness', 5, null),
       if (hasSearchForms) syntheticSource('search_forms', 1, null),
     ],
     'files': [
@@ -697,7 +1003,11 @@ Map<String, Object?> _manifest({
   },
 );
 
-void _applyManifestFault(Map<String, Object?> manifest, SyntheticFault? fault) {
+void _applyManifestFault(
+  Map<String, Object?> manifest,
+  SyntheticFault? fault,
+  SyntheticFormat3Fault? format3Fault,
+) {
   final file =
       (manifest['files']! as List<Object?>)[0]! as Map<String, Object?>;
   switch (fault) {
@@ -718,6 +1028,10 @@ void _applyManifestFault(Map<String, Object?> manifest, SyntheticFault? fault) {
       final counts = manifest['counts']! as Map<String, Object?>;
       counts['marks'] = (counts['marks']! as int) + 1;
     default:
+  }
+  if (format3Fault == SyntheticFormat3Fault.wrongPresentationCount) {
+    final counts = manifest['counts']! as Map<String, Object?>;
+    counts['presentations'] = (counts['presentations']! as int) + 1;
   }
 }
 

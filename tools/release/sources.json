@@ -1,0 +1,50 @@
+{
+  "format": 1,
+  "sources": [
+    {
+      "id": "kfgqpc-hafs",
+      "kind": "zip",
+      "url": "https://web.archive.org/web/20250901042942id_/https://download.qurancomplex.gov.sa/resources_dev/UthmanicHafs_v2-0.zip",
+      "size": 10729285,
+      "md5": "cf6841aea5b1d1fd70d032b43ff08278",
+      "sha1": "36ea5ab0d7ea1702f17ff43f9b50924cccd77ebf",
+      "sha256": "a7b0e5591945712ec5e4d6142938ae4d1e9b49bdc89dff06222789bfebdfd72c",
+      "members": [
+        {
+          "path": "UthmanicHafs_v2-0 data/hafsData_v2-0.json",
+          "out": "data/hafsData_v2-0.json",
+          "size": 3594552,
+          "sha256": "d2960b3217962e7e4252abdcece67bea3d6b48271e4cd3af45bbbb2dd5c872ca"
+        },
+        {
+          "path": "UthmanicHafs_v2-0 font/uthmanic_hafs_v20.ttf",
+          "out": "font/uthmanic_hafs_v20.ttf",
+          "size": 795444,
+          "sha256": "d560bbbc7a90a4f4d416d206a5ac48bd8a1ad00273d64d232f16ca54941bd041"
+        },
+        {
+          "path": "UthmanicHafs_v2-0 data/read.me",
+          "out": "data/read.me",
+          "size": 2302,
+          "sha256": "d334f9ad7c70c3a95778509ba7b705b25bcc7a76fea51af135559b93ee60cdb8"
+        }
+      ]
+    },
+    {
+      "id": "tanzil-text",
+      "kind": "file",
+      "file": "quran-uthmani.xml",
+      "url": "https://tanzil.net/pub/download/index.php?quranType=uthmani&outType=xml&marks=true&sajdah=true&agree=true",
+      "size": 1529315,
+      "sha256": "5ea5cbab9b4d031613a819a70822aff75e7c4500dea4946fc554b1bf84b7468a"
+    },
+    {
+      "id": "tanzil-metadata",
+      "kind": "file",
+      "file": "quran-data.xml",
+      "url": "https://tanzil.net/res/text/metadata/quran-data.xml",
+      "size": 77234,
+      "sha256": "8867c1d88191472adec9db694b3cd9f135b1a2ef580574d32cf888dcb22c5c7a"
+    }
+  ]
+}

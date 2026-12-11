@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../domain/models/pack_failure.dart';
 import '../../domain/models/pack_integrity.dart';
+import '../../domain/models/pack_manifest.dart';
 import '../../domain/models/verified_pack.dart';
 import '../../utils/result.dart';
 import '../models/pack_manifest_json.dart';
@@ -121,6 +122,8 @@ final class LocalPackIntegrityRepository extends ChangeNotifier
           _manifest,
           _signature,
           for (final file in value.files) file.name,
+          // Beside the pack, outside its files: PackFontService checks it.
+          ..._fontFile(value),
         ];
       case Failure(:final error):
         report(id, IntegrityFailed(_named(id, error)), version: version);
@@ -151,6 +154,10 @@ final class LocalPackIntegrityRepository extends ChangeNotifier
       }
     }
   }
+
+  static List<String> _fontFile(PackManifest manifest) => [
+    if (manifest.kind == PackKind.text) ?manifest.font.file,
+  ];
 
   Future<Result<VerifiedPack>> _copyAndVerify(
     List<String> names,

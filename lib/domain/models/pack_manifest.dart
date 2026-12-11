@@ -5,8 +5,10 @@ enum PackKind { text, tafsir, recitation }
 enum TrustGrade { a, b, c }
 
 /// What a pack takes from a source: its text, its edition's divisions, the
-/// search forms of its words, a tafsir book or a recitation.
-enum SourceRole { text, editionMap, searchForms, tafsir, recitation }
+/// search forms of its words, a tafsir book or a recitation. A [witness] is a
+/// source the build compared the text with (format 3); none of its text is
+/// stored.
+enum SourceRole { text, editionMap, witness, searchForms, tafsir, recitation }
 
 /// A pack's `manifest.json` (docs/CONTENT_PACKS.md). Dates are kept as the
 /// manifest writes them, `YYYY-MM-DD`.
@@ -103,11 +105,22 @@ final class PackFont {
     required this.family,
     required this.version,
     required this.sha256,
+    this.copyright,
+    this.file,
   });
 
   final String family;
   final String version;
   final String sha256;
+
+  /// The copyright line of the font file, as the font gives it; null when it
+  /// gives none and for a format 1 or 2 pack, which does not carry one.
+  final String? copyright;
+
+  /// The name of the font file beside the pack, outside its `files`, whose
+  /// SHA-256 is [sha256] (format 3). Null for a format 1 or 2 pack, whose
+  /// text is drawn with a font the app holds.
+  final String? file;
 }
 
 final class PackSource {
@@ -193,6 +206,7 @@ final class PackCounts extends PackKindCounts {
     required this.ayat,
     required this.words,
     required this.marks,
+    this.presentations,
     required Map<Division, int> divisions,
     required this.sajdas,
     Map<String, int> searchForms = const {},
@@ -203,6 +217,10 @@ final class PackCounts extends PackKindCounts {
   final int ayat;
   final int words;
   final int marks;
+
+  /// The rows of `presentation`; null for a format 1 or 2 pack, which has
+  /// none.
+  final int? presentations;
   final Map<Division, int> divisions;
   final int sajdas;
 

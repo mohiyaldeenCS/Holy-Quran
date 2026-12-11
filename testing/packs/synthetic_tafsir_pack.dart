@@ -197,7 +197,7 @@ Future<SyntheticTafsirPack> buildSyntheticTafsirPack(
   final file = File('${directory.path}/$tafsirFileName');
   writePackFile(
     file,
-    userVersion: newestPackFormatVersion,
+    userVersion: aspectPackFormatVersion,
     schema: _schema(
       unique: fault != SyntheticTafsirFault.twoSurahLevelPassages,
     ),
@@ -235,7 +235,7 @@ Future<SyntheticTafsirPack> buildSyntheticTafsirPack(
   );
 
   final manifest = syntheticManifest(
-    formatVersion: newestPackFormatVersion,
+    formatVersion: aspectPackFormatVersion,
     id: id,
     kind: 'tafsir',
     version: version,
