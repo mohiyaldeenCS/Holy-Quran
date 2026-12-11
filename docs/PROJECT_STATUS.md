@@ -433,6 +433,15 @@ Stream B: the owner is extracting book 466. B0.11 (the pack pipeline) is on `mai
 
 ## Next actions — stream A (the implementing account)
 
+**Lead cycle 2, 2026-12-11 (autonomous lead, D-203).** Ledger at the start: $36.13 of $199 spent.
+- Merged: #141 (`446018d`, T9: the app reads text pack format 3, `PackText.slice`, the pack font repository, `HOLYQURAN_BASE_PACK`; review READY run 48724216842), #139 (`d43f122`, SH-01 three copy forms, re-applied from #133/#115 with goldens remade; reviews READY, identity audits CONFORMS). Closed: #128 and #140 (their commits are in this records branch), #136, #133, #115.
+- Decided: D-207 (juz starts from KFGQPC's quarter signs; `jozz` a witness with two exceptions, expert run 48722758981), D-208 (`PackText.slice`; the witness's `options.comparison_sha256`).
+- T3 on the real pinned files (run 48725825889): the hafs build writes format 3 and `pack.py verify` passes: 114 surahs, 6,236 ayat, 77,430 words, 4,287 marks, 6,435 presentation spans, 30 juz, 60 hizb, 240 rub, 604 pages, 15 sajdas; juz differences against Tanzil 0; 56 page and 2 quarter differences reported (15:49 against 15:50), not stops (D-203 (5)). The build used `tools/test_copy/provisional_marks.json` as its mark table: the review checks whether the release pack may use it. Ported to `agent/t3-pipeline-format-3-v2` because `main` gained SH-01's goldens.
+- In flight: T10 (`agent/t10-integrity-format-3`: the integrity suite reads format 3 and takes `HOLYQURAN_REQUIRE_SIGNATURE`; font guards), AU-09's display (D-204) ported to `agent/au-09-unlimited-display-v2`, goldens to remake.
+- SH-01 audit, open point decided by the lead: the preview's reference wraps where the text engine breaks it, as in a browser (the board draws one short line only).
+- Follow-ups from #141's review: a font-specific failure instead of `ManifestUnreadable` when the engine refuses the font (`pack_font_repository.dart:55-57`); `supportedPackFormatVersion` unused; `PackFontRepository.load` caches the first pack's result; the installer does not fetch `font.ttf` for a downloaded format-3 pack.
+- **Order rule:** a merge that brings golden images into `main` forces every open branch to be ported (`agent.yml` compares the tree at the run's start with its head). Merge image-free pull requests first, a pull request with images last.
+
 **Lead cycle 1, 2026-12-11 (autonomous lead, D-203).** Ledger at the start: $0.06 of $199.
 - Merged: #131 (`46f211e`, AU-09 unlimited repeat and AU-17 add to the play list, ported from #119; review READY, identity audit CONFORMS; AU-09 stays partial until D-204's player display), #135 (`6c678e6`, D-198 T2 in `tools/packs` with D-203 (5), (6): the Tanzil comparison is a report beside the pack; the basmala verified independently; ported from #126). Closed: #119, #126, #132.
 - Decided: D-204 (unlimited repeat display), D-205 (RD-19's second script to Phase 2; PRD, ARCHITECTURE and PHASE1 amended), D-206 (the first-release path: base pack bundled at build time from the signed Release, the KFGQPC font never in Git, format 3, source pins). #128's D-201 row is in this records branch; close #128 when it merges.
