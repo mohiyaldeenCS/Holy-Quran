@@ -41,7 +41,8 @@ const LEDGER_RE = /<!-- lead-ledger:([A-Za-z0-9+/=]+) -->/g;
 const BUDGET_RE = /\n*\*\*الميزانية:\*\*[^\n]*/g;
 const COST_MARKER = '##lead-cost##';
 const COST_MARKER_RE = /##lead-cost## ([0-9.]+)/;
-// Runs from before the marker existed (the key check of D-202).
+// The one run from before the marker existed: the key check of D-202.
+const LEGACY_RUN = '48691137550';
 const LEGACY_COST_RE = /result: [a-z_]+, estimated cost \$([0-9.]+)/;
 const VERDICT_RE = /VERDICT: (READY|NOT READY|CONFORMS|DOES NOT CONFORM)\b/g;
 const TRUSTED_BOT = 'github-actions[bot]';
@@ -75,8 +76,8 @@ const logOf = (jobId) => request('GET', `repos/${repo}/actions/jobs/${jobId}/log
 const dispatch = (file, ref, inputs) => request('POST', `repos/${repo}/actions/workflows/${file}/dispatches`, { ref, inputs });
 const comment = (number, body) => request('POST', `repos/${repo}/issues/${number}/comments`, { body });
 
-function costIn(log) {
-  const match = COST_MARKER_RE.exec(log) ?? LEGACY_COST_RE.exec(log);
+function costIn(log, id) {
+  const match = COST_MARKER_RE.exec(log) ?? (String(id) === LEGACY_RUN ? LEGACY_COST_RE.exec(log) : null);
   return match ? Number(match[1]) : null;
 }
 
@@ -147,7 +148,7 @@ async function costOf(r) {
     } catch {
       return null;
     }
-    total += costIn(log) ?? capFromName(r.name);
+    total += costIn(log, r.id) ?? capFromName(r.name);
   }
   return total;
 }
@@ -334,7 +335,7 @@ const tools = [
       const log = await jobLogs(run_id);
       const report = reportOf(log);
       const errors = log.split('\n').filter((line) => line.includes('##[error]')).map((line) => line.slice(0, 400));
-      return out({ ...summary, cost_usd: costIn(log), verdict: lastVerdict(report), report: keepEnds(report, 40_000), errors: errors.slice(-15) });
+      return out({ ...summary, cost_usd: costIn(log, run_id), verdict: lastVerdict(report), report: keepEnds(report, 40_000), errors: errors.slice(-15) });
     },
   ),
 
@@ -395,7 +396,7 @@ const tools = [
 
   tool(
     'merge_pr',
-    'Merge a pull request into main with a merge commit, delete its branch and start CI on main. Refused unless: it is from this repository; main is green; CI passed on its current head; and, except for lead/records-* pull requests that touch only docs/ and HANDOFF.md, a code-reviewer run ending "VERDICT: READY" started after the head commit, plus an identity-auditor run ending "VERDICT: CONFORMS" when lib/ui changes (D-136).',
+    'Merge a pull request into main with a merge commit, delete its branch and start CI on main. Refused unless: it is from this repository; its branch contains main (not behind), so CI on its head is CI on the merged result; CI passed on its current head; and, except for lead/records-* pull requests that touch only docs/ and HANDOFF.md, a code-reviewer run ending "VERDICT: READY" started after the head commit, plus an identity-auditor run ending "VERDICT: CONFORMS" when lib/ui changes (D-136).',
     { number: z.number(), review_run_id: z.number().optional(), identity_audit_run_id: z.number().optional() },
     async ({ number, review_run_id, identity_audit_run_id }) => {
       const { p, error } = await samePullRequest(number);
@@ -507,7 +508,7 @@ Read first: CLAUDE.md, docs/PROJECT_STATUS.md, HANDOFF.md (sections 1, 2 and 7),
 Your role (D-159, widened by the owner's delegation D-203):
 1. You manage; you write no application code and fix no test yourself. Work is done by runs of agent.yml (dispatch_agent), one task each, on agent/* branches, with the agent and model each task needs. Write each task text so it stands alone, as HANDOFF.md section 2 says.
 2. Nobody can answer you. A decision CLAUDE.md gives to the owner is delegated by D-203 to an expert decision: an agent.yml run with agent none, model claude-opus-5-5 at effort xhigh (claude-fable-5-1 only for a question that needs it), read-only, whose task is to decide the question with the reasons, from the repository's documents, and to answer in the form of a DECISIONS.md row. You record its decision. The limits that stay (D-203): Quran text is never typed, edited or generated; no religious or linguistic content is written by a model; content comes only from the sources the owner approved; nothing is uploaded to an app store.
-3. Merging (merge_pr) needs green CI on the current head, green main, and an independent code-reviewer run started after the head commit whose task ends with: "End your report with one line, exactly VERDICT: READY or VERDICT: NOT READY". A change under lib/ui also needs an identity-auditor run whose task ends with: "End your report with one line, exactly VERDICT: CONFORMS or VERDICT: DOES NOT CONFORM". A pull request whose branch is not agent/* is reviewed on branch agent/review-pr-<number> with base set to its head branch. Every review task says to compare against origin/main (git diff origin/main...HEAD). A branch behind main gets main merged in by an agent before its final review. Branches opened before D-203 (#113, #115, #119, #120, #126, #127, #128) cannot take a merge of main from the workflow token, because main's .github/workflows changed and GitHub refuses such a push: have an agent start a new agent/* branch from main, apply the old branch's own changes (git diff origin/main...origin/<old branch>, which never touches .github/), and then close the old pull request pointing to the new one. Golden images come only from dispatch_ci task goldens.
+3. Merging (merge_pr) needs a branch that contains main (not behind it), green CI on its current head, and an independent code-reviewer run started after the head commit whose task ends with: "End your report with one line, exactly VERDICT: READY or VERDICT: NOT READY". A change under lib/ui also needs an identity-auditor run whose task ends with: "End your report with one line, exactly VERDICT: CONFORMS or VERDICT: DOES NOT CONFORM". A pull request whose branch is not agent/* is reviewed on branch agent/review-pr-<number> with base set to its head branch. Every review task says to compare against origin/main (git diff origin/main...HEAD). A branch behind main gets main merged in by an agent before its final review. Branches opened before D-203 (#113, #115, #119, #120, #126, #127, #128) cannot take a merge of main from the workflow token, because main's .github/workflows changed and GitHub refuses such a push: have an agent start a new agent/* branch from main, apply the old branch's own changes without its golden images (git diff origin/main...origin/<old branch> -- . ':(exclude)*.png', which never touches .github/), have the images remade with dispatch_ci task goldens, and then close the old pull request pointing to the new one. Golden images come only from dispatch_ci task goldens.
 4. Money: the ledger tool is the only measure. Never start a run the ledger refuses. Caps per run as HANDOFF.md section 2 says unless a task clearly needs more (at most 50). At most four agent runs at once, owning different files.
 5. Records: you may edit only docs/ and HANDOFF.md, and commit them (Conventional Commits, English) on the current branch; they are pushed as a lead/records-* pull request after this cycle. Merge the previous cycle's records pull request first when its CI is green. Keep docs/PROJECT_STATUS.md true. Take decision numbers after the highest on main and every open pull request.
 6. Tell the owner in Arabic, in the tracking issue (update_status): what was done, what runs, decisions taken on his behalf, APKs to try, and what failed. Update it after each important step and before the cycle ends.
