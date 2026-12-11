@@ -17,6 +17,10 @@ import '../../../../../testing/fakes/fake_licence_text_service.dart';
 import '../../../../../testing/fakes/fake_link_service.dart';
 import '../../../../../testing/fakes/fake_pack_install_repository.dart';
 import '../../../../../testing/golden.dart';
+import '../../../../../testing/packs/raw_pack.dart'
+    show presentedPackFormatVersion;
+import '../../../../../testing/packs/synthetic_pack.dart'
+    show syntheticFontCopyright;
 import '../sources_fixtures.dart';
 
 final _l10n = lookupAppLocalizations(const Locale('ar'));
@@ -69,6 +73,7 @@ Widget _list({
   void Function(SourceCredit)? onOpen,
 }) => SourcesList(
   sources: sources,
+  fontCopyrights: const [],
   fontLicences: fontLicences,
   linkFailed: linkFailed,
   onOpen: onOpen ?? (_) {},
@@ -232,6 +237,57 @@ void main() {
     ]);
   });
 
+  testWidgets('shows the text source\'s notice and its font\'s copyright '
+      'from a format 3 base pack', (tester) async {
+    final root = Directory.systemTemp.createTempSync('sources_screen_f3');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final pack = (await tester.runAsync(
+      () => installedWithSource(
+        root,
+        notice: 'Synthetic read.me header',
+        formatVersion: presentedPackFormatVersion,
+      ),
+    ))!;
+    final viewModel = SourcesViewModel(
+      repository: PackSourcesRepository(
+        basePack: pack.manifest,
+        links: FakeLinkService(),
+        licences: FakeLicenceTextService(['Synthetic OFL text']),
+      ),
+    );
+    addTearDown(viewModel.dispose);
+
+    await _pump(tester, SourcesScreen(viewModel: viewModel));
+    await tester.pump();
+
+    expect(find.text('Synthetic read.me header'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Synthetic OFL text'), 200);
+    expect(find.text(syntheticFontCopyright), findsOneWidget);
+  });
+
+  testWidgets('shows no font copyright for a pack whose font is the app\'s', (
+    tester,
+  ) async {
+    final root = Directory.systemTemp.createTempSync('sources_screen_f1');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final pack = (await tester.runAsync(() => installedWithSource(root)))!;
+    final viewModel = SourcesViewModel(
+      repository: PackSourcesRepository(
+        basePack: pack.manifest,
+        links: FakeLinkService(),
+        licences: FakeLicenceTextService(['Synthetic OFL text']),
+      ),
+    );
+    addTearDown(viewModel.dispose);
+
+    await _pump(tester, SourcesScreen(viewModel: viewModel));
+    await tester.pump();
+
+    expect(find.text('Synthetic credit notice'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Synthetic OFL text'), 200);
+    expect(find.text(syntheticFontCopyright), findsNothing);
+  });
+
   for (final theme in ReadingTheme.values) {
     testWidgets('lays out at 200% text in ${theme.name}', (tester) async {
       await _pump(
@@ -243,6 +299,20 @@ void main() {
       expect(tester.takeException(), isNull);
 
       await _pump(tester, _list(), theme: theme, textScale: 2);
+      expect(tester.takeException(), isNull);
+
+      await _pump(
+        tester,
+        SourcesList(
+          sources: const [_full],
+          fontCopyrights: const ['Synthetic font copyright'],
+          fontLicences: const ['Synthetic OFL one'],
+          linkFailed: false,
+          onOpen: (_) {},
+        ),
+        theme: theme,
+        textScale: 2,
+      );
       expect(tester.takeException(), isNull);
     });
   }

@@ -5,11 +5,12 @@ import 'package:holyquran/data/models/pack_manifest_json.dart';
 import 'package:holyquran/domain/models/installed_pack.dart';
 import 'package:holyquran/utils/result.dart';
 
+import '../../../../testing/packs/raw_pack.dart' show packFormatVersion;
 import '../../../../testing/packs/synthetic_pack.dart';
 
 /// A synthetic text pack installed under [id], whose first source is named
 /// [name] with the licence [licenceText] and [notice], and whose other
-/// sources stay as the synthetic pack makes them.
+/// sources stay as the synthetic pack makes them, in [formatVersion].
 Future<InstalledPack> installedWithSource(
   Directory root, {
   String id = 'synthetic-text',
@@ -19,8 +20,13 @@ Future<InstalledPack> installedWithSource(
   String version = '1',
   String? licenceText = 'Synthetic licence text',
   String? notice = 'Synthetic credit notice',
+  int formatVersion = packFormatVersion,
 }) async {
-  final pack = await buildSyntheticPack(root, id: id);
+  final pack = await buildSyntheticPack(
+    root,
+    id: id,
+    formatVersion: formatVersion,
+  );
   final sources = pack.manifest['sources']! as List<Object?>;
   final first = sources.first! as Map<String, Object?>;
   first

@@ -8,6 +8,7 @@ import 'package:holyquran/ui/core/theme/ramps.g.dart';
 import 'package:holyquran/ui/core/theme/theme_context.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
 import 'package:holyquran/ui/core/widgets/match_highlight.dart';
+import 'package:holyquran/ui/core/widgets/quran_font.dart';
 import 'package:holyquran/ui/core/widgets/surah_name.dart';
 
 /// The sizes of Quran text (`.qk-quran-*`).
@@ -45,9 +46,11 @@ enum QuranTextColour {
 ///
 /// [text] is a [PackText] read from a verified pack; its [PackText.verbatim]
 /// is drawn exactly as given, never trimmed, joined, split or changed here.
-/// It is set in the Quran font alone, in [colour], right to left, with no
-/// weight, slant, spacing, decoration or shadow, whatever the surrounding text
-/// style or the system's bold-text setting.
+/// It is set in the font of [QuranFontScope] alone, and not drawn at all
+/// while the scope has none (the pack's font is not registered), in
+/// [colour], right to left, with no weight, slant, spacing, decoration or
+/// shadow, whatever the surrounding text style or the system's bold-text
+/// setting.
 final class QuranText extends StatelessWidget {
   const QuranText(
     this.text, {
@@ -138,13 +141,14 @@ final class QuranText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shown = _shown;
-    if (shown == null) return const SizedBox.shrink();
+    final font = QuranFontScope.of(context);
+    if (shown == null || font == null) return const SizedBox.shrink();
     final cardFontSize = this.cardFontSize;
-    final style = switch ((cardFontSize, _quoted)) {
+    final style = font.apply(switch ((cardFontSize, _quoted)) {
       (final fontSize?, _) => _quranCard.copyWith(fontSize: fontSize),
       (null, true) => _quranQuoted,
       (null, false) => _styleOf(size),
-    };
+    });
     final paragraph = RichText(
       // RichText rather than Text: Text merges the ambient style and the
       // system's bold-text setting into its style, and neither may reach here.
@@ -213,7 +217,8 @@ const Locale _arabic = Locale('ar');
 
 // .qk-quran-compact: `font-size: 22px; line-height: 2.2`, with .qk-quran's
 // family, weight 400 and no letter spacing. The one Quran style tokens.json
-// does not define; built like the generated ones.
+// does not define; built like the generated ones. Every style here names the
+// app's font; `QuranFont.apply` sets the pack's in its place.
 const TextStyle _quranCompact = TextStyle(
   fontFamily: AppFonts.quran,
   fontSize: QuranText.compactFontSize,

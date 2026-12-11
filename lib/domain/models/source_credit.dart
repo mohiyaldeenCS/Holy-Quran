@@ -56,5 +56,15 @@ List<SourceCredit> sourcesOf(Iterable<PackManifest> manifests) {
   return credits;
 }
 
+/// The copyright lines of the fonts the text packs among [manifests] carry,
+/// as the fonts give them (D-206), each listed once; a font that gives none
+/// adds nothing.
+List<String> fontCopyrightsOf(Iterable<PackManifest> manifests) => [
+  ...{
+    for (final manifest in manifests)
+      if (manifest.kind == PackKind.text) ?_present(manifest.font.copyright),
+  },
+];
+
 String? _present(String? text) =>
     text == null || text.trim().isEmpty ? null : text;
