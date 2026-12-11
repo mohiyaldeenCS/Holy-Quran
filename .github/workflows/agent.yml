@@ -1,4 +1,6 @@
 name: Agent
+# The lead's ledger reads the agent, branch and cap from this name (D-203).
+run-name: "agent ${{ inputs.agent }} on ${{ inputs.branch }} cap $${{ inputs.budget_usd }} model ${{ inputs.model }}"
 
 # Runs one task with the Claude Agent SDK (.github/agent.mjs) on a branch of
 # its own, checks the result, pushes it and opens a pull request. Started by
@@ -202,7 +204,9 @@ jobs:
             echo "::error::The run committed a content pack or an APK (D-159). Nothing is pushed."
             exit 1
           fi
-          if printf '%s\n' "$changed" | grep -Eq '^\.github/'; then
+          # .github/ may change only by taking main's own copy (a merge of main).
+          if printf '%s\n' "$changed" | grep -Eq '^\.github/' \
+            && ! git diff --quiet "origin/main" HEAD -- .github; then
             echo "::error::The run changed files under .github/, which only the lead changes. Nothing is pushed."
             exit 1
           fi

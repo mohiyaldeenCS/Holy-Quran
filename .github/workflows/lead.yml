@@ -1,0 +1,112 @@
+name: Lead
+# The ledger reads a cycle's cap from this name (D-203).
+run-name: "lead cycle cap $${{ inputs.cycle_cap_usd || '15' }}"
+
+# One cycle of the autonomous lead (D-203, .github/lead.mjs): it starts agent
+# runs, has them reviewed, merges, keeps the records and the owner's tracking
+# issue, then starts the next cycle while the budget allows. The schedule only
+# restarts a broken chain; a finished or stopped lead exits at once.
+on:
+  workflow_dispatch:
+    inputs:
+      resume:
+        description: Start again after the lead called finish
+        type: boolean
+        default: false
+      model:
+        description: The lead's model
+        type: choice
+        options: [claude-opus-5-5, claude-sonnet-5-5]
+        default: claude-opus-5-5
+      effort:
+        description: The lead's reasoning effort
+        type: choice
+        options: [high, xhigh, medium]
+        default: high
+      cycle_cap_usd:
+        description: Spending cap of one lead cycle, in US dollars
+        type: string
+        default: '15'
+  schedule:
+    - cron: '23 */6 * * *'
+
+concurrency:
+  group: lead
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # Pinned by D-154; also in ci.yml, agent.yml and .claude/hooks/session-start.sh.
+  FLUTTER_VERSION: 3.47.9
+  AGENT_SDK_VERSION: 0.3.296
+  # The owner's limits (D-203): the whole Console credit the agents may spend,
+  # counted from the first run on the new key, and the tracking issue.
+  LEAD_TOTAL_CAP_USD: '199'
+  LEAD_START: '2026-12-11T01:30:00Z'
+  LEAD_ISSUE: '130'
+
+jobs:
+  lead:
+    name: Lead cycle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 345
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+      issues: write
+    steps:
+      # The token is never left in .git/config: the model runs in this checkout.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Put the records on a branch of their own
+        run: |
+          git checkout -B "lead/records-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Install the Agent SDK
+        run: |
+          mkdir -p "$RUNNER_TEMP/lead-sdk"
+          npm install --prefix "$RUNNER_TEMP/lead-sdk" --no-audit --no-fund --no-save \
+            "@anthropic-ai/claude-agent-sdk@${AGENT_SDK_VERSION}" "zod@4.6.7"
+          git show "${GITHUB_SHA}:.github/lead.mjs" > "$RUNNER_TEMP/lead-sdk/lead.mjs"
+
+      # The token goes through a file that lead.mjs deletes before the model
+      # starts; lead.mjs uses it only with fetch in its own process, so no
+      # process environment the model can read holds it (D-203 (2)).
+      - name: Hand the token to the lead
+        env:
+          LEAD_GH_TOKEN: ${{ github.token }}
+        run: |
+          umask 077
+          printf '%s' "$LEAD_GH_TOKEN" > "$RUNNER_TEMP/lead-token"
+
+      - name: Run the lead
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          LEAD_TOKEN_FILE: ${{ runner.temp }}/lead-token
+          LEAD_RESUME: ${{ inputs.resume || false }}
+          LEAD_MODEL: ${{ inputs.model || 'claude-opus-5-5' }}
+          LEAD_EFFORT: ${{ inputs.effort || 'high' }}
+          LEAD_CYCLE_CAP_USD: ${{ inputs.cycle_cap_usd || '15' }}
+          LEAD_CYCLE_MINUTES: '300'
+        run: node "$RUNNER_TEMP/lead-sdk/lead.mjs"
+
+      - name: Remove the token file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/lead-token"

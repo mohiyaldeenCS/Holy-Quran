@@ -1,0 +1,167 @@
+name: Release
+run-name: "release ${{ inputs.tag }} by ${{ inputs.script }}"
+
+# Builds what tools/release/<script> on main makes, signs the files it lists with the
+# pack-signing key and publishes them to a GitHub Release (D-203). The build
+# job runs repository code and holds no secret; the publish job holds the key
+# and runs no repository code. Content packs and APKs live only in Releases,
+# never in Git (D-159 (5)).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, e.g. packs-2026-12-12 or apk-0.1.0
+        required: true
+        type: string
+      script:
+        description: Build script in tools/release/, name only, e.g. packs.sh
+        required: true
+        type: string
+      title:
+        description: Release title
+        required: false
+        type: string
+      prerelease:
+        description: Mark as a pre-release
+        type: boolean
+        default: true
+
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # Pinned by D-154; also in ci.yml, agent.yml and .claude/hooks/session-start.sh.
+  FLUTTER_VERSION: 3.47.9
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Check the inputs
+        env:
+          TAG: ${{ inputs.tag }}
+          SCRIPT: ${{ inputs.script }}
+        run: |
+          # Only reviewed code is signed (D-136): the release is built from main.
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Start the release workflow on main."
+            exit 1
+          fi
+          printf '%s' "$TAG" | grep -Eq '^[A-Za-z0-9._-]+$' || { echo "::error::tag must use only letters, digits and . _ -"; exit 1; }
+          printf '%s' "$SCRIPT" | grep -Eq '^[a-z0-9_-]+\.sh$' || { echo "::error::script must be a file name like packs.sh"; exit 1; }
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      # The script writes flat files to $1 and, in $1/to-sign.txt, the names of
+      # those to sign (one per line). See tools/release/README.md.
+      - name: Run the build script
+        env:
+          SCRIPT: ${{ inputs.script }}
+        run: |
+          test -f "tools/release/${SCRIPT}" || { echo "::error::tools/release/${SCRIPT} does not exist on main"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/out"
+          bash "tools/release/${SCRIPT}" "$RUNNER_TEMP/out"
+          if find "$RUNNER_TEMP/out" -mindepth 2 -print -quit | grep -q .; then
+            echo "::error::The output folder must be flat: Release assets have no folders."
+            exit 1
+          fi
+          test -n "$(ls -A "$RUNNER_TEMP/out")" || { echo "::error::The script produced nothing."; exit 1; }
+          echo "$(git rev-parse HEAD)" > "$RUNNER_TEMP/commit"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-unsigned
+          path: ${{ runner.temp }}/out/
+          retention-days: 3
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-commit
+          path: ${{ runner.temp }}/commit
+          retention-days: 3
+
+  publish:
+    name: Sign and publish
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Fetch the build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n release-unsigned -D out
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n release-commit -D meta
+
+      # manifest.json.sig is the raw 64-byte Ed25519 signature of the file's
+      # exact bytes (docs/CONTENT_PACKS.md, D-024).
+      - name: Sign
+        env:
+          PACK_SIGNING_KEY: ${{ secrets.PACK_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [ ! -f out/to-sign.txt ]; then
+            echo "Nothing to sign."
+            exit 0
+          fi
+          if [ -z "$PACK_SIGNING_KEY" ]; then
+            echo "::error::The repository secret PACK_SIGNING_KEY is not set; nothing is published."
+            exit 1
+          fi
+          key="$RUNNER_TEMP/signing.pem"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$PACK_SIGNING_KEY" > "$key"
+          openssl pkey -in "$key" -pubout -outform DER | tail -c 32 | base64 -w0 > out/pack-signing-public-key.b64
+          while IFS= read -r name || [ -n "$name" ]; do
+            [ -z "$name" ] && continue
+            if ! printf '%s' "$name" | grep -Eq '^[A-Za-z0-9._-]+$' || [ ! -f "out/$name" ]; then
+              echo "::error::to-sign.txt names a file that is not in the output: $name"
+              exit 1
+            fi
+            openssl pkeyutl -sign -rawin -inkey "$key" -in "out/$name" -out "out/$name.sig"
+            test "$(stat -c %s "out/$name.sig")" -eq 64
+          done < out/to-sign.txt
+          rm -f out/to-sign.txt
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          TITLE: ${{ inputs.title || inputs.tag }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          commit="$(cat meta/commit)"
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            flag=""
+            if [ "$PRERELEASE" = "true" ]; then flag="--prerelease"; fi
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$commit" --title "$TITLE" \
+              --notes "Built from ${commit} by the release workflow (run ${GITHUB_RUN_ID})." $flag
+          fi
+          gh release upload "$TAG" out/* --repo "$GITHUB_REPOSITORY" --clobber

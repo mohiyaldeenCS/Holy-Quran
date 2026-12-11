@@ -10,6 +10,8 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 const MAX_BUDGET_USD = 50;
 const MAX_TURNS = 400;
 const REPORT_LIMIT = 50000;
+// The lead's ledger reads a run's cost only from this marker (D-203).
+const COST_MARKER = '##lead-cost##';
 
 const env = process.env;
 const task = (env.AGENT_TASK ?? '').trim();
@@ -71,7 +73,7 @@ const options = {
 };
 
 function shorten(text, limit) {
-  const flat = String(text ?? '').replace(/\s+/g, ' ').trim();
+  const flat = String(text ?? '').replace(/\s+/g, ' ').replaceAll(COST_MARKER, '#cost#').trim();
   return flat.length > limit ? `${flat.slice(0, limit)}…` : flat;
 }
 
@@ -79,6 +81,13 @@ function describeToolUse(block) {
   const input = block.input ?? {};
   const detail = input.command ?? input.file_path ?? input.pattern ?? input.description ?? input.url ?? '';
   return `→ ${block.name} ${shorten(detail, 200)}`;
+}
+
+// A long report keeps its start and its end, where the verdict line is.
+function keepEnds(text, limit) {
+  if (text.length <= limit) return text;
+  const half = Math.floor(limit / 2);
+  return `${text.slice(0, half)}\n…\n${text.slice(-half)}`;
 }
 
 let result;
@@ -109,7 +118,7 @@ const outcome = result
       duration_ms: result.duration_ms,
       errors: result.errors ?? [],
       model_usage: result.modelUsage,
-      report: String(result.result ?? '').slice(0, REPORT_LIMIT),
+      report: keepEnds(String(result.result ?? ''), REPORT_LIMIT),
     }
   : { subtype: 'no_result', is_error: true, errors: ['the session ended without a result message'] };
 
@@ -117,6 +126,7 @@ if (outcomeFile) writeFileSync(outcomeFile, JSON.stringify(outcome));
 
 const cost = typeof outcome.total_cost_usd === 'number' ? `$${outcome.total_cost_usd.toFixed(2)}` : 'unknown';
 console.log(`result: ${outcome.subtype}, estimated cost ${cost}, turns ${outcome.num_turns ?? 'unknown'}`);
+if (typeof outcome.total_cost_usd === 'number') console.log(`${COST_MARKER} ${outcome.total_cost_usd}`);
 if (env.GITHUB_STEP_SUMMARY) {
   appendFileSync(
     env.GITHUB_STEP_SUMMARY,

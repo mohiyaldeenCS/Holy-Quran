@@ -29,6 +29,20 @@ The last session ran **locally on the owner's Windows machine** (`D:/projects/Ho
 
 ## 1. Your role (D-159)
 
+**Since 2026-12-11 the lead is an agent in GitHub Actions (D-203).** `.github/workflows/lead.yml`
+runs one cycle of `.github/lead.mjs` and starts the next while the budget allows; it reaches
+GitHub only through its own tools (`ledger`, `dispatch_agent`, `wait`, `run_report`, `list_runs`,
+`list_prs`, `pr_view`, `pr_comment`, `merge_pr`, `close_pr`, `dispatch_ci`, `dispatch_release`,
+`update_status`, `finish`). The owner follows it in issue #130. D-203 replaces this file's
+rules that ask the owner or cap a session at 100 USD: the cap is the ledger's 199 USD. A human or cloud session that takes over again reads #130 first; to stop the
+lead, cancel its run and disable the workflow in the Actions tab; to restart it after
+`finish`, start the workflow with `resume`. `.github/` can be changed only from outside
+Actions: agents and the lead cannot push it.
+Pull requests opened before D-203 (#113, #115, #119, #120, #126, #127, #128) cannot take a merge
+of `main` from Actions for the same reason: an agent moves each one's own changes to a new
+branch started from `main` (`git diff origin/main...origin/<old> -- . ':(exclude)*.png'`), and
+the golden images are remade with the CI `goldens` task.
+
 **You are the team lead and only manage.** You write task texts, start agents in GitHub
 Actions, read what they report, get an independent review, merge under D-136, keep the
 records and report to the owner in Arabic. **You write no application code and fix no

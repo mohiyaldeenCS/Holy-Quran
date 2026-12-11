@@ -113,6 +113,9 @@ resumed by D-159. The lead session plans, writes the task
 texts, reviews the pull requests and keeps the documents; it does not write
 application code itself.
 
+- **The lead (D-203).** `.github/workflows/lead.yml` runs the autonomous lead, which starts
+  the runs below, merges after review and CI, and publishes packs and APKs through
+  `.github/workflows/release.yml` (contract in `tools/release/README.md`).
 - **Workflow.** `.github/workflows/agent.yml`, started from the Actions tab or with
   `gh workflow run` with: the task text, a branch starting with `agent/`, the base branch
   it starts from and its pull request goes to (`main`, or the milestone branch when the

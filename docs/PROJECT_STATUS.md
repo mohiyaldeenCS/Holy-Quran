@@ -8,12 +8,12 @@ corrected first.
 
 | | |
 | --- | --- |
-| Updated | 2026-11-20 |
+| Updated | 2026-12-11 |
 | Phase | 1 — opened before Gate 0's content items by the owner (D-099). Phase 0's engineering is merged |
 | Stream A — app | Phase 1 runs as the 40 tasks of `docs/plans/PHASE1.md`. **All 40 merged** (P1-35 as #91, 2026-11-09), of which 20 are partial (P1-12, P1-14, P1-15, P1-17, P1-22 to P1-34, P1-36, P1-37, P1-40). The composition root is wired (#72, D-151). **A local test copy with real text runs on the owner's phone (`HANDOFF.md` section 0); no real content is in `main` or any APK built from it** |
 | Stream B — content | In progress, by the planning session and the owner |
 | Working branch | One branch per task (`agent/*`), worked by agents in GitHub Actions (D-159) |
-| Last session | 2026-11-20, local lead: base text is KFGQPC (D-195, D-198); D-196 to D-200 under the owner's delegation; merged #116, #125, #114, #123; open #115, #117 to #122, #124, drafts #126, #127 (see "Next actions — stream A"). Before that, 2026-11-06 to 2026-11-11, local lead |
+| Last session | 2026-12-11, cloud session: the new Console key works (D-202); the owner handed the project to an autonomous lead in GitHub Actions with a 199 USD cap (D-203), followed in issue #130. The cloud session wrote the lead and release workflows and stopped. Before that, 2026-11-20, local lead: base text is KFGQPC (D-195, D-198); D-196 to D-200 under the owner's delegation; merged #116, #125, #114, #123; open #115, #117 to #122, #124, drafts #126, #127 (see "Next actions — stream A"). Before that, 2026-11-06 to 2026-11-11, local lead |
 
 ## What is in the repository
 
@@ -433,7 +433,9 @@ Stream B: the owner is extracting book 466. B0.11 (the pack pipeline) is on `mai
 
 ## Next actions — stream A (the implementing account)
 
-Current (2026-11-20, local lead). Both API secrets are still dated 2026-10-11, so agents run locally (D-191). The owner asked for as many parallel agents as the machine allows; about 4 GB of 31.7 GB was free, so nine ran. The Agent tool's worktree isolation refuses this repository (it resolves `d:` and `D:` as different paths), so the lead makes worktrees by hand in `D:/projects/hq-wt/<name>` (`git worktree add D:/projects/hq-wt/<name> -b agent/<name> origin/main`) and points each agent there.
+Since 2026-12-11 the autonomous lead runs the work (D-203): `HANDOFF.md` section 1, issue #130. Slot 1 (`ANTHROPIC_API_KEY`) holds a working key from the owner's Console organisation, with a $200 credit; slot 2 is untested. Agents run in GitHub Actions again, as `HANDOFF.md` section 2 says (D-202). Spend so far on the new key: $0.06.
+
+State on 2026-11-20 (local lead). Both API secrets were then dated 2026-10-11, so agents ran locally (D-191). The owner asked for as many parallel agents as the machine allows; about 4 GB of 31.7 GB was free, so nine ran. The Agent tool's worktree isolation refuses this repository (it resolves `d:` and `D:` as different paths), so the lead makes worktrees by hand in `D:/projects/hq-wt/<name>` (`git worktree add D:/projects/hq-wt/<name> -b agent/<name> origin/main`) and points each agent there.
 
 Done on the owner's machine, outside Git: the P5 counts file (`$HOME/holyquran-test-copy/kfgqpc/counts/`, 114 surahs, 6,236 ayat; committed as `testing/reference/kfgqpc-hafs-counts.json`); the linker rerun on 183, 514, 276, 471, 473, 440 (139 tests pass; every count and every `passages.jsonl` hash equals `docs/content/ZIYDIA_LIBRARY.md` "Results"), with review pages in `D:/projects/New folder/ziydia_review_2026-11-20/book_<id>/`; the sixteen honorific codes drawn from the site's font (`D:/projects/New folder/Scheherazade-Regular.ttf`, SHA-256 `4fa8365c…f9c3a`) in `D:/projects/New folder/honorifics/` (`honorifics.html`, one PNG per code, `honorific_table_DRAFT.json` with empty phrases). Every code has its own non-empty glyph, each a whole phrase.
 
@@ -459,7 +461,7 @@ D-195's plan is settled in D-198 except Q3 (the KFGQPC permission terms) and Q1'
 
 Before 2026-11-20: B0.7's code is merged (#104, #105, #108 to #111). Next: the honorific table once the owner has the site's font; rerun the linker and give the religious reviewer the review pages; the P5 counts file; then build the first real tafsir pack. Follow-ups from reviews: `tafsir_footnotes.py` should also stop when the page after a shipped last note opens with a note paragraph but has no footnote line (review of #111, finding 1; no real case); the README's P2 wording ("shares only the markup constants"); `test/perf/perf_scenarios_test.dart` flakes under full-suite load (a bookmark reload after teardown).
 
-Work runs through agents in GitHub Actions; the lead only manages them (D-159; suspended by D-191 while no API key works). The
+Work runs through agents in GitHub Actions; the lead only manages them (D-159; D-191's suspension ended by D-202). The
 current queue, in order, with how to start a run, is `HANDOFF.md`, sections 2 and 3.
 Decision numbers: take the number after the highest on `main` and every open pull request
 (D-076); D-155 to D-159 are taken.
@@ -531,7 +533,7 @@ Open decisions that come later (full list in `docs/DECISIONS.md`):
 
 | ID | Question, as it should be put to him | Needed by |
 | --- | --- | --- |
-| D-198 Q3 | «هل يجيز إذن مجمع الملك فهد تضمين نص حفص وخطه في التطبيق، والعمل دون اتصال، ونسخ الآيات ومشاركتها، وتحويل الملف دون مساس بالنص؟ وما صيغة النسبة كما في الورقة؟» | Before any KFGQPC pack is built |
+| D-198 Q3 | «هل يجيز إذن مجمع الملك فهد تضمين نص حفص وخطه في التطبيق، والعمل دون اتصال، ونسخ الآيات ومشاركتها، وتحويل الملف دون مساس بالنص؟ وما صيغة النسبة كما في الورقة؟» | Answered 2026-12-11 (D-203 (6)): the permission allows all of it; the credit wording comes from KFGQPC's read.me. |
 | D-200 | «حين يكون التكرار «بلا نهاية»، لا ترسم الهوية للمشغّل إلا عدد التكرار. هل يُعرض في شارة التكرار وفي الشريحة بكلمة «بلا نهاية» بدل العدد (موصى به)، أم يُرسم له رمز؟» | Before AU-09 is marked done |
 | D-198 Q1 | «تأجيل الرسم الثاني (رسم تنزيل بخط أميري قرآن، RD-19) إلى ما بعد الإصدار الأول، والاكتفاء برسم المجمع (موصى به)، أم يبقى الرسمان في المرحلة الأولى؟» | Before the PRD is amended |
 | M0.4-1 | «هل ثبّتَّ نسخة التجارب السابقة (CI run 68) أو بدأت تجارب الجهاز للجزء الأول؟ قد تتطلب النسخة الجديدة حذف القديمة أولًا، وهذا يمسح بيانات تجربتي S1 وS5 على الهاتف.» | Closed by the device session of 2026-10-12 (D-096, D-097). |
@@ -555,7 +557,7 @@ Open decisions that come later (full list in `docs/DECISIONS.md`):
 | O-04 | «ما التلاوات التي تريدها في الإصدار الأول (خمس على الأقل، اثنتان منها بتوقيت كلمات)، ومن أين نأخذ ملفاتها، وهل يجيز إذن كل منها التنزيل دون اتصال والاستضافة على خادمك؟» | Answered 2026-10-12: the planning session proposes the recitations with their rights records and the owner approves the list (recommended) (D-119). |
 | O-06 | «هل تبقى التفاسير السبعة العامة (الميسر، المختصر، السعدي، الجلالين، البغوي، ابن كثير، الطبري) بجانب كتب المكتبة الزيدية؟» | Answered 2026-10-12: the first release ships the Zaydi-library books only; the seven general tafsirs are deferred (D-119). |
 | O-03 | «حزم المحتوى تُوقَّع بمفتاح خاص. من يحتفظ بالمفتاح، وأين يجري التوقيع؟» | Answered 2026-10-12 (D-119), amended 2026-10-28: the key is generated and kept on the owner's machine and packs are signed locally, when the first real pack exists (D-140 (8)). |
-| O-16 | «من يدقّق نص حفص قبل اعتماده؟ الوثيقة تطلب حافظًا متقنًا. هل يتولاه القارئ المُجاز الذي ذكرتَه أم شخص آخر؟» | Answered 2026-10-12: the licensed reciter the owner named proofreads the Hafs text against the Madinah mushaf and signs it off (recommended) (D-119). |
+| O-16 | «من يدقّق نص حفص قبل اعتماده؟ الوثيقة تطلب حافظًا متقنًا. هل يتولاه القارئ المُجاز الذي ذكرتَه أم شخص آخر؟» | Answered 2026-10-12: the licensed reciter the owner named proofreads the Hafs text against the Madinah mushaf and signs it off (recommended) (D-119). Amended 2026-12-11 (D-203 (5)): the KFGQPC text is used as published, without a human proofread. |
 | O-07 | «نحتاج من صاحب المكتبة الزيدية جدول رموز خط الموقع: ما العبارة التي يرسمها كل رمز من الرموز الستة عشر؟ وهي ÷ # ø @ ~ $ ª À ¥ ® & ¤ ¦ ^ ¿ والخط العمودي، وجدولها بأعدادها في ملف المكتبة الزيدية في المستودع.» | Answered 2026-10-28: the table will not be provided; the lead derives it from the site's font and context, and the owner or the religious reviewer approves it before any book is shown (D-140 (7)). |
 | O-17 | «في الوثيقة توصيتان لم تعتمدهما بعد ونراهما لازمتين للإصدار الأول: «أبلغ عن خطأ» من أي آية أو مادة، وإعداد أولي من ثلاث خطوات (وضع العرض، المستوى، التلاوة). هل تعتمدهما؟» | Answered 2026-10-12: both adopted (recommended): a three-step first-run setup (display mode, level, recitation; the recitation step activates when recitations are Ready) and «أبلغ عن خطأ» from any ayah or entry (D-119). |
 | O-08 | «أين تُستضاف حزم المحتوى للتجربة ثم للإطلاق؟ يكفي أي استضافة ملفات ثابتة عبر HTTPS.» | Answered 2026-10-12: GitHub Releases of this repository host the packs for testing (recommended); the launch host is chosen before the end of Phase 1 (D-119). |
@@ -667,6 +669,8 @@ Newest first. One line per session.
 
 | Date | Session | What was done | Where |
 | --- | --- | --- | --- |
+| 2026-12-11 | Cloud session | Three rounds of questions to the owner (D-203); wrote `lead.yml`, `lead.mjs`, `release.yml`, `tools/release/README.md`, fixed after an independent review; tracking issue #130; the owner added `PACK_SIGNING_KEY`. The first lead cycle starts once this branch is on `main` | This branch |
+| 2026-12-11 | Cloud lead | The owner asked how to spend his $200 Console credit on the project. Advised the existing `agent.yml` route rather than Console's Managed Agents environments; he replaced the `ANTHROPIC_API_KEY` secret; a read-only test run passed ($0.06). D-202 | This branch |
 | 2026-11-20 | Local lead | Fetched: `main` equal to GitHub, no open pull requests. Owner's answers: base text KFGQPC (D-195); the site font downloaded; up to many agents in parallel. P5 counts file committed; linker rerun and review pages (unchanged counts); honorific drawings; five code agents and one planning agent started (branches in "Next actions — stream A") | `claude/records-2026-11-20` |
 | 2026-11-10–11 | Local lead, continued | Merged #103 to #111: the B0.7 plan and decisions D-184 to D-194, linker outcomes, the tafsir pack format with surah-level passages, `pack.py tafsir` (two reviews; the surah-level review gate D-193), the app reading and showing surah passages under «عن السورة» (owner's choice), footnotes; also #106 (second mark row, D-183) and #107 (tafsir reader alert, D-192). All agents ran locally (D-191) | `main` |
 | 2026-11-10 | Local lead, continued | Merged #102 (records) and #101 (missing base pack, D-180). The Zaydi site now refuses the fetch tool (403); the owner is asking the site owner. Both API keys fail (D-191). Planned B0.7 (`docs/plans/B07_TAFSIR_PACK.md`); owner's answers D-184 to D-190 | `main`, this branch |
