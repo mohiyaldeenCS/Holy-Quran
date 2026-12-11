@@ -249,6 +249,8 @@ A pack built by the pipeline is accepted when the app's integrity suite passes o
 flutter test test/integrity --dart-define=HOLYQURAN_PACK_DIR=<path to pack-id/version>
 ```
 
+Add `--dart-define=HOLYQURAN_REQUIRE_SIGNATURE=true` once the pack is signed: the suite then also fails any real pack whose manifest signature is not valid for `manifestPublicKeys`.
+
 The suite takes its expected values from the manifest, which the pipeline checked
 against the source (PRD §9.4) and the signature binds. No count of surahs or ayat is
 written in Dart.
@@ -436,6 +438,9 @@ CREATE TABLE file (
   fragment. Moving the files to another host is a new pack version.
 - Whether a quality must cover the whole mushaf is not fixed by the format; the
   listing rules decide it (P1-13).
+- `quality_kbps` is the lowest average bit rate of the quality's files in whole
+  kbit/s, measured from the MP3 frames (an encoder's Xing, Info or VBRI first frame
+  left out); a folder may mix rates above it (D-213).
 - Ayah and word timing wait for registry row 6 and come as their own kind.
 
 ### Verification by kind
@@ -628,16 +633,19 @@ way round. A format 3 pack is, field by field:
 | `font.family`, `font.version`, `font.sha256` | required strings, as in format 1 and 2 |
 | `font.copyright` | required key. A string, or `null` when the font gives no copyright line. A manifest **without** the key is refused; `null` is accepted and read as absent (the app shows no copyright line). An empty or guessed string is never to be written in its place. Formats 1 and 2 have no such key |
 | `files` | exactly `text.sqlite`; the font file is not listed |
+| Witness source | may carry `options.comparison_sha256`, the SHA-256 of the comparison report published beside the pack; it binds the signed report to the manifest and is the one option not given by the source itself (D-208) |
 | Font file | `font.ttf`, beside `manifest.json`, hashed by `font.sha256` only |
 | `user_version`, `format_version` | both 3 |
 
 The app refuses any other key in `font` and in `counts`.
 
-The pack font has no consumer in the app yet: the reader's text widget
-(`quran_text.dart`) still draws with the font the app holds (`AppFonts.quran`).
-`PackFontRepository` loads and checks the font and exposes its state, and task T11
-connects that font and state to the drawing of text. Until then a format 3 pack's text
-is drawn in the app's font.
+The reader draws a format 3 pack's text only in the pack's font. `QuranFontScope`,
+provided above the navigator, carries the state of `PackFontRepository`, and
+`QuranText` takes its font from it; with no scope Quran text is not drawn, so that it
+never paints in a fallback font. Before registration the app checks the font file
+against `font.sha256`, and it refuses a pack whose `font.family` is empty or equals a
+family the app bundles, compared ASCII-case-insensitively as the engine matches
+families. Either refusal is a failed pack.
 
 ### The font file
 

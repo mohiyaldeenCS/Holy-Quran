@@ -14,6 +14,7 @@ import 'package:holyquran/data/repositories/pack_quran_text_repository.dart';
 import 'package:holyquran/data/repositories/quran_index_repository.dart';
 import 'package:holyquran/data/repositories/quran_text_repository.dart';
 import 'package:holyquran/data/services/base_pack_service.dart';
+import 'package:holyquran/data/services/bundled_font_service.dart';
 import 'package:holyquran/data/services/device_pack_bundle.dart';
 import 'package:holyquran/data/services/manifest_signature.dart';
 import 'package:holyquran/data/services/pack_file_service.dart';
@@ -91,6 +92,7 @@ Future<void> provideQuran(
   required BasePackService basePack,
   required ManifestSignatureVerifier signatures,
   PackFontService fontService = const PackFontService(),
+  BundledFontService bundledFonts = const BundledFontService(),
 }) async {
   final packs = LocalPackRepository(
     files: const PackFileService(),
@@ -140,7 +142,19 @@ Future<void> provideQuran(
   if (text.font.file != null) {
     // The text is drawn only in the font it is paired with (PRD 9.1): a pack
     // whose font is missing or differs from the manifest is a failed pack.
-    final fonts = LocalPackFontRepository(service: fontService);
+    final Set<String> reserved;
+    switch (await bundledFonts.families()) {
+      case Ok(:final value):
+        reserved = value;
+      case Failure(:final error):
+        failed(error);
+        text.close();
+        return;
+    }
+    final fonts = LocalPackFontRepository(
+      service: fontService,
+      reservedFamilies: reserved,
+    );
     dependencies.provideListenable<PackFontRepository>(fonts);
     if (await fonts.load(verified) case Failure(:final error)) {
       failed(error);

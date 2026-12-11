@@ -3,18 +3,30 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
+import 'package:holyquran/ui/core/widgets/quran_font.dart';
 
-/// The type and placeholder sizes of surah-mode text under one text scaler:
-/// `quran-page` (25/2.3, `docs/DESIGN_SYSTEM.md`, "Type"), right to left, in
-/// Arabic, every line forced to the style's height by a strut so that every
-/// line of a surah is one height, a line holding only a page mark too.
+/// The type and placeholder sizes of surah-mode text under one text scaler
+/// and in one [QuranFont]: `quran-page` (25/2.3, `docs/DESIGN_SYSTEM.md`,
+/// "Type") in that font, right to left, in Arabic, every line forced to the
+/// style's height by a strut so that every line of a surah is one height, a
+/// line holding only a page mark too.
 final class ReaderStyle {
-  ReaderStyle(this.scaler) : _space = _spaceAdvance(scaler);
+  ReaderStyle(TextScaler scaler, QuranFont font)
+    : this._(scaler, font, font.apply(AppTextStyles.quranPage));
+
+  ReaderStyle._(this.scaler, this.font, this.text)
+    : _space = _spaceAdvance(scaler, text),
+      _strut = StrutStyle.fromTextStyle(text, forceStrutHeight: true);
 
   final TextScaler scaler;
-  final double _space;
+  final QuranFont font;
 
-  static const TextStyle text = AppTextStyles.quranPage;
+  /// `quran-page` in [font]: the identity's size and line height whatever
+  /// the font.
+  final TextStyle text;
+
+  final double _space;
+  final StrutStyle _strut;
 
   static const Locale locale = Locale('ar');
 
@@ -37,7 +49,9 @@ final class ReaderStyle {
   /// x-height above the text baseline, as `.qk-ayah-no`'s
   /// `vertical-align: middle` puts it.
   double get slotBaseline =>
-      slot.height / 2 + scaler.scale(text.fontSize!) * _quranXHeight / 2;
+      slot.height / 2 + scaler.scale(text.fontSize!) * _xHeight / 2;
+
+  double get _xHeight => font.bundled ? _amiriXHeight : _unmeasuredXHeight;
 
   ui.ParagraphStyle paragraphStyle({TextAlign align = TextAlign.start}) =>
       text.getParagraphStyle(
@@ -75,14 +89,14 @@ final class ReaderStyle {
 
   @override
   bool operator ==(Object other) =>
-      other is ReaderStyle && other.scaler == scaler;
+      other is ReaderStyle && other.scaler == scaler && other.font == font;
 
   @override
-  int get hashCode => scaler.hashCode;
+  int get hashCode => Object.hash(scaler, font);
 
-  static double _spaceAdvance(TextScaler scaler) {
+  static double _spaceAdvance(TextScaler scaler, TextStyle text) {
     final painter = TextPainter(
-      text: const TextSpan(text: _spaceCharacter, style: text, locale: locale),
+      text: TextSpan(text: _spaceCharacter, style: text, locale: locale),
       textDirection: TextDirection.rtl,
       locale: locale,
       textScaler: scaler,
@@ -91,11 +105,6 @@ final class ReaderStyle {
     painter.dispose();
     return width;
   }
-
-  static final StrutStyle _strut = StrutStyle.fromTextStyle(
-    text,
-    forceStrutHeight: true,
-  );
 }
 
 const String _spaceCharacter = ' ';
@@ -104,4 +113,10 @@ const String _spaceCharacter = ' ';
 // x-height above the baseline: AmiriQuran-Regular.ttf, OS/2 sxHeight 433 of
 // unitsPerEm 1000 (S1 finding 5). Flutter's PlaceholderAlignment.middle
 // centres it in the line box instead, about 9 px higher at 25 px.
-const double _quranXHeight = 0.433;
+const double _amiriXHeight = 0.433;
+
+// A pack's own font (format 3) is not in the repository to be measured
+// (D-206 (2)), so its x-height is the one CSS assumes when a font's cannot be
+// determined: 0.5em (CSS Values and Units 4, the `ex` unit). To be checked on
+// the owner's phone with Amiri's.
+const double _unmeasuredXHeight = 0.5;

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'package:holyquran/ui/core/theme/theme_context.dart';
+import 'package:holyquran/ui/core/widgets/quran_font.dart';
 import 'package:holyquran/ui/core/widgets/quran_text.dart';
 
 import 'block_highlights.dart';
@@ -92,10 +93,11 @@ final class _InteractiveSurahSliverState extends State<InteractiveSurahSliver> {
 
   // SliverLayoutBuilder builds again on every scroll offset; returning the
   // same list while the plan holds lets Flutter skip the blocks.
-  Widget _listFor(double width, TextScaler scaler) {
-    final style = _style?.scaler == scaler
-        ? _style!
-        : _style = ReaderStyle(scaler);
+  Widget _listFor(double width, TextScaler scaler, QuranFont font) {
+    final kept = _style;
+    final style = kept != null && kept.scaler == scaler && kept.font == font
+        ? kept
+        : _style = ReaderStyle(scaler, font);
     final last = _layout;
     if (last != null &&
         identical(last.text, widget.text) &&
@@ -165,10 +167,15 @@ final class _InteractiveSurahSliverState extends State<InteractiveSurahSliver> {
   @override
   Widget build(BuildContext context) {
     final system = MediaQuery.textScalerOf(context);
+    // Until the pack's font is registered the text is not laid out at all:
+    // measured or painted in another font, it would not be the pack's text.
+    final font = QuranFontScope.of(context);
+    if (font == null) return const SliverToBoxAdapter();
     return SliverLayoutBuilder(
       builder: (context, constraints) => _listFor(
         constraints.crossAxisExtent,
         ReaderTextScaler(system, widget.step),
+        font,
       ),
     );
   }

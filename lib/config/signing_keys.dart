@@ -1,4 +1,39 @@
 /// The Ed25519 public keys a manifest may be signed with, each the raw 32
-/// bytes: the key in use and a spare (D-108). Empty until the owner's key
-/// steps (docs/plans/PHASE1.md section 3.2); only public keys belong here.
-const List<List<int>> manifestPublicKeys = [];
+/// bytes: the key in use and a spare (D-108). Only public keys belong here.
+const List<List<int>> manifestPublicKeys = [
+  // Pack-signing key published with Release text-hafs-kfgqpc-1 (K1, D-212).
+  [
+    22,
+    232,
+    185,
+    0,
+    6,
+    227,
+    3,
+    19,
+    181,
+    155,
+    64,
+    70,
+    158,
+    26,
+    96,
+    153,
+    151,
+    109,
+    200,
+    169,
+    161,
+    202,
+    27,
+    196,
+    53,
+    229,
+    175,
+    80,
+    67,
+    165,
+    158,
+    148,
+  ],
+];

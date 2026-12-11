@@ -16,6 +16,7 @@ import 'package:holyquran/ui/core/reader/surah_layout.dart';
 import 'package:holyquran/ui/core/reader/surah_text.dart';
 import 'package:holyquran/ui/core/reader/tap_resolver.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
+import 'package:holyquran/ui/core/widgets/quran_font.dart';
 
 import 'reader_fixture.dart';
 
@@ -30,8 +31,10 @@ const _cases = [
   (width: 320.0, system: 2.0, step: 2.0),
 ];
 
-ReaderStyle _style(double system, double step) =>
-    ReaderStyle(ReaderTextScaler(TextScaler.linear(system), step));
+ReaderStyle _style(double system, double step) => ReaderStyle(
+  ReaderTextScaler(TextScaler.linear(system), step),
+  QuranFont.app,
+);
 
 /// A row of margin marks as tall as a synthetic measure says: taller for
 /// more marks, so that rows differ.

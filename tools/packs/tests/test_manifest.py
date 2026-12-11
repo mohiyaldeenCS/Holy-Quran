@@ -175,6 +175,55 @@ class ManifestRefusalTest(unittest.TestCase):
             _source(licence=_licence(text=None, permission_ref=None))
 
 
+class PresentedManifestTest(unittest.TestCase):
+    """Format 3 (D-206): the font's copyright, and format 2's search forms (SR-03)."""
+
+    def presented(self, search_forms=None, sources=None, **font):
+        counts = dict(_manifest()["counts"], presentations=5, search_forms=search_forms or {})
+        return _manifest(
+            format_version=3,
+            counts=counts,
+            sources=sources if sources is not None else [_source()],
+            font=dict({"family": "Synthetic Font", "version": "1.003", "sha256": _HASH, "copyright": None}, **font),
+        )
+
+    def test_keys_in_the_format_order(self):
+        manifest = self.presented()
+        self.assertEqual(list(manifest["font"]), ["family", "version", "sha256", "copyright"])
+        self.assertEqual(
+            list(manifest["counts"]),
+            ["surahs", "ayat", "words", "marks", "presentations", "divisions", "sajdas", "search_forms"],
+        )
+        self.assertEqual(manifest["counts"]["search_forms"], {})
+
+    def test_one_form_per_word_with_its_source(self):
+        manifest = self.presented(search_forms={"emlaey": 20}, sources=[_source(), _source(role="search_forms")])
+        self.assertEqual(manifest["counts"]["search_forms"], {"emlaey": 20})
+
+    def test_a_kind_with_other_than_one_form_per_word_is_refused(self):
+        with self.assertRaises(PackError) as caught:
+            self.presented(search_forms={"emlaey": 19}, sources=[_source(), _source(role="search_forms")])
+        self.assertIn("counts.search_forms gives a kind 19 forms for 20 words", str(caught.exception))
+
+    def test_forms_without_their_source_are_refused(self):
+        with self.assertRaises(PackError) as caught:
+            self.presented(search_forms={"emlaey": 20})
+        self.assertIn("a search_forms source is listed exactly when", str(caught.exception))
+
+    def test_a_source_without_forms_is_refused(self):
+        with self.assertRaises(PackError) as caught:
+            self.presented(sources=[_source(), _source(role="search_forms")])
+        self.assertIn("a search_forms source is listed exactly when", str(caught.exception))
+
+    def test_a_font_without_its_copyright_is_refused(self):
+        with self.assertRaises(PackError):
+            _manifest(
+                format_version=3,
+                counts=dict(_manifest()["counts"], presentations=5, search_forms={}),
+                font={"family": "Synthetic Font", "version": "1.003", "sha256": _HASH},
+            )
+
+
 class EncodeTest(unittest.TestCase):
     def setUp(self):
         self.manifest = _manifest()

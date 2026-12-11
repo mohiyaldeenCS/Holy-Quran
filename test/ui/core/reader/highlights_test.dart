@@ -18,6 +18,7 @@ import 'package:holyquran/ui/core/reader/surah_layout.dart';
 import 'package:holyquran/ui/core/theme/app_theme.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
 import 'package:holyquran/ui/core/widgets/ayah_marker.dart';
+import 'package:holyquran/ui/core/widgets/quran_font.dart';
 
 import '../../../../testing/golden.dart';
 import 'reader_fixture.dart';
@@ -53,7 +54,7 @@ Widget _reader(
 BlockLayout _block(ReaderFixture fixture, [double system = 1]) {
   final plan = SurahLayout.plan(
     fixture.surahs[longSurah]!,
-    ReaderStyle(ReaderTextScaler(TextScaler.linear(system), 1)),
+    ReaderStyle(ReaderTextScaler(TextScaler.linear(system), 1), QuranFont.app),
     _width,
   );
   return BlockLayout(plan, 0, ink: AppColors.paper.quranInk);

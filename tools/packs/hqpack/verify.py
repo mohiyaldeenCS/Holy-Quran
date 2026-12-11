@@ -10,7 +10,9 @@ This module checks the directory, the file and its header and runs the rest:
 and header checks serve every kind; `pack_kind` tells the command line which
 verifier a pack needs. A text pack of format 3 stores its text with its
 presentation (D-198 Q4); its spans are recomputed from the presentation rules
-of the table of known differences, so it is verified with them.
+of the table of known differences, so it is verified with them. It carries
+its font as font.ttf beside the manifest, outside `files`, bound by
+`font.sha256` (D-206).
 """
 
 from __future__ import annotations
@@ -24,13 +26,14 @@ from pathlib import Path
 
 from .verify_database import (
     Contents, numbering_problems, reference_problems, schema_problems,
-    text_problems)
+    search_form_problems, text_problems)
 from .verify_manifest import PRESENTED_FORMAT_VERSION, TEXT, read_manifest, safe_name
 from .verify_spans import all_span_problems, coverage_problems
 
 MANIFEST = "manifest.json"
 SIGNATURE = "manifest.json.sig"
 SIGNATURE_BYTES = 64
+FONT_FILE = "font.ttf"
 APPLICATION_ID = 1213288523
 
 
@@ -48,12 +51,16 @@ def verify_pack(directory, mark_code_points=None, font=None, presentation=None) 
     problems = []
     if not directory.is_dir():
         return Report(["the pack directory does not exist"], None, False)
-    signed = directory_problems(directory, TEXT, problems)
+    presented = pack_format_version(directory) == PRESENTED_FORMAT_VERSION
+    signed = directory_problems(
+        directory, TEXT, problems, (FONT_FILE,) if presented else ())
     manifest = read_manifest(directory / MANIFEST, problems)
     if manifest is None:
         return Report(problems, None, signed)
     counts = manifest["counts"]
     location_problems(directory, manifest, problems)
+    if presented:
+        _font_file_problems(directory / FONT_FILE, manifest["font"], problems)
     if font is not None:
         _font_identity_problems(manifest["font"], font, problems)
     text = directory / TEXT
@@ -92,9 +99,10 @@ def _peek(directory):
     return manifest if isinstance(manifest, dict) else {}
 
 
-def directory_problems(directory, data_file, problems):
-    """True when the pack carries a signature file."""
-    allowed = (MANIFEST, data_file, SIGNATURE)
+def directory_problems(directory, data_file, problems, beside=()):
+    """True when the pack carries a signature file. `beside` names the files
+    a pack holds outside `files`, such as the font of format 3."""
+    allowed = (MANIFEST, data_file, SIGNATURE) + tuple(beside)
     for entry in sorted(directory.iterdir()):
         if entry.name not in allowed:
             problems.append(
@@ -124,6 +132,15 @@ def location_problems(directory, manifest, problems):
             "sits in" % manifest["version"])
 
 
+def _font_file_problems(path, listed, problems):
+    if not path.is_file() or path.is_symlink():
+        problems.append("%s is missing" % FONT_FILE)
+        return
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if digest != listed["sha256"]:
+        problems.append("%s: SHA-256 differs from font.sha256" % FONT_FILE)
+
+
 def _font_identity_problems(listed, font, problems):
     if font.sha256 != listed["sha256"]:
         problems.append("font.sha256 is not the SHA-256 of the font file")
@@ -131,6 +148,8 @@ def _font_identity_problems(listed, font, problems):
         problems.append("font.family is not the family of the font file")
     if font.version != listed["version"]:
         problems.append("font.version is not the version of the font file")
+    if "copyright" in listed and font.copyright != listed["copyright"]:
+        problems.append("font.copyright is not name ID 0 of the font file")
 
 
 def file_problems(path, listed, problems):
@@ -202,6 +221,8 @@ def _database_problems(path, manifest, mark_code_points, font, presentation,
             numbering_problems(pack, manifest, problems)
             reference_problems(pack, problems)
             texts = text_problems(pack, manifest, problems)
+            if presented:
+                search_form_problems(pack, problems)
             if not presented:
                 all_span_problems(pack, texts, mark_code_points, problems)
             elif presentation is not None:

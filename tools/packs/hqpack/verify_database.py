@@ -1,6 +1,6 @@
 """The text.sqlite checks of the independent verifier: schema, integrity,
-numbering, references, stored text and surah digests; format 3 adds the
-presentation table (D-198 Q4)."""
+numbering, references, stored text and surah digests; format 3 adds format
+2's search_form table and the presentation table (D-198 Q4, D-206)."""
 
 from __future__ import annotations
 
@@ -51,6 +51,15 @@ _TABLES = (
         ("ayah", "INTEGER", 1, 2),
     ), (("ayah", "surah", "surah"), ("ayah", "ayah", "number"))),
 )
+_SEARCH_FORM_TABLE = (
+    "search_form", True, (
+        ("surah", "INTEGER", 1, 1),
+        ("ayah", "INTEGER", 1, 2),
+        ("word", "INTEGER", 1, 3),
+        ("kind", "TEXT", 1, 4),
+        ("form", "TEXT", 1, 0),
+    ), (("word", "surah", "surah"), ("word", "ayah", "ayah"),
+        ("word", "word", "number")))
 _PRESENTATION_TABLE = (
     "presentation", True, (
         ("surah", "INTEGER", 1, 1),
@@ -64,7 +73,7 @@ _PRESENTATION_TABLE = (
 
 def _tables(format_version):
     if format_version == PRESENTED_FORMAT_VERSION:
-        return _TABLES + (_PRESENTATION_TABLE,)
+        return _TABLES + (_SEARCH_FORM_TABLE, _PRESENTATION_TABLE)
     return _TABLES
 
 
@@ -184,10 +193,18 @@ class Contents:
         self.sajdas = connection.execute(
             "SELECT surah, ayah FROM sajda ORDER BY surah, ayah").fetchall()
         self.presentation = {}
+        self.search_forms = {}
+        self.search_form_rows = []
         if format_version == PRESENTED_FORMAT_VERSION:
             self.presentation = _grouped(connection.execute(
                 "SELECT surah, ayah, number, after_word, start_offset, "
                 "end_offset FROM presentation ORDER BY surah, ayah, number"))
+            self.search_forms = dict(connection.execute(
+                "SELECT CAST(kind AS BLOB), count(*) FROM search_form "
+                "GROUP BY kind ORDER BY kind"))
+            self.search_form_rows = connection.execute(
+                "SELECT surah, ayah, word, CAST(kind AS BLOB), CAST(form AS BLOB) "
+                "FROM search_form ORDER BY surah, ayah, word, kind").fetchall()
         self.addresses = {(surah, number) for surah, number, _ in self.ayat}
 
 
@@ -241,6 +258,14 @@ def numbering_problems(pack, manifest, problems):
         expect("presentations", counts["presentations"],
                sum(len(rows) for rows in pack.presentation.values()),
                "the presentation table holds")
+    if "search_forms" in counts:
+        listed = {kind.encode(): n for kind, n in counts["search_forms"].items()}
+        if listed != pack.search_forms:
+            problems.append(
+                "counts.search_forms lists %d kinds and %d forms; the "
+                "search_form table holds %d kinds and %d rows"
+                % (len(listed), sum(listed.values()), len(pack.search_forms),
+                   sum(pack.search_forms.values())))
     for kind in DIVISION_KINDS:
         found = sum(1 for row in pack.divisions if row[0] == kind.encode())
         expect("divisions.%s" % kind, counts["divisions"][kind], found,
@@ -290,6 +315,31 @@ def reference_problems(pack, problems):
             problems.append(
                 "the %s table holds rows of %d:%d, not an ayah of the pack"
                 % (table, surah, ayah))
+
+
+def search_form_problems(pack, problems):
+    """Format 2's rule: of each kind, exactly one form per word, and each a
+    non-empty UTF-8 text with no leading U+FEFF."""
+    words = {(surah, ayah, row[0]) for (surah, ayah), rows in pack.words.items() for row in rows}
+    by_kind = {}
+    for surah, ayah, word, kind, form in pack.search_form_rows:
+        by_kind.setdefault(kind, set()).add((surah, ayah, word))
+        where = "the search form of word %d:%d:%d" % (surah, ayah, word)
+        if not form:
+            problems.append("%s is empty" % where)
+        else:
+            _decoded(form, where, problems)
+    for kind in sorted(by_kind):
+        name = safe_name(kind.decode("latin-1"))
+        found = by_kind[kind]
+        for text, addresses in (("%d words have no search form of kind %s",
+                                 words - found),
+                                ("%d search forms of kind %s belong to no word",
+                                 found - words)):
+            if addresses:
+                problems.append(
+                    (text + ", the first at %d:%d:%d")
+                    % ((len(addresses), name) + min(addresses)))
 
 
 def _decoded(data, where, problems):

@@ -209,6 +209,29 @@ in M0.2 and keep the result in the generated styles:
 - **No fallback font for Quran text.** A character missing from the font must fail a
   check in the pipeline, not be drawn from another font on the device.
 
+#### The Quran-text font (D-198 Q2, D-206)
+
+The Amiri Quran in the table above is the identity's font, and the app still bundles
+it. Quran text itself is drawn in the font paired with the text's pack:
+
+- A **format 3** pack (the KFGQPC Hafs text) carries KFGQPC's own
+  `uthmanic_hafs_v20.ttf`, unmodified, beside the pack as `font.ttf`. Its licence
+  forbids reproduction, so it is never in the repository. At start the app checks
+  the file against the signed manifest's `font.sha256` and registers it under the
+  manifest's family. Until then no Quran text is laid out or painted. If the check or
+  the registration fails, the pack is a failed pack and the reader shows the
+  integrity alert. The text is never drawn in another font.
+- A **format 1 or 2** pack (the local Tanzil test copy) is drawn in Amiri Quran,
+  as before.
+
+`QuranFontScope` (`lib/ui/core/widgets/quran_font.dart`) gives `QuranText` and the
+surah-mode engine the font. Every Quran style keeps its sizes, line heights and
+weight in either font. Amiri's measured x-height, which places the ayah marker, applies
+only to Amiri. For the pack font the reader uses the 0.5em that CSS assumes for an
+unmeasured font. Sizes, line heights and the marker's placement in the KFGQPC font are
+to be checked on the owner's phone. The sources screen shows the font's `copyright`
+line from the manifest.
+
 ## Metrics that are not tokens
 
 Where a value equals a token, the code uses the token. The rest are named constants

@@ -6,7 +6,9 @@ ayah-end separator and number glyph, and the quarter sign and separator that
 open a quarter, are rows of the presentation table, recomputed here from the
 table's presentation rules; a separator other than U+0020 may stand there and
 nowhere else. And a run of the D-078 marks that ends a token holding a letter
-is a mark of its own, cut from its word at its offset.
+is a mark of its own, cut from its word at its offset. Its quarters are the
+ayat that open with the quarter sign, and the first ayat of surahs, where
+KFGQPC writes no sign (P-3).
 """
 
 from __future__ import annotations
@@ -170,6 +172,57 @@ def all_span_problems(pack, texts, mark_code_points, problems,
             % (code_point(cp), outside[cp]))
     if presented:
         _basmala_problems(pack, texts, problems)
+        _quarter_problems(pack, texts, presentation, problems)
+
+
+def _quarter_problems(pack, texts, presentation, problems):
+    """The rub rows agree with the stored quarter signs: every ayah opening
+    with one starts a quarter, and every quarter that starts after a surah's
+    first ayah opens with one."""
+    opening = chr(presentation.quarter_sign) + chr(
+        presentation.quarter_separator)
+    signed = {(surah, number) for surah, number, _ in pack.ayat
+              if (texts.get("ayah %d:%d" % (surah, number)) or "").startswith(
+                  opening)}
+    quarters = {(surah, ayah): number
+                for kind, number, surah, ayah in pack.divisions
+                if kind == b"rub"}
+    sign = code_point(chr(presentation.quarter_sign))
+    for address in sorted(signed - set(quarters)):
+        problems.append(
+            "ayah %d:%d opens with the quarter sign %s but starts no rub"
+            % (address + (sign,)))
+    for address in sorted(set(quarters) - signed):
+        if address[1] != 1:
+            problems.append(
+                "rub %d starts at %d:%d, which does not open with the quarter "
+                "sign %s" % ((quarters[address],) + address + (sign,)))
+    _division_problems(pack, problems)
+
+
+def _division_problems(pack, problems):
+    """D-207: juz n starts with quarter 8n-7 and hizb n with quarter 4n-3 (in
+    general, every `rubs / rows` quarters): each such row starts where the
+    rub row of its quarter does."""
+    rubs = {number: (surah, ayah)
+            for kind, number, surah, ayah in pack.divisions if kind == b"rub"}
+    for kind in (b"juz", b"hizb"):
+        rows = [row for row in pack.divisions if row[0] == kind]
+        name = kind.decode("ascii")
+        if not rows:
+            continue
+        if len(rubs) % len(rows):
+            problems.append(
+                "the %d rub rows do not divide into %d %s rows"
+                % (len(rubs), len(rows), name))
+            continue
+        size = len(rubs) // len(rows)
+        for _, number, surah, ayah in rows:
+            quarter = size * (number - 1) + 1
+            if rubs.get(quarter) != (surah, ayah):
+                problems.append(
+                    "%s %d starts at %d:%d, not where rub %d does"
+                    % (name, number, surah, ayah, quarter))
 
 
 def _basmala_problems(pack, texts, problems):

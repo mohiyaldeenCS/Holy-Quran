@@ -63,3 +63,277 @@ Tests use synthetic zips and files only, with no network:
 ```
 python3 -m unittest discover -s tools/release/tests -t tools/release
 ```
+
+## `text-pack.sh`: the KFGQPC Hafs base text pack (R1b, D-206)
+
+```
+bash tools/release/text-pack.sh OUT
+```
+
+Builds the pack `hafs-kfgqpc` version 1 (format 3) from the pinned sources, for
+signing. `OUT` must be missing or empty and outside the repository. The lead runs
+it with `dispatch_release`: script `text-pack.sh`, tag `text-hafs-kfgqpc-1`,
+pre-release. It stops, naming the reason and exiting non-zero, at the first
+failure, and then empties `OUT`; the work folder (`mktemp -d` under `$TMPDIR`,
+never inside the repository) is always removed.
+
+Steps:
+
+1. The unit tests of `tools/release` and of `tools/packs` (CI does not run the
+   former); any failure stops.
+2. `fetch_sources.py` into `<work>/src`: every pin (zip MD5 and SHA-1, sizes,
+   SHA-256 of each member) must match. No other network use.
+3. `text_pack.py describe` writes `<work>/build.json` from `sources.json` and
+   constants of `text_pack.py` (versions the files state about themselves, licence
+   wording, edition): every file hash in it is a pin's. `base_marks.json` is copied
+   beside it as `marks.json`. Then `pack.py build` (with
+   `known_differences.json`) and `pack.py verify` (with the table and
+   `base_marks.json`). The comparison with Tanzil is a report, not a stop (D-203 (5)).
+4. `flutter test test/integrity --dart-define=HOLYQURAN_PACK_DIR=<work>/packs/hafs-kfgqpc/1`
+   on the unsigned pack. It runs **without** `HOLYQURAN_REQUIRE_SIGNATURE`: the
+   signature is made after the script, by the publish job. The signed check
+   (`--dart-define=HOLYQURAN_REQUIRE_SIGNATURE=true`) is done by the APK script (R2)
+   on the downloaded signed pack before bundling, and nowhere else.
+5. `text_pack.py collect` writes into `OUT` exactly:
+
+   | File | What |
+   | --- | --- |
+   | `hafs-kfgqpc-1-manifest.json` | The pack's `manifest.json`, unsigned |
+   | `hafs-kfgqpc-1-text.sqlite` | Its `text.sqlite` |
+   | `hafs-kfgqpc-1-comparison.json` | The comparison report; the manifest binds its SHA-256 |
+   | `SHA256SUMS` | `sha256sum`-style lines for those three |
+   | `to-sign.txt` | The manifest and the comparison report: the publish job signs these two |
+
+6. `text_pack.py check-out` refuses anything else in `OUT`, and in particular any
+   `.ttf` or `.zip` and `font.ttf`: KFGQPC's licence forbids a loose copy of its
+   font (D-206 (2)), so the APK script takes it from the zip later.
+
+`TEXT_PACK_DRY_RUN=<folder>` runs steps 3, 5 and 6 on synthetic sources (no unit
+tests, no network, no integrity suite) for the script's own test.
+`tests/dry_run_support.py sources <folder>` writes such a folder; `pack` runs
+`pack.py` with the `hafs` profile shaped like the synthetic source.
+
+Tests: `tests/test_text_pack.py` (build description, `SHA256SUMS`, the `OUT`
+allow-list including a `.ttf`, a zip, a link and a changed file) and
+`tests/test_text_pack_script.py` (the whole script on the synthetic sources: exactly
+the five files, same bytes twice, the work folder gone, a source that fails stops it
+and leaves `OUT` empty).
+
+## `apk.sh`: the first APK with the signed base pack (R2, D-206)
+
+```
+bash tools/release/apk.sh OUT
+```
+
+Builds the pre-release APK with the pack `hafs-kfgqpc` 1 bundled. `OUT` must be
+missing or empty and outside the repository. The lead runs it with
+`dispatch_release`: script `apk.sh`, tag `apk-0.1.0`, pre-release. It writes into
+`OUT` exactly `holyquran-0.1.0.apk` and `holyquran-0.1.0.apk.sha256` (no
+`to-sign.txt`: nothing in it is signed by the publish job). The pack, its font
+and the KFGQPC zip are never written to `OUT`; the script refuses them.
+
+**The APK is signed with the debug key.** `android/app/build.gradle.kts` has no
+release signing config, so `flutter build apk --release` uses the debug key. That
+is acceptable for this pre-release, installed on the owner's phone; store signing
+keys are the owner's (O-11) and are not added here. This signature is Android's
+and has nothing to do with the pack key. The build passes `--build-name=0.1.0
+--build-number=1` so the APK's version matches its file name.
+
+### The K1 dependency
+
+K1 is done (D-212). The script relies on two things it provided:
+
+1. `tools/release/base_pack.json`, the pin: `tag` (`text-hafs-kfgqpc-1`), `id`,
+   `version` and `manifest_sha256`, the SHA-256 of the signed manifest published in
+   that Release. A placeholder in its place stops the script at once with
+   "K1 not done".
+2. The Release's public key (`pack-signing-public-key.b64`) in `manifestPublicKeys`
+   of `lib/config/signing_keys.dart`. Without it step 7 (the integrity suite with the
+   signature required) fails, which is correct.
+
+### Steps
+
+1. The unit tests of `tools/release`; any failure stops.
+2. `apk_pack.py pin` reads the pin file and refuses a placeholder or malformed hash.
+3. `apk_pack.py download` fetches the pack's assets and their `.sig`, `SHA256SUMS`
+   and the key from `https://github.com/mohiyaldeenCS/Holy-Quran/releases/download/<tag>/<name>`
+   (public addresses, no token). `apk_pack.py verify` then checks: the manifest's
+   SHA-256 against the pin; format 3 text pack for the pinned id and version; the text
+   sqlite against `files[0]` of the manifest; `SHA256SUMS` against the three files it
+   lists; the comparison report against the hash the manifest binds; both signatures
+   are 64 bytes and verify (with `openssl`) under the Release's key. That last check
+   only shows the Release is consistent: the trust anchor is the app's embedded key,
+   checked in step 7.
+4. `fetch_sources.py` re-fetches only the KFGQPC zip (`--sources` with a file holding
+   just that pin, so a change at Tanzil cannot stop the build); the font member's SHA-256 is checked
+   against the manifest's `font.sha256` (D-206 (2): the font is never committed or a
+   loose Release asset).
+5. `apk_pack.py assemble` builds a pack folder in the work folder with exactly the
+   four files the app reads: `manifest.json`, `manifest.json.sig`, `text.sqlite`,
+   `font.ttf`.
+6. The folder is copied to `assets/packs/hafs-kfgqpc/1/` and one line,
+   `- assets/packs/hafs-kfgqpc/1/`, is added to `flutter: assets:` of `pubspec.yaml`
+   (`apk_pack.py pubspec-add`). It refuses unless that is exactly one insertion: the
+   line already present, no `flutter:` or `assets:` (or more than one), or no entries
+   in the list. `assets/packs/` is ignored by Git. Both changes are in the runner's
+   checkout only: a trap puts `pubspec.yaml` back byte for byte and removes the folder
+   on success and on failure, and the script checks that nothing it touched is staged.
+7. `flutter test test/integrity --dart-define=HOLYQURAN_PACK_DIR=<abs pack folder>
+   --dart-define=HOLYQURAN_REQUIRE_SIGNATURE=true`.
+8. `flutter build apk --release --dart-define=HOLYQURAN_BASE_PACK=hafs-kfgqpc/1`.
+9. `apk_pack.py check-apk`: the APK holds the four pack files, byte for byte, and no
+   other pack asset. Then the checkout is restored.
+10. `apk_pack.py collect` writes the two files into `OUT`; `check-out` refuses
+    anything else, any `.ttf`, `.zip`, `.sqlite` or `manifest.json`.
+
+The script stops at the first failure with its reason and empties `OUT`; the work
+folder (`mktemp -d`, never inside the repository) is always removed.
+
+`APK_DRY_RUN=<folder>` runs steps 2, 3 (from `release/`), 4 (from `src/`), 5, 6, 9
+and 10 on synthetic files, skipping the unit tests, the network, the integrity suite
+and the build. The folder holds `base_pack.json`, `release/`, `src/`,
+`app/pubspec.yaml` and `app.apk`; the dry run edits `app/`, never the repository's
+`pubspec.yaml` or `assets/`. `tests/apk_support.py` makes such a folder with a
+throwaway Ed25519 key (`openssl`).
+
+Tests (no network beyond a local HTTP server): `tests/test_apk_pack.py` (the pin, the
+pubspec helper, the Release checks, the download, the assembled pack, the APK and the
+`OUT` allow-list) and `tests/test_apk_script.py` (the whole script on the synthetic
+folder: exactly the two files, same bytes twice, `pubspec.yaml` and the pack folder
+back as before, each refusal leaves `OUT` empty).
+
+## Recitation packs and the catalogue (A2, AU-13, D-167, D-203 (9), D-211, D-213)
+
+A recitation pack indexes the files of one everyayah.com folder by size and SHA-256; the
+audio stays at `https://everyayah.com/data/<folder>/` and is never published by us. Each
+pack is built by one script, published as its own Release, and signed by the publish job.
+`tools/release/recitations.json` is the committed description of the four recitations: for
+each `id` (also the pack id), `pack`, `version`, the everyayah.com `folder`, `quality_kbps`,
+`riwaya`, `reciter`, `style`, `credit` (copied from the rights register, whose four rows a
+test compares), `rights_complete: true` (D-203 (9)) and `word_timing: false` (until W1).
+`recitation_release.py` reads it strictly and refuses a recitation whose `rights_complete`
+is not true.
+
+| Script | Folder | `quality_kbps` | Pack | Tag |
+| --- | --- | --- | --- | --- |
+| `recitation-minshawy-murattal.sh` | `Minshawy_Murattal_128kbps` | 128 | `minshawy-murattal` 1 | `recitation-minshawy-murattal-1` |
+| `recitation-abdulbasit-murattal.sh` | `Abdul_Basit_Murattal_64kbps` | 64 | `abdulbasit-murattal` 1 | `recitation-abdulbasit-murattal-1` |
+| `recitation-abdulbasit-mujawwad.sh` | `Abdul_Basit_Mujawwad_128kbps` | 128 | `abdulbasit-mujawwad` 1 | `recitation-abdulbasit-mujawwad-1` |
+| `recitation-minshawy-mujawwad.sh` | `Minshawy_Mujawwad_192kbps` | 128 (D-213) | `minshawy-mujawwad` 1 | `recitation-minshawy-mujawwad-1` |
+
+The Minshawi mujawwad folder is named 192 but ships as one pack whose quality is its lowest
+measured file rate, 128 (D-213); `pack.py recitation` re-measures every file and refuses a
+declared number that is not that minimum, so a wrong value in `recitations.json` or in the
+script stops the build (the quality is never adjusted).
+
+### `recitation.sh FOLDER QUALITY_KBPS OUT` (the four scripts are one line over it)
+
+```
+bash tools/release/recitation-<name>.sh OUT        # or: bash tools/release/recitation.sh FOLDER QUALITY OUT
+```
+
+`OUT` must be missing or empty and outside the repository. It ends up holding exactly:
+
+| File | What |
+| --- | --- |
+| `<id>-1-manifest.json` | The pack's `manifest.json`, unsigned |
+| `<id>-1-recitation.sqlite` | Its index (6,236 rows, well under 1 MB) |
+| `SHA256SUMS` | `sha256sum`-style lines for those two |
+| `to-sign.txt` | The manifest: the publish job writes `<id>-1-manifest.json.sig` |
+
+Steps (a failure stops at once, names its reason, exits non-zero and empties `OUT`; the work
+folder, `mktemp -d` under `$TMPDIR` outside the repository, is always removed):
+
+1. The unit tests of `tools/release` and `tools/packs`.
+2. `recitation_release.py lookup` finds the folder in `recitations.json` and refuses a quality
+   that is not its own; `describe` writes the `pack.py recitation` description. Only the date
+   and the folder (only in `base_url`; the shown source is `everyayah.com`, `https://everyayah.com/`,
+   `fetched <date>`) are not the register's words. The source is registry row 7; its grade is `A`
+   (a named reciter's own recording, published with his heirs' permission, D-215), `licence.text` is
+   the register's credit line, `permission_ref` names the paper of 2026-10-30, and
+   `allows_export` is `false` because the paper says nothing about export.
+3. `recitation_release.py download` fetches all 6,236 `SSSAAA.mp3` (names from
+   `testing/reference/kfgqpc-hafs-counts.json`) into `<work>/audio`: six at a time, each file
+   to `.part` and renamed when whole, six attempts (a 429 or 503 waits its `Retry-After`, at most 120 s, else 5, 15, 45, 90 s), https only (a redirect
+   to http is refused; plain http is accepted only for 127.0.0.1, which the tests use). A file
+   is refused, with the download stopped and the folder emptied, when the server answers 404,
+   sends a `text/*`, html or json type, sends an empty body, sends a body that does not begin
+   like MP3 (`ID3` or a frame sync), or ends short of its `Content-Length` after every attempt.
+   It stops when under 256 MiB of disk would remain, and before the first request when less than
+   5 GiB is free. `pack.py recitation` then reads every frame of every file.
+4. `pack.py recitation` and `pack.py verify` (with the P5 counts).
+5. The audio folder is deleted at once, before the output is written.
+6. `recitation_release.py collect` writes the four files; `check-out` refuses anything else,
+   in particular any `.mp3`.
+
+**Disk and time.** `pack.py` needs the whole folder on disk, so nothing is deleted while it
+downloads: the folder is the need. Minshawi mujawwad is 4,910,148,380 bytes (D-213), so the
+script wants 5 GiB free; ubuntu-24.04 runners have roughly 14 GB free. The other three folders
+are smaller (estimate from their bit rates, not measured: well under 4.9 GB each). A real run of
+20 files of `Abdul_Basit_Murattal_64kbps` took about 2 s at six in parallel; the full run is an
+estimate of ten to twenty-five minutes per folder, and the frame walk adds seconds.
+
+`RECITATION_DRY_BASE=<url>` and `RECITATION_DRY_COUNTS=<file>` (both) replace the download
+address and the counts file, and skip the unit tests, for the script's own test.
+
+### `catalogue.sh OUT`
+
+```
+bash tools/release/catalogue.sh OUT
+```
+
+Run after the four Releases exist. `OUT` ends up holding exactly `catalogue.json` and
+`to-sign.txt` (naming it; the publish job writes `catalogue.json.sig`). Steps:
+
+1. The unit tests of `tools/release` and `tools/packs`.
+2. `catalogue_release.py fetch` downloads, for each recitation, from
+   `https://github.com/mohiyaldeenCS/Holy-Quran/releases/download/recitation-<id>-<version>/`
+   (public addresses, no token) the manifest, its `.sig`, the index, `SHA256SUMS` and
+   `pack-signing-public-key.b64`. The Release's key must be one of the keys of
+   `manifestPublicKeys` in `lib/config/signing_keys.dart` (read from the file), the signature
+   must be 64 bytes and verify with `openssl` under that key, `SHA256SUMS` must match the two
+   files, and the index's reciter, style, unit, address and quality must be `recitations.json`'s.
+3. `pack.py verify` on each downloaded pack (manifest, signature file and index).
+4. `catalogue_release.py describe` and `pack.py catalogue`: the pack titles are the register's
+   credit lines, the source summary is `everyayah.com`, and every URL is the public Release
+   address of its asset; the date is the day of the run.
+5. `pack.py verify-catalogue --packs` compares the result with the downloaded packs.
+6. `catalogue.json` and `to-sign.txt` go to `OUT`.
+
+`CATALOGUE_DRY_RUN_BASE`, `CATALOGUE_DRY_KEYS` and `CATALOGUE_DRY_COUNTS` (all three) point the
+downloads at a local server, the key check at a file of throwaway keys and the verifier at
+synthetic counts, and skip the unit tests. A catalogue lists the recitations only: the base
+text pack is bundled in the APK (D-206) and is not in it.
+
+### `dispatch_release` order (A4)
+
+Each is one `dispatch_release` run of `release.yml` with the script and tag below, as a
+pre-release. A tag that has been published is never dispatched again (`release.yml` overwrites
+assets; D-210 (4)).
+
+| Run | Script | Tag |
+| --- | --- | --- |
+| 3 | `recitation-minshawy-murattal.sh` | `recitation-minshawy-murattal-1` |
+| 4 | `recitation-abdulbasit-murattal.sh` | `recitation-abdulbasit-murattal-1` |
+| 5 | `recitation-abdulbasit-mujawwad.sh` | `recitation-abdulbasit-mujawwad-1` |
+| 6 | `recitation-minshawy-mujawwad.sh` (last, D-213) | `recitation-minshawy-mujawwad-1` |
+| 7 | `catalogue.sh` | `catalogue` |
+
+Run 7 needs all four Releases, so it comes after run 6. Its tag `catalogue` is the one Release
+whose assets are replaced on purpose when a pack is added or withdrawn: its `catalogue.json`
+and `catalogue.json.sig` are what `catalogueAddress` will point to (C1).
+
+### Tests
+
+`tests/test_recitation_release.py` (the committed description against the rights register, its
+refusals, the pack description, the download against a local server: a missing file, an error
+page by type and by bytes, an empty file, a body that is not MP3, an interrupted download
+retried, a download always cut, the disk and address guards, the `OUT` allow-list),
+`tests/test_recitation_script.py` (the shared script and each of the four, on a synthetic
+folder at its own bit rate: exactly the four files, same bytes twice, no audio in `OUT`, the
+work folder gone, each refusal leaves `OUT` empty), `tests/test_catalogue_script.py` (four
+synthetic signed Releases under throwaway keys: the catalogue's content and URLs, a signature
+that does not verify, one by another key, a manifest changed after signing, a key the app does
+not hold, a missing Release, a changed index) with `tests/recitation_dry_support.py` and
+`tests/local_server.py`. All synthetic: tiny files of valid MPEG frames with zero audio and a
+three-surah edition; no real audio, no Quran text.

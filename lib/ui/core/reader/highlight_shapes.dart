@@ -100,8 +100,8 @@ final Expando<({double top, double height})> _fontBoxes = Expando();
     text: TextSpan(
       text: ' ',
       style: TextStyle(
-        fontFamily: ReaderStyle.text.fontFamily,
-        fontSize: ReaderStyle.text.fontSize,
+        fontFamily: style.text.fontFamily,
+        fontSize: style.text.fontSize,
       ),
       locale: ReaderStyle.locale,
     ),

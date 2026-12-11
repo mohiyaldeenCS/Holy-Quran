@@ -6,11 +6,14 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holyquran/config/signing_keys.dart';
 import 'package:holyquran/data/repositories/local_pack_repository.dart';
+import 'package:holyquran/data/repositories/pack_font_repository.dart';
 import 'package:holyquran/data/repositories/pack_quran_text_repository.dart';
 import 'package:holyquran/data/services/manifest_signature.dart';
 import 'package:holyquran/data/services/pack_database.dart';
 import 'package:holyquran/data/services/pack_file_service.dart';
+import 'package:holyquran/data/services/pack_font_service.dart';
 import 'package:holyquran/domain/models/edition_map.dart';
 import 'package:holyquran/domain/models/pack_failure.dart';
 import 'package:holyquran/domain/models/pack_manifest.dart';
@@ -26,26 +29,65 @@ import 'package:holyquran/utils/result.dart';
 import '../../testing/golden.dart';
 import '../../testing/packs/raw_pack.dart';
 import '../../testing/packs/synthetic_pack.dart'
-    show amiriQuranFontPath, textFileName;
+    show amiriQuranFontPath, fontFileName, textFileName;
+import '../../testing/packs/synthetic_pack_font.dart'
+    show syntheticPackFontFamily;
 import 'unicode_categories.dart';
 
-// The PRD section 9.4 integrity suite for one text pack (D-067). Every
-// expected value comes from the pack's manifest; no count of surahs or ayat is
-// written here. Each check returns the problems it found, so the checks can
-// be shown to catch faulty packs (synthetic_pack_integrity_test.dart).
+// The PRD section 9.4 integrity suite for one text pack of format 1, 2 or 3
+// (D-067, D-206). Every expected value comes from the pack's manifest; no count
+// of surahs or ayat is written here. Each check returns the problems it found,
+// so the checks can be shown to catch faulty packs
+// (synthetic_pack_integrity_test.dart).
+//
+// In a format 3 pack what the app shows, copies, shares and searches is each
+// ayah's own span, the stored text between its presentation spans, byte for
+// byte; the stored text with the presentation is checked against the digests
+// and the span rules. The word and mark checks run on the own span, with the
+// offsets as the app returns them.
+//
+// The command a release script runs on a pack, from the repository root:
+//
+//   flutter test test/integrity \
+//     --dart-define=HOLYQURAN_PACK_DIR=<pack-id>/<version> \
+//     --dart-define=HOLYQURAN_REQUIRE_SIGNATURE=true
+//
+// HOLYQURAN_REQUIRE_SIGNATURE=true makes every real pack the run reads, those
+// under assets/packs/ and the one given, fail unless its manifest signature is
+// `valid` for `manifestPublicKeys` (lib/config/signing_keys.dart): no signature
+// file, no embedded key, another key and a changed manifest each fail it.
+// Without the define the signature is not checked, as before. The synthetic
+// packs of the other tests ignore the define. A pack that is not yet signed is
+// run without it.
+
+/// Whether a run of the suite on real packs requires a valid signature.
+bool get requireSignatureDefined =>
+    const bool.fromEnvironment('HOLYQURAN_REQUIRE_SIGNATURE');
 
 /// Defines the integrity tests for the pack in the directory [packDirectory]
-/// completes with, under [description].
+/// completes with, under [description]. With [requireSignature] the pack must
+/// have a manifest signature that is `valid` for one of [publicKeys]; a test
+/// gives both to prove the failure, with a key of its own. A run over a
+/// [synthetic] pack, which only the synthetic tests ask for, lets the pack's
+/// font carry the synthetic family name.
 void definePackIntegritySuite(
   String description,
-  Future<String> Function() packDirectory,
-) {
+  Future<String> Function() packDirectory, {
+  bool requireSignature = false,
+  List<List<int>> publicKeys = manifestPublicKeys,
+  bool synthetic = false,
+}) {
   group(description, () {
     PackUnderTest? loaded;
     PackUnderTest pack() => loaded ?? fail('The pack was not loaded.');
 
     setUpAll(
-      () async => loaded = await PackUnderTest.load(await packDirectory()),
+      () async => loaded = await PackUnderTest.load(
+        await packDirectory(),
+        requireSignature: requireSignature,
+        publicKeys: publicKeys,
+        synthetic: synthetic,
+      ),
     );
     tearDownAll(() => loaded?.close());
 
@@ -132,6 +174,8 @@ final packChecks = <String, PackCheck>{
       digestProblems,
   'gives every name, basmala and ayah as its stored bytes': storedTextProblems,
   'stores no text that begins with EF BB BF': bomProblems,
+  'has presentation spans at the edges of an ayah, around its own span':
+      presentationProblemsOfPack,
   'reads the options of every source as manifest.json gives them':
       sourceOptionsProblems,
   'has word and mark spans in bounds and in order that rejoin to the ayah':
@@ -144,19 +188,39 @@ final packChecks = <String, PackCheck>{
   'has divisions and sajdas that refer to its ayat': referenceProblems,
   'has exactly one search form per word for each kind it lists, as stored':
       searchFormProblems,
-  'names the pinned Amiri Quran font file': fontProblems,
+  'names its font: the pinned Amiri Quran file, or the font file beside the '
+          'manifest':
+      fontProblems,
+  'loads the font file beside the manifest through the pack font repository':
+      fontLoadProblems,
 };
 
 /// A pack directory, verified through the production path and opened by the
 /// independent reader.
 final class PackUnderTest {
-  PackUnderTest._(this.directory, this.verification, this._raw, this._rawError);
+  PackUnderTest._(
+    this.directory,
+    this.verification,
+    this._raw,
+    this._rawError,
+    this.synthetic,
+  );
 
-  static Future<PackUnderTest> load(String directory) async {
-    final verification = await const LocalPackRepository(
-      files: PackFileService(),
-      signatures: SignatureNotConfigured(),
-    ).verify(directory);
+  /// With [requireSignature] the pack is verified against [publicKeys] and is
+  /// a failure unless its signature is `valid`; without it the signature is
+  /// not checked. A [synthetic] pack is one a test built: its font may carry
+  /// the synthetic family name, which no real pack's may.
+  static Future<PackUnderTest> load(
+    String directory, {
+    bool requireSignature = false,
+    List<List<int>> publicKeys = manifestPublicKeys,
+    bool synthetic = false,
+  }) async {
+    final verification = await verifyForSuite(
+      directory,
+      requireSignature: requireSignature,
+      publicKeys: publicKeys,
+    );
     RawPack? raw;
     Exception? rawError;
     try {
@@ -164,10 +228,11 @@ final class PackUnderTest {
     } on Exception catch (error) {
       rawError = error;
     }
-    return PackUnderTest._(directory, verification, raw, rawError);
+    return PackUnderTest._(directory, verification, raw, rawError, synthetic);
   }
 
   final String directory;
+  final bool synthetic;
   final Result<VerifiedPack> verification;
   final RawPack? _raw;
   final Exception? _rawError;
@@ -182,9 +247,41 @@ final class PackUnderTest {
 
   PackManifest get manifest => verified.manifest;
 
+  /// Whether the pack stores presentation spans (format 3).
+  bool get isPresented => manifest.formatVersion >= presentedPackFormatVersion;
+
   RawPack get raw =>
       _raw ??
       fail('The independent reader could not open the pack: $_rawError');
+
+  /// `(number, bytes)` of each ayah of [surah] as the app shows, copies,
+  /// shares and searches it: the stored bytes, and in a format 3 pack the
+  /// bytes of the ayah's own span.
+  List<(int, Uint8List)> ownAyat(int surah) => [
+    for (final (number, bytes) in raw.ayat(surah))
+      (number, _ownBytes(surah, number, bytes)),
+  ];
+
+  /// The stored text of an ayah, decoded, with its own span's offsets.
+  (String, OwnSpan) _ownSpanOf(int surah, int ayah, List<int> bytes) {
+    final stored = _decodedKeepingBom(bytes);
+    if (!isPresented) return (stored, (start: 0, end: stored.length));
+    final (span, _) = readPresentation(
+      '$surah:$ayah',
+      stored,
+      raw.presentation(surah, ayah),
+      raw.words(surah, ayah).length,
+    );
+    return (stored, span);
+  }
+
+  Uint8List _ownBytes(int surah, int ayah, Uint8List bytes) {
+    if (!isPresented) return bytes;
+    final (stored, span) = _ownSpanOf(surah, ayah, bytes);
+    return Uint8List.fromList(
+      utf8.encode(stored.substring(span.start, span.end)),
+    );
+  }
 
   /// A repository of its own, so that a check that disables it leaves the
   /// other checks unaffected.
@@ -213,6 +310,23 @@ final class PackUnderTest {
     }
     _raw?.close();
   }
+}
+
+/// The production verification of [directory]. With [requireSignature] an
+/// invalid signature, no signature file and no key are each a
+/// [SignatureRejected]: the suite accepts only a signature that is `valid`.
+Future<Result<VerifiedPack>> verifyForSuite(
+  String directory, {
+  required bool requireSignature,
+  List<List<int>> publicKeys = manifestPublicKeys,
+}) {
+  final signatures = requireSignature
+      ? SignatureRequired(Ed25519ManifestVerifier(publicKeys))
+      : const SignatureNotConfigured();
+  return LocalPackRepository(
+    files: const PackFileService(),
+    signatures: signatures,
+  ).verify(directory);
 }
 
 T? _value<T>(Result<T> result, List<String> problems, String what) {
@@ -375,10 +489,25 @@ const _searchFormTable = (
   ],
 );
 
+/// Format 3 adds `presentation` (docs/CONTENT_PACKS.md, "Text pack, format
+/// 3: presentation").
+const _presentationTable = (
+  true,
+  [
+    'surah INTEGER NOT NULL pk1',
+    'ayah INTEGER NOT NULL pk2',
+    'number INTEGER NOT NULL pk3',
+    'after_word INTEGER NOT NULL',
+    'start_offset INTEGER NOT NULL',
+    'end_offset INTEGER NOT NULL',
+  ],
+);
+
 Future<List<String>> schemaProblems(PackUnderTest pack) async =>
     rawSchemaProblems(pack.raw, {
       ..._v1Schema,
       if (pack.manifest.formatVersion >= 2) 'search_form': _searchFormTable,
+      if (pack.isPresented) 'presentation': _presentationTable,
     });
 
 /// The problems of a pack file against [schema], its tables by name.
@@ -487,6 +616,21 @@ Future<List<String>> countProblems(PackUnderTest pack) async {
   );
   expectCount('words', counts.words, raw.count('word'), 'the file');
   expectCount('marks', counts.marks, raw.count('mark'), 'the file');
+  if (pack.isPresented) {
+    expectCount(
+      'presentations',
+      counts.presentations,
+      raw.tables().any((table) => table.name == 'presentation')
+          ? raw.count('presentation')
+          : null,
+      'the file',
+    );
+  } else if (counts.presentations != null) {
+    problems.add(
+      'a format ${pack.manifest.formatVersion} pack counts '
+      'presentations',
+    );
+  }
   final divisions = raw.divisionCounts();
   for (final division in Division.values) {
     expectCount(
@@ -673,7 +817,7 @@ Future<List<String>> storedTextProblems(PackUnderTest pack) async {
     } else {
       _value(basmala, problems, 'surah ${surah.number} basmala');
     }
-    for (final (number, bytes) in pack.raw.ayat(surah.number)) {
+    for (final (number, bytes) in pack.ownAyat(surah.number)) {
       final address = QuranAddress(repository.riwaya, surah.number, number);
       final text = _value(
         await repository.ayahText(address),
@@ -693,6 +837,9 @@ Future<List<String>> bomProblems(PackUnderTest pack) async {
       if (startsWithBom(surah.basmala)) 'surah ${surah.number} basmala',
       for (final (number, bytes) in pack.raw.ayat(surah.number))
         if (startsWithBom(bytes)) 'ayah ${surah.number}:$number',
+      if (pack.isPresented)
+        for (final (number, bytes) in pack.ownAyat(surah.number))
+          if (startsWithBom(bytes)) 'ayah ${surah.number}:$number own span',
     ],
   ];
 }
@@ -749,7 +896,13 @@ Future<List<String>> gapProblemsOfPack(PackUnderTest pack) async => [
 
 Future<List<String>> tokenProblemsOfPack(PackUnderTest pack) async => [
   for (final (address, text, words, marks) in _storedAyat(pack))
-    ...tokenProblems('$address', text, words, marks),
+    ...tokenProblems(
+      '$address',
+      text,
+      words,
+      marks,
+      joinedMarks: pack.isPresented,
+    ),
 ];
 
 Future<List<String>> letterProblemsOfPack(PackUnderTest pack) async => [
@@ -758,18 +911,28 @@ Future<List<String>> letterProblemsOfPack(PackUnderTest pack) async => [
 ];
 
 /// Every stored ayah with its address, its text decoded from the stored
-/// bytes, and its stored words and marks.
+/// bytes, and its stored words and marks. In a format 3 pack the text is the
+/// ayah's own span and the offsets count from its start, as the app returns
+/// them; a presentation span that is not well formed leaves the whole stored
+/// text as the ayah, and [presentationProblemsOfPack] names the fault.
 Iterable<(QuranAddress, String, List<StoredWord>, List<StoredMark>)>
 _storedAyat(PackUnderTest pack) sync* {
   final raw = pack.raw;
   final riwaya = pack.manifest.riwaya ?? fail('The manifest has no riwaya.');
   for (final surah in raw.surahs()) {
     for (final (number, bytes) in raw.ayat(surah.number)) {
+      final (stored, span) = pack._ownSpanOf(surah.number, number, bytes);
       yield (
         QuranAddress(riwaya, surah.number, number),
-        _decodedKeepingBom(bytes),
-        raw.words(surah.number, number),
-        raw.marks(surah.number, number),
+        stored.substring(span.start, span.end),
+        [
+          for (final (n, start, end) in raw.words(surah.number, number))
+            (n, start - span.start, end - span.start),
+        ],
+        [
+          for (final (n, after, start, end) in raw.marks(surah.number, number))
+            (n, after, start - span.start, end - span.start),
+        ],
       );
     }
   }
@@ -897,28 +1060,44 @@ List<String> gapProblems(
 /// A word or mark that holds [separator], or that does not start after it
 /// or the start of the ayah, or end before it or the end of the ayah. With
 /// [gapProblems] this proves that the spans are exactly the tokens between
-/// separators. Spans out of bounds are left to [spanProblems].
+/// separators. With [joinedMarks], as in format 3 (D-078, D-209), where a
+/// pause mark the source joins to its letter is a mark of its own, the one
+/// touch allowed is a mark whose start equals the end of the word before it.
+/// Nothing may touch a word's start, and two words or two marks never touch.
+/// Spans out of bounds are left to [spanProblems].
 List<String> tokenProblems(
   String where,
   String text,
   List<StoredWord> words,
-  List<StoredMark> marks,
-) {
+  List<StoredMark> marks, {
+  bool joinedMarks = false,
+}) {
   final problems = <String>[];
-  for (final (kind, number, start, end) in [
+  final spans = [
     for (final (number, start, end) in words) ('word', number, start, end),
     for (final (number, _, start, end) in marks) ('mark', number, start, end),
-  ]) {
+  ];
+  bool joinsAt(String kind, int offset, {required bool before}) =>
+      joinedMarks &&
+      before == (kind == 'mark') &&
+      spans.any(
+        (s) => s.$1 != kind && (before ? s.$4 == offset : s.$3 == offset),
+      );
+  for (final (kind, number, start, end) in spans) {
     if (start < 0 || start >= end || end > text.length) continue;
     final span = '$where: $kind $number [$start, $end)';
     final inside = text.substring(start, end).codeUnits.indexOf(separator);
     if (inside >= 0) {
       problems.add('$span holds the separator at offset ${start + inside}');
     }
-    if (start > 0 && text.codeUnitAt(start - 1) != separator) {
+    if (start > 0 &&
+        text.codeUnitAt(start - 1) != separator &&
+        !joinsAt(kind, start, before: true)) {
       problems.add('$span does not start a token');
     }
-    if (end < text.length && text.codeUnitAt(end) != separator) {
+    if (end < text.length &&
+        text.codeUnitAt(end) != separator &&
+        !joinsAt(kind, end, before: false)) {
       problems.add('$span does not end a token');
     }
   }
@@ -1055,8 +1234,107 @@ Future<List<String>> referenceProblems(PackUnderTest pack) async {
   return problems;
 }
 
+/// A presentation span `(number, after_word, start, end)` as [RawPack] gives
+/// it, in UTF-16 code units of the stored text.
+typedef StoredPresentation = (int, int, int, int);
+
+/// The ayah's own span: the stored text between its presentation spans.
+typedef OwnSpan = ({int start, int end});
+
+/// The own span of the stored text [text] and the problems of its
+/// presentation [spans], read from the rules of docs/CONTENT_PACKS.md, "Text
+/// pack, format 3: presentation", independently of the app: at most two spans,
+/// numbered from 1 in text order; each non-empty, within the text and not
+/// inside a surrogate pair; an opening one starts at 0 and follows no word, an
+/// ending one ends where the text does and follows all [wordCount] words;
+/// none lies elsewhere; the own span between them is not empty. With a
+/// problem the own span is the whole text. Names offsets, never text.
+(OwnSpan, List<String>) readPresentation(
+  String where,
+  String text,
+  List<StoredPresentation> spans,
+  int wordCount,
+) {
+  final problems = <String>[];
+  var start = 0;
+  var end = text.length;
+  if (spans.length > 2) {
+    problems.add('$where: ${spans.length} presentation spans, at most two');
+  }
+  for (final (index, (number, afterWord, from, to)) in spans.indexed) {
+    final span = '$where: presentation span ${index + 1} [$from, $to)';
+    if (number != index + 1) problems.add('$span is numbered $number');
+    if (from < 0 || from >= to || to > text.length) {
+      problems.add('$span is empty or not within ${text.length} code units');
+      continue;
+    }
+    for (final offset in [from, to]) {
+      if (_splitsSurrogatePair(text, offset)) {
+        problems.add('$span has offset $offset inside a surrogate pair');
+      }
+    }
+    if (index == 0 && from == 0) {
+      if (afterWord != 0) problems.add('$span opens after word $afterWord');
+      start = to;
+    } else if (index == spans.length - 1 && to == text.length) {
+      if (from < start) problems.add('$span overlaps the span before');
+      if (afterWord != wordCount) {
+        problems.add('$span has after_word $afterWord, not $wordCount');
+      }
+      end = from;
+    } else {
+      problems.add('$span is not at an edge of the ayah');
+    }
+  }
+  if (start >= end) {
+    problems.add(
+      '$where: nothing is left of the ayah outside its '
+      'presentation',
+    );
+  }
+  return problems.isEmpty
+      ? ((start: start, end: end), problems)
+      : ((start: 0, end: text.length), problems);
+}
+
+/// Format 3: the presentation spans of every ayah, by [readPresentation], and
+/// every word and mark inside the own span. Any other format stores none.
+Future<List<String>> presentationProblemsOfPack(PackUnderTest pack) async {
+  final raw = pack.raw;
+  if (!pack.isPresented) return const [];
+  final problems = <String>[];
+  for (final surah in raw.surahs()) {
+    for (final (number, bytes) in raw.ayat(surah.number)) {
+      final where = '${surah.number}:$number';
+      final words = raw.words(surah.number, number);
+      final (own, found) = readPresentation(
+        where,
+        _decodedKeepingBom(bytes),
+        raw.presentation(surah.number, number),
+        words.length,
+      );
+      problems.addAll(found);
+      if (found.isNotEmpty) continue;
+      for (final (kind, n, start, end) in [
+        for (final (n, start, end) in words) ('word', n, start, end),
+        for (final (n, _, start, end) in raw.marks(surah.number, number))
+          ('mark', n, start, end),
+      ]) {
+        if (start < own.start || end > own.end) {
+          problems.add(
+            '$where: $kind $n [$start, $end) is not inside the own span '
+            '[${own.start}, ${own.end})',
+          );
+        }
+      }
+    }
+  }
+  return problems;
+}
+
 Future<List<String>> fontProblems(PackUnderTest pack) async {
   final font = pack.manifest.font;
+  if (pack.isPresented) return _packFontProblems(pack);
   final bytes = await File(amiriQuranFontPath).readAsBytes();
   final family = _fontName(bytes, 16) ?? _fontName(bytes, 1);
   final version = RegExp(r'^Version (\d+\.\d+)')
@@ -1071,6 +1349,46 @@ Future<List<String>> fontProblems(PackUnderTest pack) async {
     if (font.version != version)
       'font.version is ${font.version}; $amiriQuranFontPath is $version',
   ];
+}
+
+/// A format 3 pack carries its own font: `font.ttf` beside the manifest, whose
+/// SHA-256 is `font.sha256` and whose family is `font.family`. The font is
+/// the pack's, so it is not the app's font; its version is the pipeline's to
+/// give and is not compared with the file.
+Future<List<String>> _packFontProblems(PackUnderTest pack) async {
+  final font = pack.manifest.font;
+  final file = File('${pack.directory}/$fontFileName');
+  if (font.file != fontFileName) {
+    return ['the manifest names the font file ${font.file}, not $fontFileName'];
+  }
+  if (!file.existsSync()) return ['$fontFileName is missing'];
+  final bytes = await file.readAsBytes();
+  final family = _fontName(bytes, 16) ?? _fontName(bytes, 1);
+  return [
+    if (sha256.convert(bytes).toString() != font.sha256)
+      'font.sha256 is not the SHA-256 of $fontFileName',
+    if (font.family.isEmpty) 'font.family is empty',
+    // The synthetic pack's font is a copy of Amiri under a synthetic name.
+    if (font.family != family &&
+        !(pack.synthetic && font.family == syntheticPackFontFamily))
+      'font.family is ${font.family}; $fontFileName is $family',
+    if (font.version.isEmpty) 'font.version is empty',
+  ];
+}
+
+/// A format 3 pack's font is read, checked against its hash and registered
+/// with the engine by the app's own repository. Other formats carry none.
+Future<List<String>> fontLoadProblems(PackUnderTest pack) async {
+  if (!pack.isPresented) return const [];
+  final repository = LocalPackFontRepository(
+    service: const PackFontService(),
+    reservedFamilies: const {AppFonts.quran, AppFonts.kufi, AppFonts.sans},
+  );
+  addTearDown(repository.dispose);
+  return switch (await repository.load(pack.verified)) {
+    Ok() => const [],
+    Failure(:final error) => ['the pack font repository fails: $error'],
+  };
 }
 
 /// A record of the `name` table of a TrueType font: Windows platform,
@@ -1118,7 +1436,7 @@ Future<List<(String, PackText, Uint8List)>> _displayedTexts(
         surah.basmala ?? fail('surah ${surah.number}: no basmala is stored'),
       ));
     }
-    for (final (number, bytes) in pack.raw.ayat(surah.number)) {
+    for (final (number, bytes) in pack.ownAyat(surah.number)) {
       final address = QuranAddress(repository.riwaya, surah.number, number);
       texts.add((
         '$address',

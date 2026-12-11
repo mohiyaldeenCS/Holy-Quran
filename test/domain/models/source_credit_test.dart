@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/domain/models/source_credit.dart';
 
+import '../../../testing/packs/raw_pack.dart' show presentedPackFormatVersion;
+import '../../../testing/packs/synthetic_pack.dart';
 import '../../ui/features/sources/sources_fixtures.dart';
 
 void main() {
@@ -64,5 +66,30 @@ void main() {
 
   test('has no sources when no pack is installed', () {
     expect(sourcesOf(const []), isEmpty);
+  });
+
+  group('font copyrights', () {
+    test('lists the copyright of a format 3 pack\'s font once', () async {
+      final first = await installedWithSource(
+        root,
+        id: 'synthetic-a',
+        formatVersion: presentedPackFormatVersion,
+      );
+      final second = await installedWithSource(
+        root,
+        id: 'synthetic-b',
+        formatVersion: presentedPackFormatVersion,
+      );
+
+      expect(fontCopyrightsOf([first.manifest, second.manifest]), [
+        syntheticFontCopyright,
+      ]);
+    });
+
+    test('a format 1 pack, whose font is the app\'s, gives none', () async {
+      final pack = await installedWithSource(root);
+
+      expect(fontCopyrightsOf([pack.manifest]), isEmpty);
+    });
   });
 }

@@ -1,5 +1,5 @@
-"""`manifest.json` of format v1 (kind `text`), of the proposed format 3 (kind
-`text`, stored with its presentation, D-198 Q4) and of format v2 (kind
+"""`manifest.json` of format v1 (kind `text`), of format 3 (kind `text`,
+stored with its presentation, D-198 Q4, D-206) and of format v2 (kind
 `tafsir`): its fields in the format's order, and its bytes.
 
 docs/CONTENT_PACKS.md, "Manifest". Errors name field paths only, never a
@@ -27,14 +27,20 @@ _SOURCE_KEYS = (
     "licence",
 )
 _LICENCE_KEYS = ("text", "permission_ref", "notice", "allows_export")
-_FONT_KEYS = ("family", "version", "sha256")
+# The font of a text pack by its format version; format 3 carries the font beside the manifest.
+_FONT_KEYS = {
+    FORMAT_VERSION: ("family", "version", "sha256"),
+    PRESENTED_FORMAT_VERSION: ("family", "version", "sha256", "copyright"),
+}
 _CHANGE_KEYS = ("version", "date", "summary")
 _REVIEW_KEYS = ("reviewer", "date", "scope")
 _COUNT_KEYS = ("surahs", "ayat", "words", "marks", "divisions", "sajdas")
 # The counts of a text pack by its format version.
 _TEXT_COUNT_KEYS = {
     FORMAT_VERSION: _COUNT_KEYS,
-    PRESENTED_FORMAT_VERSION: ("surahs", "ayat", "words", "marks", "presentations", "divisions", "sajdas"),
+    PRESENTED_FORMAT_VERSION: (
+        "surahs", "ayat", "words", "marks", "presentations", "divisions", "sajdas", "search_forms",
+    ),
 }
 _DIVISION_KEYS = ("juz", "hizb", "rub", "page")
 
@@ -97,6 +103,8 @@ def build_manifest(
         raise PackError("manifest: a text pack is format 1 or 3, not %s" % format_version)
     counts = _ordered(counts, _TEXT_COUNT_KEYS[format_version], "counts")
     counts["divisions"] = _ordered(counts["divisions"], _DIVISION_KEYS, "counts.divisions")
+    if "search_forms" in counts:
+        _check_search_forms(counts, sources)
     return {
         "format": "holyquran-pack",
         "format_version": format_version,
@@ -106,13 +114,25 @@ def build_manifest(
         "changelog": _ordered_list(changelog, _CHANGE_KEYS, "changelog"),
         "riwaya": riwaya,
         "edition": edition,
-        "font": _ordered(font, _FONT_KEYS, "font"),
+        "font": _ordered(font, _FONT_KEYS[format_version], "font"),
         "sources": [_source(s, "sources[%d]" % i) for i, s in enumerate(sources)],
         "files": [{"name": "text.sqlite", "sha256": text_sha256, "bytes": text_bytes}],
         "surah_sha256": _surah_digests(surah_sha256, counts["surahs"]),
         "counts": counts,
         "reviews": _ordered_list(reviews, _REVIEW_KEYS, "reviews"),
     }
+
+
+def _check_search_forms(counts, sources):
+    """Format 2's rule: one form of each kind per word, and a search_forms source exactly when there are forms."""
+    for n in counts["search_forms"].values():
+        if n != counts["words"]:
+            raise PackError("manifest: counts.search_forms gives a kind %d forms for %d words" % (n, counts["words"]))
+    named = any(source["role"] == "search_forms" for source in sources)
+    if named != bool(counts["search_forms"]):
+        raise PackError(
+            "manifest: a search_forms source is listed exactly when counts.search_forms is not empty"
+        )
 
 
 def build_tafsir_manifest(
@@ -152,6 +172,45 @@ def build_tafsir_manifest(
         "sources": sources,
         "files": [{"name": "tafsir.sqlite", "sha256": tafsir_sha256, "bytes": tafsir_bytes}],
         "counts": {"passages": passages},
+        "reviews": _ordered_list(reviews, _REVIEW_KEYS, "reviews"),
+    }
+
+
+def build_recitation_manifest(
+    *,
+    pack_id,
+    version,
+    changelog,
+    riwaya,
+    sources,
+    recitation_sha256,
+    recitation_bytes,
+    files,
+    reviews,
+) -> dict:
+    """Format 2, kind `recitation`: no edition, font or surah digests, and only
+    `recitation` sources (docs/CONTENT_PACKS.md, "Manifest by kind")."""
+    if riwaya is None:
+        raise PackError("manifest: riwaya of a recitation pack is null")
+    if type(files) is not int or files < 1:
+        raise PackError("manifest: counts.files is not a positive integer")
+    sources = [_source(s, "sources[%d]" % i) for i, s in enumerate(sources)]
+    if not sources:
+        raise PackError("manifest: a recitation pack has no recitation source")
+    for index, source in enumerate(sources):
+        if source["role"] != "recitation":
+            raise PackError("manifest: sources[%d].role of a recitation pack is not recitation" % index)
+    return {
+        "format": "holyquran-pack",
+        "format_version": 2,
+        "id": pack_id,
+        "kind": "recitation",
+        "version": version,
+        "changelog": _ordered_list(changelog, _CHANGE_KEYS, "changelog"),
+        "riwaya": riwaya,
+        "sources": sources,
+        "files": [{"name": "recitation.sqlite", "sha256": recitation_sha256, "bytes": recitation_bytes}],
+        "counts": {"files": files},
         "reviews": _ordered_list(reviews, _REVIEW_KEYS, "reviews"),
     }
 

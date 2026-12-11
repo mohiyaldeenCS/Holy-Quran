@@ -10,9 +10,7 @@ import '../services/pack_font_service.dart';
 /// The font a text pack carries (format 3). Text of the pack is to be drawn
 /// only once [state] is [PackFontLoaded]; before that, and when loading
 /// failed, it is not to be shown, so that it never paints in a fallback font.
-///
-/// Nothing consumes this yet: `quran_text.dart` still draws with
-/// `AppFonts.quran`. Task T11 connects the font and this state to it.
+/// The app gives its state to Quran text through `QuranFontScope`.
 abstract interface class PackFontRepository implements Listenable {
   PackFontState get state;
 }
@@ -20,12 +18,29 @@ abstract interface class PackFontRepository implements Listenable {
 /// Loads the font of a verified pack once, through a [PackFontService].
 final class LocalPackFontRepository extends ChangeNotifier
     implements PackFontRepository {
-  LocalPackFontRepository({required this._service});
+  LocalPackFontRepository({
+    required this._service,
+    required Set<String> reservedFamilies,
+  }) : _reservedFamilies = {for (final f in reservedFamilies) _key(f)};
 
   final PackFontService _service;
 
+  /// The families the app bundles, as [_key] writes them. A pack's font may
+  /// not take one: it would replace the bundled font for every text drawn in
+  /// it. The engine matches families ASCII-case-insensitively, so this does.
+  final Set<String> _reservedFamilies;
+
   @override
   PackFontState get state => _state;
+
+  static String _key(String family) {
+    final trimmed = family.trim();
+    final buffer = StringBuffer();
+    for (final unit in trimmed.codeUnits) {
+      buffer.writeCharCode(unit >= 0x41 && unit <= 0x5A ? unit + 0x20 : unit);
+    }
+    return buffer.toString();
+  }
 
   PackFontState _state = const PackFontLoading();
   Future<Result<PackFont>>? _loading;
@@ -34,8 +49,9 @@ final class LocalPackFontRepository extends ChangeNotifier
   /// entry. A second call returns the first call's result. Fails with
   /// [UnsupportedPackFormat] when the pack carries no font file, with
   /// [FileHashMismatch] when the file is missing or is not the one the
-  /// manifest names by hash, and with [ManifestUnreadable] when the engine
-  /// refuses the font by throwing anything; the state is then [PackFontFailed].
+  /// manifest names by hash, and with [ManifestUnreadable] when the family is
+  /// empty or a reserved one, or when the engine refuses the font by throwing
+  /// anything; the state is then [PackFontFailed].
   Future<Result<PackFont>> load(VerifiedPack pack) => _loading ??= _load(pack);
 
   Future<Result<PackFont>> _load(VerifiedPack pack) async {
@@ -44,6 +60,10 @@ final class LocalPackFontRepository extends ChangeNotifier
     final file = font?.file;
     if (font == null || file == null) {
       return _fail(UnsupportedPackFormat(manifest.id, manifest.formatVersion));
+    }
+    final key = _key(font.family);
+    if (key.isEmpty || _reservedFamilies.contains(key)) {
+      return _fail(ManifestUnreadable(manifest.id, 'font family not allowed'));
     }
     try {
       await _service.load(

@@ -2,7 +2,8 @@
 text XML form, a metadata file in the form of Tanzil's quran-data.xml, a mark
 table and a build description. With --kfgqpc the text source is a file in the
 form of KFGQPC's hafsData (D-198), its pause marks joined to their words as
-KFGQPC writes them, and the Tanzil text is written beside it as its witness.
+KFGQPC writes them, with a read.me of KFGQPC's header form beside it, and the
+Tanzil text is written beside it as its witness.
 
 Nothing here is Quran text. The words are Latin, and the one Arabic-script
 phrase is plainly synthetic; every non-ASCII character is a \\u escape so that
@@ -16,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+import unicodedata
 from pathlib import Path
 
 TEXT_FILE = "text.xml"
@@ -73,6 +75,12 @@ SYNTHETIC_SAJDAS = ((1, 2, "recommended"), (2, 3, "obligatory"))
 SYNTHETIC_MARK_CODE_POINTS = ("U+06D6", "U+06D7", "U+06DA", "U+06E9")
 
 KFGQPC_FILE = "hafsData_v2-0.json"
+KFGQPC_README_FILE = "read.me"
+# The four header lines of KFGQPC's read.me in their form (kfgqpc_release.py), then a line of the rest.
+KFGQPC_README = (
+    b"-- Synthetic KFGQPC-shaped data, not Quran text\r\n-- Version: 2.0\r\n"
+    b"-- Date: 2000-01-01 \r\n-- Update: 13.0\r\n-- Synthetic change list\r\n"
+)
 # The version kfgqpc.py reads, which a KFGQPC text source's description names.
 KFGQPC_VERSION = "2.0 (update 13.0)"
 KFGQPC_NO_BREAK_SPACE = "\u00a0"
@@ -107,6 +115,10 @@ SYNTHETIC_KFGQPC_SURAHS = (
         ("Synthetic last ayah",),
     ),
 )
+
+# The emlaey value of synthetic 2:3, whose first word is two tokens there
+# (search_forms.py); every other synthetic emlaey value is `synthetic_emlaey`'s.
+SYNTHETIC_KFGQPC_EMLAEY = {(2, 3): "Synthetic pair joined"}
 
 _DECLARATION = '<?xml version="1.0" encoding="utf-8" ?>'
 _FORBIDDEN_IN_VALUES = ("&", "<", '"', "\t", "\n", "\r")
@@ -181,16 +193,27 @@ def synthetic_mark_table() -> bytes:
     return _json_bytes(document)
 
 
+def synthetic_emlaey(text) -> str:
+    """A synthetic emlaey value for the synthetic `text`: one token per token
+    of `text` that holds a letter, made of its letters. For synthetic test
+    data only; the pipeline never derives a form (D-037)."""
+    tokens = ("".join(c for c in token if unicodedata.category(c).startswith("L")) for token in text.split(" "))
+    return " ".join(token for token in tokens if token)
+
+
 def synthetic_kfgqpc_entries(
     surahs=SYNTHETIC_SURAHS,
     juzs=SYNTHETIC_JUZS,
     quarters=SYNTHETIC_QUARTERS,
     pages=SYNTHETIC_PAGES,
+    emlaey=None,
 ) -> list:
     """The objects of a KFGQPC-shaped hafsData file for [surahs], in the
     published presentation: a quarter sign and a no-break space open each
     quarter except where a quarter opens a surah, and every ayah ends with a
-    no-break space and the glyph of its number."""
+    no-break space and the glyph of its number. The emlaey value of an
+    address in `emlaey` is given there, any other is `synthetic_emlaey`'s."""
+    emlaey = emlaey or {}
     entries = []
     for surah, (name, _, ayat) in enumerate(surahs, 1):
         for number, text in enumerate(ayat, 1):
@@ -210,7 +233,7 @@ def synthetic_kfgqpc_entries(
                     "line_end": 2,
                     "aya_no": number,
                     "aya_text": opening + text + KFGQPC_NO_BREAK_SPACE + glyph,
-                    "aya_text_emlaey": text,
+                    "aya_text_emlaey": emlaey.get((surah, number), synthetic_emlaey(text)),
                 }
             )
     return entries
@@ -262,35 +285,49 @@ def synthetic_build_config(text_sha256: str, metadata_sha256: str) -> dict:
     }
 
 
-def synthetic_kfgqpc_build_config(kfgqpc_sha256: str, metadata_sha256: str) -> dict:
-    """The build description of a KFGQPC text: its text source is registry row 2."""
+def synthetic_kfgqpc_build_config(kfgqpc_sha256: str, metadata_sha256: str, witness_sha256=None) -> dict:
+    """The build description of a KFGQPC text: its text source is registry
+    row 2, and with `witness_sha256` the Tanzil text is its witness."""
     config = synthetic_build_config(kfgqpc_sha256, metadata_sha256)
     config["id"] = "synthetic-kfgqpc-text"
     config["sources"]["text"] = _source(
         KFGQPC_FILE, kfgqpc_sha256, 2, "Synthetic KFGQPC text source",
         "https://example.invalid/synthetic/kfgqpc.zip", KFGQPC_VERSION,
     )
+    if witness_sha256 is not None:
+        config["sources"]["witness"] = _source(
+            TEXT_FILE, witness_sha256, 1, "Synthetic witness source",
+            "https://example.invalid/synthetic/text"
+            "?marks=true&sajdah=true&outType=xml&agree=true",
+        )
     return config
 
 
 def write_synthetic_kfgqpc_source(
-    directory, kfgqpc_json=None, metadata_xml=None, mark_table=None, **config_overrides
+    directory, kfgqpc_json=None, metadata_xml=None, mark_table=None, witness=False, readme=KFGQPC_README,
+    **config_overrides
 ) -> Path:
-    """Writes the KFGQPC-shaped text, its Tanzil witness, the metadata, the
-    mark table and the build description into [directory]; returns the
-    description's path."""
+    """Writes the KFGQPC-shaped text and its read.me, its Tanzil witness, the
+    metadata, the mark table and the build description into [directory], the
+    description naming the witness when `witness`; returns its path."""
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     if kfgqpc_json is None:
-        kfgqpc_json = synthetic_kfgqpc_json(synthetic_kfgqpc_entries(SYNTHETIC_KFGQPC_SURAHS))
+        kfgqpc_json = synthetic_kfgqpc_json(
+            synthetic_kfgqpc_entries(SYNTHETIC_KFGQPC_SURAHS, emlaey=SYNTHETIC_KFGQPC_EMLAEY)
+        )
     metadata_xml = synthetic_metadata_xml() if metadata_xml is None else metadata_xml
     mark_table = synthetic_mark_table() if mark_table is None else mark_table
+    text_xml = synthetic_text_xml()
     (directory / KFGQPC_FILE).write_bytes(kfgqpc_json)
-    (directory / TEXT_FILE).write_bytes(synthetic_text_xml())
+    (directory / KFGQPC_README_FILE).write_bytes(readme)
+    (directory / TEXT_FILE).write_bytes(text_xml)
     (directory / METADATA_FILE).write_bytes(metadata_xml)
     (directory / MARK_TABLE_FILE).write_bytes(mark_table)
     config = synthetic_kfgqpc_build_config(
-        hashlib.sha256(kfgqpc_json).hexdigest(), hashlib.sha256(metadata_xml).hexdigest()
+        hashlib.sha256(kfgqpc_json).hexdigest(),
+        hashlib.sha256(metadata_xml).hexdigest(),
+        hashlib.sha256(text_xml).hexdigest() if witness else None,
     )
     config.update(config_overrides)
     build = directory / BUILD_FILE
@@ -379,12 +416,18 @@ def _json_bytes(document) -> bytes:
     return (json.dumps(document, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
+_USAGE = "usage: synthetic_source.py [--kfgqpc] <directory>"
+
+
 def _main(argv) -> int:
+    if argv[1:] in (["--help"], ["-h"]):
+        print(_USAGE)
+        return 0
     if len(argv) == 3 and argv[1] == "--kfgqpc":
         print(write_synthetic_kfgqpc_source(argv[2]))
         return 0
     if len(argv) != 2:
-        sys.stderr.write("usage: synthetic_source.py [--kfgqpc] <directory>\n")
+        print(_USAGE, file=sys.stderr)
         return 2
     print(write_synthetic_source(argv[1]))
     return 0
