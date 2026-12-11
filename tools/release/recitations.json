@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "recitations": [
+    {
+      "id": "minshawy-murattal",
+      "pack": "minshawy-murattal",
+      "version": 1,
+      "folder": "Minshawy_Murattal_128kbps",
+      "quality_kbps": 128,
+      "riwaya": "hafs",
+      "reciter": "محمد صديق المنشاوي",
+      "style": "مرتل",
+      "credit": "تلاوة الشيخ محمد صديق المنشاوي، مرتل — بإذن ورثته",
+      "rights_complete": true,
+      "word_timing": false
+    },
+    {
+      "id": "abdulbasit-murattal",
+      "pack": "abdulbasit-murattal",
+      "version": 1,
+      "folder": "Abdul_Basit_Murattal_64kbps",
+      "quality_kbps": 64,
+      "riwaya": "hafs",
+      "reciter": "عبد الباسط عبد الصمد",
+      "style": "مرتل",
+      "credit": "تلاوة الشيخ عبد الباسط عبد الصمد، مرتل — بإذن ورثته",
+      "rights_complete": true,
+      "word_timing": false
+    },
+    {
+      "id": "abdulbasit-mujawwad",
+      "pack": "abdulbasit-mujawwad",
+      "version": 1,
+      "folder": "Abdul_Basit_Mujawwad_128kbps",
+      "quality_kbps": 128,
+      "riwaya": "hafs",
+      "reciter": "عبد الباسط عبد الصمد",
+      "style": "مجوّد",
+      "credit": "تلاوة الشيخ عبد الباسط عبد الصمد، مجوّد — بإذن ورثته",
+      "rights_complete": true,
+      "word_timing": false
+    },
+    {
+      "id": "minshawy-mujawwad",
+      "pack": "minshawy-mujawwad",
+      "version": 1,
+      "folder": "Minshawy_Mujawwad_192kbps",
+      "quality_kbps": 128,
+      "riwaya": "hafs",
+      "reciter": "محمد صديق المنشاوي",
+      "style": "مجوّد",
+      "credit": "تلاوة الشيخ محمد صديق المنشاوي، مجوّد — بإذن ورثته",
+      "rights_complete": true,
+      "word_timing": false
+    }
+  ]
+}
