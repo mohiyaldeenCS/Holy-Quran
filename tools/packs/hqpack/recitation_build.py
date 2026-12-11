@@ -39,6 +39,8 @@ class RecitationBuildResult:
     files: int
     audio_bytes: int
     quality_kbps: int
+    rate_counts: tuple  # ((whole kbit/s, number of files), ...), lowest first
+    variable_files: tuple  # ((name, mean kbit/s), ...) of the files whose frame rates differ
     recitation_sha256: str
     manifest_sha256: str
     listing_sha256: str
@@ -52,7 +54,8 @@ def build_recitation_pack(config_path, ayah_counts_path, out_root):
     destination = out_root / config.pack_id / str(config.version)
     if destination.exists():
         raise PackError("%s exists; a pack version is never rebuilt in place" % destination)
-    files = read_audio_folder(config.audio, ayah_counts, config.quality_kbps)
+    folder = read_audio_folder(config.audio, ayah_counts, config.quality_kbps)
+    files = folder.files
     listing = listing_sha256(files)
 
     created_root = not out_root.exists()
@@ -96,6 +99,8 @@ def build_recitation_pack(config_path, ayah_counts_path, out_root):
         files=len(files),
         audio_bytes=sum(f.bytes for f in files),
         quality_kbps=config.quality_kbps,
+        rate_counts=folder.rate_counts(),
+        variable_files=tuple((f.path, f.kbps) for f in folder.variable_files()),
         recitation_sha256=recitation_sha256,
         manifest_sha256=digest.sha256_bytes(manifest_bytes),
         listing_sha256=listing,

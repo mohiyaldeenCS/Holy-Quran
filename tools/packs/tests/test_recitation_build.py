@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import sqlite3
 import tempfile
 import unittest
@@ -128,6 +129,85 @@ class BuildTest(_Case):
         self.assertEqual((code, err), (0, ""), out)
 
 
+def _frames(*rates):
+    return [mp3_factory.frame(version="2", sample_rate=24000, kbps=k, mode="mono", body=b"abcd") for k in rates]
+
+
+def _file(*rates, info=None):
+    return (info or b"") + b"".join(_frames(*rates))
+
+
+def _info(kbps, **fields):
+    return mp3_factory.info_frame(version="2", sample_rate=24000, kbps=kbps, mode="mono", **fields)
+
+
+class QualityTest(_Case):
+    """D-213: one quality per build, the lowest average bit rate of the files, measured from the frames."""
+
+    def write(self, index, data):
+        (self.work.audio / rf.names()[index]).write_bytes(data)
+
+    def test_two_constant_rates_are_accepted_when_the_lower_is_declared(self):
+        self.write(0, _file(16, 16, 16))
+        code, out, err = run_cli(*self.work.args())
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("counts files 9, audio bytes", out)
+        self.assertIn("quality 8 kbps", out)
+        self.assertIn("measured 8 kbps: 8 files", out)
+        self.assertIn("measured 16 kbps: 1 files", out)
+        self.assertNotIn("variable rate", out)
+
+    def test_two_constant_rates_are_refused_when_the_higher_is_declared(self):
+        self.write(0, _file(16, 16, 16))
+        self.work.rewrite_config(quality_kbps=16)
+        err = self.assert_refused("the declared quality_kbps 16 is not the lowest file rate")
+        self.assertIn("the measured minimum is 8 kbit/s, in 8 of 9 files", err)
+        self.assertIn("%s (8 kbit/s)" % rf.names()[1], err)
+
+    def test_a_declared_rate_below_the_measured_minimum_is_refused(self):
+        for index in range(9):
+            self.write(index, _file(16, 16, 16))
+        self.work.rewrite_config(quality_kbps=8)
+        err = self.assert_refused("the declared quality_kbps 8 is not the lowest file rate")
+        self.assertIn("the measured minimum is 16 kbit/s, in 9 of 9 files", err)
+
+    def test_a_variable_rate_file_with_a_xing_header_is_measured_and_listed(self):
+        info = _info(16, frames=4, flags=0x1)
+        self.write(2, _file(8, 16, 8, 16, info=info))
+        code, out, err = run_cli(*self.work.args())
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("measured 8 kbps: 8 files", out)
+        self.assertIn("measured 12 kbps: 1 files", out)
+        self.assertIn("variable rate %s: mean 12 kbps" % rf.names()[2], out)
+
+    def test_an_info_frame_at_a_lower_rate_than_the_audio_is_left_out(self):
+        for index in range(9):
+            self.write(index, _file(16, 16, 16))
+        self.write(0, _file(16, 16, 16, info=_info(8, flags=0)))
+        self.work.rewrite_config(quality_kbps=16)
+        code, out, err = run_cli(*self.work.args())
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("measured 16 kbps: 9 files", out)
+        self.assertNotIn("variable rate", out)
+
+    def test_a_rate_change_inside_a_file_is_averaged_rounding_down(self):
+        for index in range(9):
+            self.write(index, _file(16, 16, 16))
+        self.write(4, _file(16, 8, 8))
+        self.work.rewrite_config(quality_kbps=10)
+        code, out, err = run_cli(*self.work.args())
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("measured 10 kbps: 1 files", out)
+        self.assertIn("variable rate %s: mean 10 kbps" % rf.names()[4], out)
+        self.work.rewrite_config(quality_kbps=11)
+        shutil.rmtree(str(self.work.out))
+        self.assert_refused("the measured minimum is 10 kbit/s, in 1 of 9 files")
+
+    def test_a_declared_quality_is_never_adjusted_to_the_files(self):
+        self.work.rewrite_config(quality_kbps=128)
+        self.assert_refused("the declared quality_kbps 128 is not the lowest file rate")
+
+
 class RefusalTest(_Case):
     def test_a_missing_file(self):
         (self.work.audio / rf.names()[4]).unlink()
@@ -143,19 +223,6 @@ class RefusalTest(_Case):
             with self.subTest(data=data[:8]):
                 (self.work.audio / rf.names()[0]).write_bytes(data)
                 self.assert_refused("%s is not an MP3 file" % rf.names()[0])
-
-    def test_a_declared_quality_that_the_frames_do_not_have(self):
-        self.work.rewrite_config(quality_kbps=128)
-        err = self.assert_refused("%d of %d files are not at the declared 128 kbit/s" % (len(rf.names()), len(rf.names())))
-        self.assertIn("%s (8 kbit/s)" % rf.names()[0], err)
-        self.assertIn("003004.mp3 (8 kbit/s)", err)
-
-    def test_a_file_whose_frames_are_at_another_rate_than_declared(self):
-        data = b"".join(
-            mp3_factory.frame(version="2", sample_rate=24000, kbps=kbps, mode="mono", body=b"abcd") for kbps in (8, 16)
-        )
-        (self.work.audio / rf.names()[0]).write_bytes(data)
-        self.assert_refused("1 of 9 files are not at the declared 8 kbit/s: %s (16 kbit/s)" % rf.names()[0])
 
     def test_an_id3_tag_with_no_audio(self):
         (self.work.audio / rf.names()[0]).write_bytes(mp3_factory.id3v2())

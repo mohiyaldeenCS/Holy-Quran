@@ -2,9 +2,13 @@
 
 A file is `SSSAAA.mp3`: three digits of surah, three of ayah. The folder must hold
 exactly one file for every ayah of the reference counts (P5) and nothing else; each file
-must be a whole MP3 (`mp3.check_frames`), not empty. Nothing is decoded, renamed,
+must be a whole MP3 (`mp3.measure_frames`), not empty. Nothing is decoded, renamed,
 re-encoded or skipped, and a gap is never filled: the first problems are reported and
-the build stops. Messages name file names and numbers only.
+the build stops.
+
+The quality is measured, not trusted (D-213): a file's rate is the mean of its audio
+frames' header bit rates, rounded down to whole kbit/s, and the declared quality must equal
+the lowest file rate in the folder. Constant, variable and changing rates are all accepted. Messages name file names and numbers only.
 """
 
 from __future__ import annotations
@@ -17,7 +21,7 @@ from pathlib import Path
 
 from . import digest
 from .errors import PackError
-from .mp3 import BitrateMismatch, check_frames
+from .mp3 import measure_frames
 from .verify_manifest import safe_name
 
 _NAME = re.compile(r"([0-9]{3})([0-9]{3})\.mp3\Z")
@@ -31,15 +35,33 @@ class AudioFile:
     path: str  # the file name, relative to the base URL
     bytes: int
     sha256: str
+    kbps: int  # the mean header bit rate of the audio frames, rounded down
+    variable: bool  # whether the frames' header bit rates differ
+
+
+@dataclass(frozen=True)
+class AudioFolder:
+    files: list
+    quality_kbps: int  # the lowest file rate
+
+    def rate_counts(self):
+        """((whole kbit/s, number of files), ...), lowest rate first."""
+        counts = {}
+        for f in self.files:
+            counts[f.kbps] = counts.get(f.kbps, 0) + 1
+        return tuple(sorted(counts.items()))
+
+    def variable_files(self):
+        return [f for f in self.files if f.variable]
 
 
 def audio_name(surah: int, ayah: int) -> str:
     return "%03d%03d.mp3" % (surah, ayah)
 
 
-def read_audio_folder(folder, ayah_counts, kbps) -> list:
+def read_audio_folder(folder, ayah_counts, declared_kbps) -> AudioFolder:
     """The `AudioFile` of every ayah, in mushaf order; `ayah_counts` is {surah: ayah count}.
-    Every frame of every file must be at the constant bit rate `kbps`; variable bit rate is refused."""
+    `declared_kbps` must equal the lowest file rate; a description is refused, never adjusted."""
     folder = Path(folder)
     if not folder.is_dir():
         raise PackError("the audio folder does not exist or is not a folder")
@@ -58,18 +80,18 @@ def read_audio_folder(folder, ayah_counts, kbps) -> list:
         raise PackError(
             _report("%d of %d ayat have no file in the audio folder" % (len(missing), len(expected)), missing)
         )
-    files = []
-    wrong_rate = []
-    for name, (surah, ayah) in expected.items():
-        try:
-            files.append(_read(found[name], name, surah, ayah, kbps))
-        except BitrateMismatch as error:
-            wrong_rate.append("%s (%s)" % (name, "%d kbit/s" % error.found_kbps))
-    if wrong_rate:
+    files = [_read(found[name], name, surah, ayah) for name, (surah, ayah) in expected.items()]
+    lowest = min(f.kbps for f in files)
+    if lowest != declared_kbps:
+        slowest = ["%s (%d kbit/s)" % (f.path, f.kbps) for f in files if f.kbps == lowest]
         raise PackError(
-            _report("%d of %d files are not at the declared %d kbit/s" % (len(wrong_rate), len(expected), kbps), wrong_rate)
+            _report(
+                "the declared quality_kbps %d is not the lowest file rate: the measured minimum is %d kbit/s, "
+                "in %d of %d files" % (declared_kbps, lowest, len(slowest), len(files)),
+                slowest,
+            )
         )
-    return files
+    return AudioFolder(files, lowest)
 
 
 def listing_sha256(files) -> str:
@@ -79,7 +101,7 @@ def listing_sha256(files) -> str:
     return digest.sha256_bytes(lines.encode("ascii"))
 
 
-def _read(path, name, surah, ayah, kbps):
+def _read(path, name, surah, ayah):
     try:
         mode = os.lstat(path).st_mode
     except OSError:
@@ -93,12 +115,10 @@ def _read(path, name, surah, ayah, kbps):
     if not data:
         raise PackError("%s is empty" % name)
     try:
-        check_frames(data, kbps)
-    except BitrateMismatch:
-        raise
+        measure = measure_frames(data)
     except PackError as error:
         raise PackError("%s is not an MP3 file: %s" % (name, error)) from None
-    return AudioFile(surah, ayah, name, len(data), digest.sha256_bytes(data))
+    return AudioFile(surah, ayah, name, len(data), digest.sha256_bytes(data), measure.kbps, measure.variable)
 
 
 def _report(headline, names):

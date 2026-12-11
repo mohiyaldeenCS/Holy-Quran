@@ -1276,9 +1276,17 @@ file `SSSAAA.mp3` per ayah. The audio is neither copied nor changed and is not i
 the pack; the pack holds each file's name (`path`), byte size and SHA-256, the
 reciter, the style, the unit (`ayah`) and `base_url`, the address the files are
 hosted at. One build is one folder, so one quality (`quality_kbps`); a pack of
-several qualities is not built here. `quality_kbps` is checked against the files: every
-frame header of every file must give exactly that constant bit rate, so a file with a
-different or variable rate, or a description that states another rate, is refused. `duration_ms` is NULL: no source states it
+several qualities is not built here. A quality is the lowest average bit rate of its files (D-213):
+the tool measures it from the frame headers (`mp3.measure_frames`), decoding nothing. A
+Xing, Info or VBRI header in a file's first frame is recognised as `mp3.read_mp3` does and
+left out; a file's rate is the mean of its audio frames' header bit rates, rounded down to
+whole kbit/s. Constant, variable and changing rates are all accepted, so long as every frame
+parses with one MPEG version, sample rate and channel count per file. `quality_kbps` must
+equal the lowest file rate of the folder: a description that states more or less is refused,
+with the measured minimum listed, and is never adjusted. The build prints the number of
+files at each measured rate and lists the files whose frame rates differ. The verifier does
+not re-measure: it never reads the audio, which is not in the pack.
+`duration_ms` is NULL: no source states it
 exactly, and the tool decodes nothing. No basmala or isti'adha file is indexed (the
 folders hold none); a folder entry that is not an ayah file is refused.
 
@@ -1313,7 +1321,7 @@ null.
   edition; the message gives how many and the first names;
 - an empty file;
 - a file that is not whole MP3: after one ID3v2 tag every frame header is read to the
-  end tags (`mp3.check_frames`: Layer III, one version, rate and channel count, no
+  end tags (`mp3.measure_frames`: Layer III, one version, sample rate and channel count, no
   truncated frame, no lost sync), not only the extension;
 - anything else in the folder: another name, `.MP3`, a subfolder, a symbolic link in
   place of a file;

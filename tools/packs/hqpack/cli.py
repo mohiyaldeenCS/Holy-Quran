@@ -344,6 +344,10 @@ def _recitation(args, out):
     print("pack %s" % result.directory, file=out)
     print("sqlite %s" % result.sqlite_version, file=out)
     print("counts files %d, audio bytes %d, quality %d kbps" % (result.files, result.audio_bytes, result.quality_kbps), file=out)
+    for kbps, count in result.rate_counts:
+        print("measured %d kbps: %d files" % (kbps, count), file=out)
+    for name, kbps in result.variable_files:
+        print("variable rate %s: mean %d kbps" % (name, kbps), file=out)
     print("audio listing sha256 %s" % result.listing_sha256, file=out)
     print("recitation.sqlite sha256 %s" % result.recitation_sha256, file=out)
     print("manifest.json sha256 %s" % result.manifest_sha256, file=out)
