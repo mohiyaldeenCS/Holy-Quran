@@ -31,13 +31,13 @@ The last session ran **locally on the owner's Windows machine** (`D:/projects/Ho
 
 **Since 2026-12-11 the lead is an agent in GitHub Actions (D-203).** `.github/workflows/lead.yml`
 runs one cycle of `.github/lead.mjs` and starts the next while the budget allows; it reaches
-GitHub only through its own tools (`ledger`, `dispatch_agent`, `wait`, `run_report`, `pr_view`,
-`merge_pr`, `dispatch_ci`, `dispatch_release`, `update_status`, `finish`). The owner follows it
-in issue #130. A human or cloud session that takes over again reads #130 first; to stop the
+GitHub only through its own tools (`ledger`, `dispatch_agent`, `wait`, `run_report`, `list_runs`,
+`list_prs`, `pr_view`, `pr_comment`, `merge_pr`, `close_pr`, `dispatch_ci`, `dispatch_release`,
+`update_status`, `finish`). The owner follows it in issue #130. D-203 replaces this file's
+rules that ask the owner or cap a session at 100 USD: the cap is the ledger's 199 USD. A human or cloud session that takes over again reads #130 first; to stop the
 lead, cancel its run and disable the workflow in the Actions tab; to restart it after
 `finish`, start the workflow with `resume`. `.github/` can be changed only from outside
 Actions: agents and the lead cannot push it.
-
 
 **You are the team lead and only manage.** You write task texts, start agents in GitHub
 Actions, read what they report, get an independent review, merge under D-136, keep the

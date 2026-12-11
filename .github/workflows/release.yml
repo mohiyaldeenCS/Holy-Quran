@@ -1,7 +1,7 @@
 name: Release
-run-name: "release ${{ inputs.tag }} from ${{ inputs.ref }} by ${{ inputs.script }}"
+run-name: "release ${{ inputs.tag }} by ${{ inputs.script }}"
 
-# Builds what tools/release/<script> makes, signs the files it lists with the
+# Builds what tools/release/<script> on main makes, signs the files it lists with the
 # pack-signing key and publishes them to a GitHub Release (D-203). The build
 # job runs repository code and holds no secret; the publish job holds the key
 # and runs no repository code. Content packs and APKs live only in Releases,
@@ -9,11 +9,6 @@ run-name: "release ${{ inputs.tag }} from ${{ inputs.ref }} by ${{ inputs.script
 on:
   workflow_dispatch:
     inputs:
-      ref:
-        description: Branch, tag or commit to build from
-        required: true
-        type: string
-        default: main
       tag:
         description: Release tag, e.g. packs-2026-12-12 or apk-0.1.0
         required: true
@@ -50,18 +45,19 @@ jobs:
     steps:
       - name: Check the inputs
         env:
-          REF: ${{ inputs.ref }}
           TAG: ${{ inputs.tag }}
           SCRIPT: ${{ inputs.script }}
         run: |
-          printf '%s' "$REF" | grep -Eq '^[A-Za-z0-9._/-]+$' && ! printf '%s' "$REF" | grep -q '\.\.' \
-            || { echo "::error::ref must use only letters, digits and . _ / -"; exit 1; }
+          # Only reviewed code is signed (D-136): the release is built from main.
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Start the release workflow on main."
+            exit 1
+          fi
           printf '%s' "$TAG" | grep -Eq '^[A-Za-z0-9._-]+$' || { echo "::error::tag must use only letters, digits and . _ -"; exit 1; }
           printf '%s' "$SCRIPT" | grep -Eq '^[a-z0-9_-]+\.sh$' || { echo "::error::script must be a file name like packs.sh"; exit 1; }
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
@@ -84,7 +80,7 @@ jobs:
         env:
           SCRIPT: ${{ inputs.script }}
         run: |
-          test -f "tools/release/${SCRIPT}" || { echo "::error::tools/release/${SCRIPT} does not exist on ${{ inputs.ref }}"; exit 1; }
+          test -f "tools/release/${SCRIPT}" || { echo "::error::tools/release/${SCRIPT} does not exist on main"; exit 1; }
           mkdir -p "$RUNNER_TEMP/out"
           bash "tools/release/${SCRIPT}" "$RUNNER_TEMP/out"
           if find "$RUNNER_TEMP/out" -mindepth 2 -print -quit | grep -q .; then
@@ -113,6 +109,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: write
+      actions: read
     steps:
       - name: Fetch the build
         env:

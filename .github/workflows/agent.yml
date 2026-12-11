@@ -204,7 +204,9 @@ jobs:
             echo "::error::The run committed a content pack or an APK (D-159). Nothing is pushed."
             exit 1
           fi
-          if printf '%s\n' "$changed" | grep -Eq '^\.github/'; then
+          # .github/ may change only by taking main's own copy (a merge of main).
+          if printf '%s\n' "$changed" | grep -Eq '^\.github/' \
+            && ! git diff --quiet "origin/main" HEAD -- .github; then
             echo "::error::The run changed files under .github/, which only the lead changes. Nothing is pushed."
             exit 1
           fi

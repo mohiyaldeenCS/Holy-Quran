@@ -1,4 +1,6 @@
 name: Lead
+# The ledger reads a cycle's cap from this name (D-203).
+run-name: "lead cycle cap $${{ inputs.cycle_cap_usd || '15' }}"
 
 # One cycle of the autonomous lead (D-203, .github/lead.mjs): it starts agent
 # runs, has them reviewed, merges, keeps the records and the owner's tracking
@@ -81,16 +83,30 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/lead-sdk"
           npm install --prefix "$RUNNER_TEMP/lead-sdk" --no-audit --no-fund --no-save \
-            "@anthropic-ai/claude-agent-sdk@${AGENT_SDK_VERSION}" "zod@4"
+            "@anthropic-ai/claude-agent-sdk@${AGENT_SDK_VERSION}" "zod@4.6.7"
           git show "${GITHUB_SHA}:.github/lead.mjs" > "$RUNNER_TEMP/lead-sdk/lead.mjs"
+
+      # The token goes through a file that lead.mjs deletes before the model
+      # starts, so no live process the model can read holds it in its
+      # environment.
+      - name: Hand the token to the lead
+        env:
+          LEAD_GH_TOKEN: ${{ github.token }}
+        run: |
+          umask 077
+          printf '%s' "$LEAD_GH_TOKEN" > "$RUNNER_TEMP/lead-token"
 
       - name: Run the lead
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          LEAD_GH_TOKEN: ${{ github.token }}
+          LEAD_TOKEN_FILE: ${{ runner.temp }}/lead-token
           LEAD_RESUME: ${{ inputs.resume || false }}
           LEAD_MODEL: ${{ inputs.model || 'claude-opus-5-5' }}
           LEAD_EFFORT: ${{ inputs.effort || 'high' }}
           LEAD_CYCLE_CAP_USD: ${{ inputs.cycle_cap_usd || '15' }}
           LEAD_CYCLE_MINUTES: '300'
         run: node "$RUNNER_TEMP/lead-sdk/lead.mjs"
+
+      - name: Remove the token file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/lead-token"
