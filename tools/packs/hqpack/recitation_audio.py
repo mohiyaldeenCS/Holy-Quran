@@ -8,9 +8,9 @@ the build stops.
 
 The quality is measured, not trusted (D-213): a file's rate is the mean of its audio
 frames' header bit rates, rounded down to whole kbit/s, and the declared quality must equal
-the lowest file rate in the folder. Constant, variable and changing rates are all accepted. A file may hold the
-two irregularities of D-217 (leading bytes that are the tail of a cut frame, one mid-file `TAG` block); the file
-is indexed whole and unchanged and the build lists it. Messages name file names and numbers only.
+the lowest file rate in the folder. Constant, variable and changing rates are all accepted. A file may hold one of the
+three irregularities of D-217 and D-218, never more than one (leading bytes that are the tail of a cut frame, one
+mid-file `TAG` block, a truncated last frame); the file is indexed whole and unchanged and the build lists it. Messages name file names and numbers only.
 """
 
 from __future__ import annotations

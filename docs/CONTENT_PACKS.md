@@ -445,8 +445,10 @@ CREATE TABLE file (
   (D-217, D-218); the bytes they cover are not audio and the file is indexed whole and
   unchanged. Leading bytes: a file with no ID3v2 tag whose strict frame walk fails may
   start at the smallest offset from which the walk reaches the end tags exactly, if
-  that offset is shorter than the frame found there and the bytes before it are not
-  whole frames (the tail of a cut frame). A mid-file tag: one 128-byte block starting
+  that offset is shorter than the frame found there, the bytes before it do not begin
+  with a whole Layer III frame (any version or rate) and do not begin with a container or
+  tag signature (`RIFF`, `ID3`, `TAG`, `APETAGEX`, `fLaC`, `OggS`): the tail of a cut
+  frame. A mid-file tag: one 128-byte block starting
   `TAG`, met after at least one frame, is skipped when valid frames of the same
   version, sample rate and channels follow it to the end. A truncated last frame
   (D-218): the last frame of a file with no end tag may be cut short, when its header

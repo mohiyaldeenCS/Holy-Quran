@@ -265,10 +265,12 @@ class RefusalTest(unittest.TestCase):
 
 def _lead(kind, length):
     """The tail of a cut frame: a header of the given kind at byte 0 and zeros, `length` bytes in all."""
-    if kind == "layer1":
-        header = f.frame(layer_bits=0b11)[:4]
-    elif kind == "layer2":
-        header = f.frame(layer_bits=0b10)[:4]
+    if kind == "reserved_layer":
+        header = f.frame(layer_bits=0b00)[:4]
+    elif kind == "free_bitrate":
+        header = f.frame(bitrate_index=0)[:4]
+    elif kind == "zeros":
+        header = bytes(4)
     else:
         header = f.frame(kbps=128)[:4]  # a Layer III header whose 576-byte frame ends inside the audio
     return header + bytes(length - 4)
@@ -295,7 +297,7 @@ class IrregularFileTest(unittest.TestCase):
                 self.assertIn(words, str(caught.exception))
 
     def test_leading_bytes_of_every_kind_are_skipped_and_not_audio(self):
-        for kind in ("layer1", "layer2", "layer3"):
+        for kind in ("reserved_layer", "free_bitrate", "zeros", "layer3"):
             for length in (4, 182, 192, 287):
                 for tail in (b"", f.id3v1()):
                     with self.subTest(kind=kind, length=length, tail=len(tail)):
@@ -309,7 +311,7 @@ class IrregularFileTest(unittest.TestCase):
 
     def test_leading_bytes_before_an_info_frame(self):
         info = f.info_frame(frames=10, delay=DELAY, padding=PADDING)
-        data = _lead("layer1", 200) + info + self.audio
+        data = _lead("zeros", 200) + info + self.audio
         audio = read_mp3(data)
         expected = read_mp3(info + self.audio)
         self.assertEqual((audio.lead_in_bytes, audio.frames, audio.duration_ms), (200, 10, expected.duration_ms))
@@ -339,7 +341,7 @@ class IrregularFileTest(unittest.TestCase):
     def test_leading_bytes_at_least_one_frame_long_are_refused(self):
         for length in (self.FRAME, self.FRAME + 1, 2 * self.FRAME + 5):
             with self.subTest(length=length):
-                self.assert_refused(_lead("layer1", length) + self.audio, "byte 0")
+                self.assert_refused(_lead("zeros", length) + self.audio, "byte 0")
 
     def test_leading_bytes_that_are_whole_frames_are_audio_and_stay_refused(self):
         other = f.frame(sample_rate=48000)
@@ -347,12 +349,44 @@ class IrregularFileTest(unittest.TestCase):
         data = self.audio + f.frame(version="2", sample_rate=16000, kbps=16)
         self.assert_refused(data, "MPEG 2")
 
+    def test_a_lead_in_of_whole_frames_of_another_rate_or_version_is_refused(self):
+        good = f.stream(f.pattern((f.LOUD, 20)), sample_rate=44100, kbps=320, mode="stereo")
+        first = f.frame(sample_rate=32000, kbps=64, mode="stereo")
+        second = f.frame(sample_rate=44100, kbps=64, mode="stereo")
+        self.assert_refused(first + second + good, "sample rate from 32000 to 44100")
+        mpeg2 = f.frame(version="2", sample_rate=22050, kbps=64, mode="stereo")
+        self.assert_refused(mpeg2 + good, "MPEG 1, the first frame MPEG 2")
+
+    def test_a_layer_1_or_2_header_in_a_lead_in_is_chance_in_a_cut_frame(self):
+        for layer_bits in (0b11, 0b10):
+            with self.subTest(layer_bits=layer_bits):
+                header = f.frame(layer_bits=layer_bits, kbps=32, bitrate_index=1)[:4]
+                self.assertEqual(read_mp3(header + bytes(196) + self.audio).lead_in_bytes, 200)
+
+    def test_a_whole_frame_then_junk_is_refused(self):
+        big = f.stream(f.pattern((f.LOUD, 20)), sample_rate=44100, kbps=128, mode="stereo")  # 417-byte frames
+        frame = self.audio[:self.FRAME]
+        self.assertEqual(read_mp3(bytes(338) + big).lead_in_bytes, 338)
+        for junk in (bytes(50), b"\x55" * 50):
+            with self.subTest(junk=junk[:1]):
+                self.assert_refused(frame + junk + big, "lost sync at byte %d" % self.FRAME)
+
+    def test_a_lead_in_that_opens_with_a_container_or_tag_signature_is_refused(self):
+        big = f.stream(f.pattern((f.LOUD, 20)), sample_rate=44100, kbps=128, mode="stereo")
+        self.assertEqual(read_mp3(bytes(400) + big).lead_in_bytes, 400)
+        for signature in (b"RIFF", b"TAG", b"APETAGEX", b"fLaC", b"OggS"):
+            with self.subTest(signature=signature):
+                self.assert_refused(signature + bytes(400 - len(signature)) + big, "lost sync at byte 0")
+
+    def test_a_lead_in_that_only_resembles_a_signature_is_still_accepted(self):
+        self.assertEqual(read_mp3(b"RIF" + bytes(197) + self.audio).lead_in_bytes, 200)
+
     def test_leading_bytes_after_an_id3v2_tag_are_refused(self):
-        self.assert_refused(f.id3v2() + _lead("layer1", 200) + self.audio, "byte 30")
+        self.assert_refused(f.id3v2() + _lead("zeros", 200) + self.audio, "byte 30")
 
     def test_a_walk_that_never_reaches_the_end_exactly_is_refused(self):
-        self.assert_refused(_lead("layer1", 200) + self.audio[:-1], "byte 0")
-        self.assert_refused(_lead("layer1", 200) + self.audio + b"\x00", "byte 0")
+        self.assert_refused(_lead("zeros", 200) + self.audio[:-1], "byte 0")
+        self.assert_refused(_lead("zeros", 200) + self.audio + b"\x00", "byte 0")
         self.assert_refused(self.audio[:self.FRAME] + f.id3v1() + self.audio[self.FRAME:-1], "truncated")
 
     def test_a_change_after_the_mid_file_tag_is_refused(self):
@@ -369,7 +403,7 @@ class IrregularFileTest(unittest.TestCase):
         self.assert_refused(data + f.id3v1(), "lost sync at byte %d" % (cut * 2 + 128))
 
     def test_a_tag_and_leading_bytes_in_one_file_are_refused(self):
-        data = _lead("layer1", 200) + self.audio[:self.FRAME] + f.id3v1() + self.audio[self.FRAME:]
+        data = _lead("zeros", 200) + self.audio[:self.FRAME] + f.id3v1() + self.audio[self.FRAME:]
         self.assert_refused(data, "leading bytes (200) and a TAG block (at byte %d)" % (200 + self.FRAME))
 
     def test_a_tag_block_of_127_bytes_is_refused(self):
@@ -457,7 +491,7 @@ class TruncatedTailTest(unittest.TestCase):
                 self.assert_refused(self.audio + self.next[:length], "lost sync at byte %d" % len(self.audio))
 
     def test_a_truncated_tail_with_leading_bytes_is_refused(self):
-        data = _lead("layer1", 200) + self.audio + self.next[:100]
+        data = _lead("zeros", 200) + self.audio + self.next[:100]
         self.assert_refused(data, "byte 0")
 
     def test_a_truncated_tail_with_a_mid_file_tag_is_refused(self):

@@ -12,8 +12,9 @@ file: then `TAG` lies inside the last frame and the bytes are audio.
 Three irregularities of real files are accepted, at most one in a file (D-217, D-218),
 and the bytes they cover are not audio. Leading bytes: a file with no ID3v2 tag whose
 strict walk fails may start at the smallest offset from which the walk reaches the end
-tags exactly, provided that offset is shorter than the frame found there and the bytes
-before it are not whole frames (the tail of a cut frame). A mid-file tag: one 128-byte block starting `TAG`, met at a frame
+tags exactly, provided that offset is shorter than the frame found there, the bytes
+before it do not begin with a whole Layer III frame of any version or rate, and they do not begin with a container or tag signature
+(`RIFF`, `ID3`, `TAG`, `APETAGEX`, `fLaC`, `OggS`): the tail of a cut frame. A mid-file tag: one 128-byte block starting `TAG`, met at a frame
 boundary after at least one frame, is skipped when valid frames follow it to the end.
 A truncated last frame (D-218): the last frame of a file with no end tag may be cut short,
 provided at least one whole frame precedes it and its header matches the walk's (version,
@@ -83,6 +84,8 @@ _APE_IS_HEADER = 1 << 29
 _ID3V1_LENGTH = 128
 # The longest Layer III frame: MPEG 1 at 320 kbit/s and 32 kHz, padded.
 _LONGEST_FRAME = 1441
+# What a lead-in may not begin with: a container or a tag is not the tail of a cut frame.
+_SIGNATURES = (b"RIFF", b"ID3", b"TAG", b"APETAGEX", b"fLaC", b"OggS")
 
 
 @dataclass(frozen=True)
@@ -227,12 +230,17 @@ def _walk(data):
 
 
 def _lead_in(data):
-    """The smallest offset, shorter than the frame found there, from which the frames reach the end tags exactly."""
+    """The smallest offset, shorter than the frame found there, from which the frames reach the end tags exactly.
+
+    The bytes before it must be the tail of a cut frame (D-217): they do not begin with a container or
+    tag signature, and do not begin with a whole Layer III frame of any MPEG version or rate."""
+    if data.startswith(_SIGNATURES):
+        return None
     for start in range(1, min(len(data), _LONGEST_FRAME)):
         if data[start] != 0xFF:
             continue
         try:
-            if start >= _header(data, start, len(data)).length or _whole_frames(data, start):
+            if start >= _header(data, start, len(data)).length or _opens_with_frame(data, start):
                 continue
             headers, inner, _ = _scan(data, start, _audio_end(data, start), True, False)
         except PackError:
@@ -245,13 +253,16 @@ def _lead_in(data):
     return None
 
 
-def _whole_frames(data, end):
-    """Whether the bytes before `end` are whole frames: they are audio, not the tail of a cut frame."""
+def _opens_with_frame(data, end):
+    """Whether a complete, valid Layer III frame header at byte 0, of any MPEG version, sample rate or bit
+    rate, has its whole frame before `end`.
+
+    Only Layer III counts: a Layer I or II header at byte 0 is what the cut tail of real files, whose
+    bytes are main data, holds by chance (the review's measured files 009012 and 040008)."""
     try:
-        _scan(data, 0, end, False, False)
+        return _header(data, 0, end).length <= end
     except PackError:
         return False
-    return True
 
 
 def _scan(data, start, end, inner_ok, tail_ok):
