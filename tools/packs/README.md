@@ -53,7 +53,7 @@ All under `hqpack/`. Each raises `errors.PackError` with a message as above.
 | `tafsir_config.py` | The tafsir description | `read_tafsir_config(path) -> TafsirConfig` |
 | `tafsir_build.py` | The tafsir pipeline: inputs, gate, conversion, font, database, read-back (P4), manifest, verifier, move into place | `build_tafsir_pack(config, honorifics, reviews, ayah_counts, font, out) -> TafsirBuildResult`, `TAFSIR_FONT_SHA256` |
 | `signing.py` | The signing seam (D-080, O-03): `Signer` with `sign(data) -> 64 bytes`; `OpenSslEd25519Signer(key_path)` runs `openssl pkeyutl -sign -rawin`; `sign_pack` writes `manifest.json.sig` for a pack that verifies; `verify_signature` checks it with a public key | `sign_pack(directory, signer)`, `verify_signature(directory, public_key_path)` |
-| `cli.py` | `build` (with `--unapproved-test-copy`, `--kfgqpc`, `--table`), `tafsir`, `verify` and `sign` (both by the pack's kind; `--table` for a text pack of format 3), `verify-signature`, `compare`, `review-page`, `kfgqpc-counts`, `kfgqpc-measure`, `drift` and `timing-map`; prints counts, hashes, paths and `U+XXXX` only | `main(argv) -> exit code` |
+| `cli.py` | `build` (with `--unapproved-test-copy`, `--kfgqpc`, `--table`), `tafsir`, `verify` and `sign` (both by the pack's kind; `--table` for a text pack of format 3), `verify-signature`, `compare`, `review-page`, `kfgqpc-counts`, `kfgqpc-measure`, `drift`, `timing-map` and `timing`; prints counts, hashes, paths and `U+XXXX` only | `main(argv) -> exit code` |
 | `kfgqpc.py` | KFGQPC's `hafsData_v2-0.json` (registry row 2, B0.2, D-175, D-177): UTF-8 without a BOM, as published (a BOM is refused, and so is a file whose first bytes are not `5B 0A 09`), an array of objects with exactly the read.me's eleven columns, integers and strings typed strictly, ids 1..n in order, ayat in mushaf order; the published file name. For a pack built from it, where each `aya_text` lies in the file's bytes, refusing an escape sequence in it or in a field name | `read_kfgqpc(data, ayat) -> [KfgqpcAya(id, surah, number, juz, page, text, emlaey)]`, `read_kfgqpc_file(path, ayat) -> (ayat, sha256)`, `text_offsets(data, ayat) -> [(offset, length)]`, `check_file_name(path)`, `FONT_FILE_NAME` |
 | `kfgqpc_release.py` | What KFGQPC published in `UthmanicHafs_v2-0.zip` (D-206): each file's SHA-256, the font's family and version, and the read.me header that is the text's credit (D-203 (6)) | `check_published(name, sha256)`, `check_font(font)`, `readme_notice(data) -> str`, `PUBLISHED_SHA256` |
 | `kfgqpc_divisions.py` | A KFGQPC text's divisions from the KFGQPC file (D-176 (2)): juz and page by its fields, quarters by its quarter signs and the metadata's surah openings (P-3), hizb every fourth quarter; a juz off its quarter sign stops the build | `kfgqpc_divisions(profile, ayat, quarter_signed, metadata) -> [(kind, number, surah, ayah)]` |
@@ -70,6 +70,10 @@ All under `hqpack/`. Each raises `errors.PackError` with a message as above.
 | `drift.py` | The drift measurement between a timing file and a folder of per-ayah MP3 files, and its verdict (see "Recitation drift") | `run_drift(timing, audio_dir, edition, profile, text_path=None, metadata_path=None) -> report`, `encode_report(report) -> bytes`, `lines(report)`, `verdict(summary)` |
 | `word_map.py` | Tanzil's U+0020 tokens, which quran-align counts, to KFGQPC's words per ayah, read off `compare.Aligner`, and quran-align segments re-indexed onto those words; every problem is collected and stops (see "Timing on KFGQPC words") | `map_words(text, witness, table, boundaries=None) -> (maps, problems, counts)`, `reindex(timings, maps, unmapped=(), dropped=()) -> (timings, problems, counts)`, `run_word_map(text, metadata, kfgqpc, table, timing_paths, profile, boundaries_path=None, dropped_path=None) -> report`, `lines(report)` |
 | `word_boundaries.py` | `tools/packs/word_boundaries.json` (D-221): the approved joins and unmapped ayat, ASCII strict JSON with no text and no code point, and the dropped list of `timing-map --dropped`; refuses anything else | `read_boundaries(data) -> Boundaries(joins: [Join(id, address, word, tokens)], unmapped: [Unmapped(id, address, problems)], sha256)`, `read_dropped(data) -> {folder: frozenset of (address, kind)}` |
+| `timing_config.py` | The timing description: version, changelog, the source's publisher, url and fetch date, `rights_complete` (must be true) and reviews; strict JSON, every key required. The source's name, registry row (6), release, trust grade and licence are fixed by D-221 (3) and are not in it | `read_timing_config(path) -> TimingConfig` |
+| `timing_database.py` | `timing.sqlite` of format 4 (W1b, D-221 (3)): the exact DDL of "Timing pack", `user_version` 4, ending with `VACUUM`; refuses an empty list of rows and leaves no file | `write_timing_database(path, rows)`, `read_stored_segments(path)` |
+| `timing_build.py` | The timing pipeline (see "Timing packs"): inputs, map, re-indexing, word counts against the base pack, database, read-back, manifest, verifier, move into place with the report beside it | `build_timing_pack(config, timing, text, metadata, text_pack, table, boundaries, dropped, recitation_pack, out) -> TimingBuildResult` |
+| `verify_timing.py` | The independent verifier of a timing pack, with its own copy of the DDL and sharing nothing with the writer beyond `errors.py` and the directory, file and header checks of `verify.py`: the manifest of format 4, the schema, the rows, and the binding to the text pack and the recitation pack | `verify_timing_pack(directory, text_pack, recitation_pack, surahs) -> Report(problems, counts, signed)` |
 
 `pack.py` (next to this file) runs the CLI; `synthetic_source.py` writes the synthetic
 source files, mark table and build description into a directory.
@@ -1553,6 +1557,58 @@ zero audio and a three-surah synthetic edition; no real audio, no Quran text.
 - The full frame walk costs a few seconds per edition; the drift tool still decides word
   timing (D-179).
 
+## Timing packs (W1b, D-221 (3))
+
+`pack.py timing` builds a timing pack of format 4 (`docs/CONTENT_PACKS.md`, "Format version 4")
+for one recitation: the KFGQPC words each stretch of that recitation's ayah files speaks. It
+re-indexes quran-align's segments, which count Tanzil's words, onto the words of a built
+KFGQPC text pack with the word map of "Timing on KFGQPC words" and stores them in
+`timing.sqlite`.
+
+```
+python3 tools/packs/pack.py timing --config <timing.json> --timing <quran-align json> \
+  --text <tanzil xml> --metadata <quran-data.xml> --text-pack <folder>/<text id>/<version> \
+  --table tools/packs/known_differences.json --boundaries tools/packs/word_boundaries.json \
+  --dropped <dropped.json> --recitation-pack <folder>/<recitation id>/<version> --out <folder>
+python3 tools/packs/pack.py verify <folder>/<recitation id>-timing/<version> \
+  --text-pack <text pack> --recitation-pack <recitation pack>
+python3 tools/packs/pack.py sign <same> --key <key.pem>
+```
+
+The description (`timing.json`) holds `version`, `changelog`, `source` (`publisher`, `url`,
+`fetched_on`), `rights_complete` (true) and `reviews`. The pack's id is the recitation pack's id and
+`-timing`. The dropped list is `timing-map`'s, and is read for the folder named like the quran-align
+file (`Minshawy_Murattal_128kbps.json` reads `Minshawy_Murattal_128kbps`); it must be given, as an
+empty object when no ayah is dropped.
+
+**Outputs.** `<out>/<id>/<version>/` with `manifest.json` and `timing.sqlite` only, and beside it
+`<out>/<id>/<version>.timing-report.json`, the report `holyquran-timing-report` version 1: ASCII, no
+text; the SHA-256 of every input, the counts of the map and of the re-indexing, the joins applied, the
+dropped ayat by kind (addresses) and the left-out defective segments by kind (`end_before_start`,
+`overlap`, `zero_length`, counted over the ayat that are kept). The output path is never overwritten.
+
+**Stops** (exit 65, nothing left behind): the text pack or the recitation pack does not verify, the
+text pack is not a format 3 pack of riwaya `hafs`, the recitation pack is not of unit `ayah` (its
+verifier already requires a file for every ayah of the text pack); any map or re-indexing problem that
+`word_boundaries.json` or the dropped list does not approve, or an entry of either that matches nothing
+(`word_map`); a timed ayah whose KFGQPC word count is not that of the text pack's `word` table; and
+a file with no ayah timed at all. The base pack's `ayah` text serves as the KFGQPC witness, since
+format 3 stores it as KFGQPC publishes it.
+
+**Verifier.** `verify_timing.py` recomputes every rule from the stored rows (see the format's
+"Verification"), reading the text pack's `ayah` and `word` tables and the recitation pack's
+`file` table itself after checking their data files against their manifests' hashes. With
+`--text-pack` and `--recitation-pack` it serves `pack.py verify` and `sign`; any other pack option is
+refused for this kind, and these two options are refused for every other kind.
+
+**Tests** (`test_timing_build.py`, `test_verify_timing.py`, on `timing_factory.py`): a synthetic KFGQPC
+base pack (riwaya `hafs` under the synthetic-shaped profile), a synthetic recitation pack and a
+quran-align file with a joined mark, a mark-only segment, an overlapping segment, untimed ayat and a
+dropped ayah. The build is checked for its rows, manifest, source, report, determinism and each stop;
+the verifier for a sound pack and one refusal for each rule: wrong format or kind, extra or missing
+file, bad counts, overlapping or backward segment, a word outside the text pack, a wrong
+`user_version`, a binding that does not match, and each schema difference.
+
 ## Signing (D-080) and what O-03 must decide
 
 The format keeps `manifest.json.sig` absent until D-024 is decided, and the
@@ -1566,7 +1622,7 @@ The seam is `signing.Signer`, with one method `sign(data) -> 64 bytes`.
 whoever holds the key needs nothing but OpenSSL; a test double stands in for it
 in the tests. `sign_pack` signs the exact bytes of `manifest.json` and refuses a
 pack already signed; `pack.py sign` verifies the pack first, with its font and
-mark table.
+mark table (a timing pack with its text pack and recitation pack).
 
 O-03 still decides: who holds the private key and on which machine signing runs
 (the owner's computer, a CI secret, or a hardware token); how the key is backed
@@ -1591,8 +1647,8 @@ be replaced. Another kind of signer, such as a hardware token, would be another
   quarters and pages from Tanzil's metadata. The comparison reports where they
   disagree with KFGQPC's but, since D-203 (5), no longer stops the build on it, so
   T3 should take them from the KFGQPC file before a release.
-- A timing pack. Its kind and format are not defined yet (`docs/CONTENT_PACKS.md`: timing "comes as its own kind");
-  its builder will take the segments `word_map.reindex` returns and refuse on any problem, as `timing-map` does.
+- The timing pack on real files, and its upload: W1c runs `pack.py timing` on the four recitations; the app's reader
+  of format 4 is a later task.
 - The allow-list of tags is the markup of the eight books listed above. A book with
   other markup stops the build until that markup is listed with its count.
 - Recording the KFGQPC file and the table in the manifest. Format 1 has no place for

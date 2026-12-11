@@ -469,7 +469,7 @@ CREATE TABLE file (
   folder: Minshawy murattal none; Abdul Basit murattal 14 `lead_in`; Abdul Basit mujawwad
   4 `inner_tag`; Minshawy mujawwad one `truncated_tail`. A new file shape or a changed
   upstream file is a new decision, not an edit of the list.
-- Ayah and word timing wait for registry row 6 and come as their own kind.
+- Ayah and word timing is its own kind, `timing`, of format 4 ("Format version 4", below); it points at a recitation pack of unit `ayah`.
 
 ### Verification by kind
 
@@ -760,3 +760,116 @@ pubspec cannot read a define, so the build job lists the folder under `flutter: 
 in its own checkout and gives `flutter build` the same define. A build without the
 define bundles no base pack. The define together with the test copy's
 (`HOLYQURAN_TEST_PACK`) is an error at start, and an `unapproved-` id is refused.
+
+## Format version 4
+
+Written in W1b (D-221 (3)), for word timing on KFGQPC words (PRD 10.4). The pipeline
+writes and verifies it from `tools/packs` (`pack.py timing`, `verify`, `sign`); the app's
+reader is a later task. Nothing in this section is Quran text; every value is a
+placeholder.
+
+### Version rules
+
+- Format 4 has one kind, `timing`, and `timing` exists in no other format. A `timing`
+  manifest of another `format_version`, and a manifest of another kind with
+  `format_version` 4, are refused. Formats 1 to 3 are unchanged.
+- `user_version` of `timing.sqlite` is 4, equal to `format_version`; `application_id`
+  is `HQPK` and every file rule of "Text pack" stands (UTF-8 set first,
+  `journal_mode = DELETE`, `VACUUM` last, `STRICT`, opened read-only and immutable, never
+  edited in place).
+- Unknown fields are refused. `edition`, `font` and `surah_sha256` are refused, as for
+  `tafsir` and `recitation`.
+- One pack per recitation: its `id` is the id of the recitation pack it times and
+  `-timing` (`<recitation id>-timing`).
+
+### Manifest
+
+```json
+{
+  "format": "holyquran-pack", "format_version": 4, "id": "<recitation id>-timing", "kind": "timing",
+  "version": 1, "changelog": [], "riwaya": "hafs",
+  "recitation_pack": {"id": "<recitation id>", "version": 1},
+  "text_pack": {"id": "<text pack id>", "surah_sha256": {"1": "<hex>"}},
+  "sources": [
+    {"role": "timing", "registry_row": 6, "name": "quran-align", "publisher": "<publisher>",
+     "url": "<url>", "version": "2016-11-24", "fetched_on": "YYYY-MM-DD", "file_sha256": "<hex>",
+     "trust_grade": "C", "options": null,
+     "licence": {"text": "CC BY 4.0", "permission_ref": null, "notice": "<the changes made>",
+                 "allows_export": false}}
+  ],
+  "files": [{"name": "timing.sqlite", "sha256": "<hex>", "bytes": 0}],
+  "counts": {"ayat": 0, "segments": 0},
+  "reviews": []
+}
+```
+
+- The common keys are those of format 2 (`format`, `format_version`, `id`, `kind`,
+  `version`, `changelog`, `riwaya`, `sources`, `files`, `counts`, `reviews`); `riwaya` is
+  `hafs`, the riwaya of the KFGQPC words. `recitation_pack` and `text_pack` are required.
+- `recitation_pack` names the recitation pack by `id` and `version`. That pack is of unit
+  `ayah` and holds a file for every ayah that has a segment: the times are from the start
+  of that ayah's file.
+- `text_pack` names the base pack by `id` and carries its `surah_sha256` as the manifest
+  of the text pack has it: all 114 digests, nothing else. The words of the segments are
+  words of that pack's `word` table, and the digests bind the timing to the exact text
+  whose word numbers it uses. The base pack is a text pack of format 3.
+- One source, role `timing`: quran-align (registry row 6), release `2016-11-24`,
+  `file_sha256` the SHA-256 of the recitation's quran-align JSON, `trust_grade` `C`,
+  `options` null, licence `CC BY 4.0` with a `notice` that names the changes (the word
+  numbers are re-indexed onto KFGQPC words; listed ayat and defective segments are left
+  out) and `allows_export` false.
+- `files` is exactly `timing.sqlite`. `counts` is `{"ayat": n, "segments": n}`, each `n` at
+  least 1: the ayat that have a segment, and the rows of `segment`.
+
+### Timing pack (`kind: "timing"`, `timing.sqlite`)
+
+```sql
+CREATE TABLE segment (
+  surah      INTEGER NOT NULL,
+  ayah       INTEGER NOT NULL,
+  first_word INTEGER NOT NULL,   -- a row of the text pack's word table, from 1
+  last_word  INTEGER NOT NULL,   -- >= first_word, also a word of that table
+  start_ms   INTEGER NOT NULL,   -- from the start of the ayah's file, >= 0
+  end_ms     INTEGER NOT NULL,   -- > start_ms
+  PRIMARY KEY (surah, ayah, first_word)
+) STRICT, WITHOUT ROWID;
+```
+
+- A segment says that the recitation speaks the words `first_word` to `last_word` of the
+  ayah, both included, between `start_ms` and `end_ms`.
+- Per ayah, in word order, a segment starts after the last word of the one before it
+  (`first_word` greater than its `last_word`) and at or after its end (`start_ms` at least
+  its `end_ms`). A word may have no segment.
+- An ayah with no row has no word timing: the app highlights by ayah only. An ayah of
+  the source with a defect the pipeline cannot settle, or one an approved list leaves out
+  (D-221), is such an ayah; no segment is clamped, merged or guessed.
+- Every ayah with a row exists in the text pack, and every word of every segment is a word
+  of its `word` table (so a mark is never a segment on its own: a segment over marks only
+  is merged into the segment of the word before it or the word the marks are joined to,
+  D-078, D-201, before it is stored).
+
+### Verification
+
+Steps 1 to 4 of "Verification order in the app" apply with this schema and
+`user_version` 4. `pack.py verify <pack> --text-pack <dir> --recitation-pack <dir>` and
+`pack.py sign` (the same two options) run an independent verifier that checks:
+the manifest's keys and values above, the exact file set, the file hash and the schema; each
+row against its neighbours (the order rules) and against the text pack (the ayah exists,
+every word is in its `word` table); the file of every timed ayah in the recitation pack;
+`counts`; and the binding: `text_pack.id` and `surah_sha256` equal those of the text pack's
+manifest, `recitation_pack.id` and `version` those of the recitation pack's, `id` is the
+recitation pack's id and `-timing`, and the riwaya is that of both. The two packs' data
+files are checked against the hashes of their own manifests before they are read.
+
+### How the pipeline builds it
+
+`pack.py timing` takes the recitation's quran-align JSON, Tanzil's text and metadata, the
+built text pack directory, the table of known differences, `word_boundaries.json`, the
+dropped list and the recitation pack directory. It maps Tanzil's words to the text pack's
+KFGQPC words and re-indexes the segments with the word map of B0.5 (see
+`tools/packs/README.md`); it stops, writing nothing, unless there is no map problem that
+`word_boundaries.json` or the dropped list does not approve in advance, every timed ayah's
+KFGQPC word count equals the text pack's `word` table, and the text pack and the
+recitation pack verify. A report `holyquran-timing-report` (version 1: input hashes, counts,
+joins applied, dropped ayat and left-out segments by kind; ASCII, no text) is written beside
+the pack as `<id>/<version>.timing-report.json`.
