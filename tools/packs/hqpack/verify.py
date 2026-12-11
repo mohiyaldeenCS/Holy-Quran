@@ -26,7 +26,7 @@ from pathlib import Path
 
 from .verify_database import (
     Contents, numbering_problems, reference_problems, schema_problems,
-    text_problems)
+    search_form_problems, text_problems)
 from .verify_manifest import PRESENTED_FORMAT_VERSION, TEXT, read_manifest, safe_name
 from .verify_spans import all_span_problems, coverage_problems
 
@@ -221,6 +221,8 @@ def _database_problems(path, manifest, mark_code_points, font, presentation,
             numbering_problems(pack, manifest, problems)
             reference_problems(pack, problems)
             texts = text_problems(pack, manifest, problems)
+            if presented:
+                search_form_problems(pack, problems)
             if not presented:
                 all_span_problems(pack, texts, mark_code_points, problems)
             elif presentation is not None:

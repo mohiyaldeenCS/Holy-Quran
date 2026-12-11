@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+import unicodedata
 from pathlib import Path
 
 TEXT_FILE = "text.xml"
@@ -115,6 +116,10 @@ SYNTHETIC_KFGQPC_SURAHS = (
     ),
 )
 
+# The emlaey value of synthetic 2:3, whose first word is two tokens there
+# (search_forms.py); every other synthetic emlaey value is `synthetic_emlaey`'s.
+SYNTHETIC_KFGQPC_EMLAEY = {(2, 3): "Synthetic pair joined"}
+
 _DECLARATION = '<?xml version="1.0" encoding="utf-8" ?>'
 _FORBIDDEN_IN_VALUES = ("&", "<", '"', "\t", "\n", "\r")
 
@@ -188,16 +193,27 @@ def synthetic_mark_table() -> bytes:
     return _json_bytes(document)
 
 
+def synthetic_emlaey(text) -> str:
+    """A synthetic emlaey value for the synthetic `text`: one token per token
+    of `text` that holds a letter, made of its letters. For synthetic test
+    data only; the pipeline never derives a form (D-037)."""
+    tokens = ("".join(c for c in token if unicodedata.category(c).startswith("L")) for token in text.split(" "))
+    return " ".join(token for token in tokens if token)
+
+
 def synthetic_kfgqpc_entries(
     surahs=SYNTHETIC_SURAHS,
     juzs=SYNTHETIC_JUZS,
     quarters=SYNTHETIC_QUARTERS,
     pages=SYNTHETIC_PAGES,
+    emlaey=None,
 ) -> list:
     """The objects of a KFGQPC-shaped hafsData file for [surahs], in the
     published presentation: a quarter sign and a no-break space open each
     quarter except where a quarter opens a surah, and every ayah ends with a
-    no-break space and the glyph of its number."""
+    no-break space and the glyph of its number. The emlaey value of an
+    address in `emlaey` is given there, any other is `synthetic_emlaey`'s."""
+    emlaey = emlaey or {}
     entries = []
     for surah, (name, _, ayat) in enumerate(surahs, 1):
         for number, text in enumerate(ayat, 1):
@@ -217,7 +233,7 @@ def synthetic_kfgqpc_entries(
                     "line_end": 2,
                     "aya_no": number,
                     "aya_text": opening + text + KFGQPC_NO_BREAK_SPACE + glyph,
-                    "aya_text_emlaey": text,
+                    "aya_text_emlaey": emlaey.get((surah, number), synthetic_emlaey(text)),
                 }
             )
     return entries
@@ -297,7 +313,9 @@ def write_synthetic_kfgqpc_source(
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     if kfgqpc_json is None:
-        kfgqpc_json = synthetic_kfgqpc_json(synthetic_kfgqpc_entries(SYNTHETIC_KFGQPC_SURAHS))
+        kfgqpc_json = synthetic_kfgqpc_json(
+            synthetic_kfgqpc_entries(SYNTHETIC_KFGQPC_SURAHS, emlaey=SYNTHETIC_KFGQPC_EMLAEY)
+        )
     metadata_xml = synthetic_metadata_xml() if metadata_xml is None else metadata_xml
     mark_table = synthetic_mark_table() if mark_table is None else mark_table
     text_xml = synthetic_text_xml()
