@@ -261,7 +261,7 @@ def _opens_with_frame(data, end, stream):
     stream's MPEG version and sample rate, or any frame that another Layer III frame header follows.
 
     A whole frame of another version or rate followed by bytes that are no frame header is accepted
-    (D-220; the measured file 040078 opens with one MPEG 2, 16 kHz frame, then 38 bytes of 0xFF, before
+    (D-220; the measured file 040078 opens with one MPEG 2, 16 kHz frame, then, in bytes 145-182, five 0xFF bytes and other non-zero data, before
     its 44.1 kHz stream): the release gate names such a file. Only Layer III counts: a Layer I or II
     header is what the cut tail of real files, whose bytes are main data, holds by chance (the measured
     files 009012 and 040008)."""

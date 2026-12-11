@@ -79,9 +79,15 @@ class CompareTest(unittest.TestCase):
 
 
 class ListShapeTest(unittest.TestCase):
-    def test_every_recitation_has_its_list_and_it_is_well_formed(self):
+    def test_every_recitation_has_its_list_and_each_entry_has_the_documented_shape(self):
         for entry in rr.read_catalogue():
             self.assertIsInstance(entry["irregular_files"], list)
+            for item in entry["irregular_files"]:
+                self.assertIsInstance(item["file"], str)
+                self.assertIn(item["shape"], ("lead_in", "inner_tag", "truncated_tail"))
+                self.assertIsInstance(item["bytes"], int)
+                self.assertNotIsInstance(item["bytes"], bool)
+                self.assertGreater(item["bytes"], 0)
 
     def test_the_committed_lists_are_the_measured_ones(self):
         """D-220: measured by reading every file of each everyayah.com folder."""
