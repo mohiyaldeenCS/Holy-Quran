@@ -151,6 +151,10 @@
   "@playerRepeat": {
     "description": "Spoken name of MiniPlayer's repeat button with no repetition set, as the identity's reference labels it."
   },
+  "playerRepeatUnlimited": "تكرار بلا نهاية",
+  "@playerRepeatUnlimited": {
+    "description": "Spoken name of the player's repeat button, and the text of the full player's repeat chip, when the repeat has no end (AU-09, D-204). The wording is the owner's, given in D-204."
+  },
   "playerRepeatTimes": "{count, plural, =1{تكرار مرة واحدة} =2{تكرار مرتين} few{تكرار {digits} مرات} other{تكرار {digits} مرة}}",
   "@playerRepeatTimes": {
     "description": "Spoken name of MiniPlayer's repeat button with a repetition count (D-087). Its own plural message rather than «تكرار» followed by timesCount: the noun after «تكرار» is genitive («مرتين», not timesCount's «مرتان»). count chooses the Arabic plural form; digits is the same number already written in Arabic-Indic digits.",

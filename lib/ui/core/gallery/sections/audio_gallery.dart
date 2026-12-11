@@ -31,7 +31,7 @@ const double _downloadProgress = 0.6;
 // Screens.dc.html, the reader's player bar: ayah 4 in the title.
 const int _barAyah = 4;
 // Screens2.dc.html, the listen screen: the track at 38%, «الآية ١٠ من ١١٠»,
-// a repeat of 3 and a silence of 2 seconds.
+// a repeat of 3 and a silence of 2 seconds. The unlimited cases are D-204's.
 const double _panelProgress = 0.38;
 const int _panelAyah = 10;
 const int _panelTotal = 110;
@@ -113,6 +113,21 @@ class _AudioGalleryState extends State<AudioGallery> {
                 onNext: _none,
                 onSleepTimer: _none,
               ),
+              // An unlimited repeat (D-204): the set state, no count.
+              MiniPlayer(
+                surah: surah,
+                ayah: _playerAyah,
+                reciter: l10n.sampleReciter,
+                speed: l10n.gallerySpeed,
+                playing: _playing,
+                progress: _playerValue,
+                repeatUnlimited: true,
+                onRepeat: _none,
+                onPrevious: _none,
+                onPlayPause: _togglePlaying,
+                onNext: _none,
+                onSleepTimer: _none,
+              ),
               // The listen screen's reciter card and emerald panel.
               RecitationCard(
                 reciter: l10n.sampleReciter,
@@ -135,6 +150,29 @@ class _AudioGalleryState extends State<AudioGallery> {
                   _panelRepeat,
                   arabicDigits(_panelRepeat),
                 ),
+                silence: l10n.playerSilenceSeconds(arabicDigits(_panelSilence)),
+                onPlayPause: _togglePlaying,
+                onPrevious: _none,
+                onNext: _none,
+                onSpeed: _none,
+                onSleepTimer: _none,
+                onRepeat: _none,
+                onRange: _none,
+                onSilence: _none,
+              ),
+              PlayerPanel(
+                playing: _playing,
+                progress: _panelProgress,
+                onSeek: _seek,
+                onSeekBy: _seekBy,
+                position: l10n.playerAyahOfTotal(
+                  arabicDigits(_panelAyah),
+                  arabicDigits(_panelTotal),
+                ),
+                speed: speedLabel(l10n, PlaybackSpeed.normal),
+                repeatUnlimited: true,
+                range: l10n.playToSurahEnd,
+                repeatLabel: l10n.playerRepeatUnlimited,
                 silence: l10n.playerSilenceSeconds(arabicDigits(_panelSilence)),
                 onPlayPause: _togglePlaying,
                 onPrevious: _none,

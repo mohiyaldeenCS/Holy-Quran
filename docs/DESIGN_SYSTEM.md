@@ -105,6 +105,7 @@ uses a short list of fixed brand values, and the matching widgets use the same o
 | `AyahMarker` while its ayah plays | Number in `emerald-950` on `ornament` |
 | `ProgressBar`, player tone | Track `paper-100` at 22% (`.qk-progress-player`); used inside `MiniPlayer` and `ContinueCard` |
 | `MiniPlayer` | Main button and repeat count in `emerald-950` on `player-accent`; speed chip `paper-100` at 14%; its track is the player tone of `ProgressBar` |
+| `MiniPlayer`, `PlayerPanel`, unlimited repeat (D-204) | The repeat button takes the set state (icon `player-accent`, in `PlayerPanel` also the `on-player` disc at 14%) with no count badge; the repeat chip and the spoken label read «تكرار بلا نهاية» |
 | `SessionBar` | Main button in `emerald-950` on `player-accent`; next button `paper-100` at 14% |
 | `ContinueCard` | Decorative stars in `gold-400` at 28%; its track is the player tone of `ProgressBar` |
 | `RepeatDots`, `PlanStep` | Current step filled with `gold-100` |

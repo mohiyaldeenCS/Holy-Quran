@@ -40,4 +40,22 @@ void main() {
       );
     }, surfaceSize: const Size(420, 520));
   });
+
+  testWidgets('playing with an unlimited repeat', (tester) async {
+    await expectGoldensInThemes(tester, 'mini_player_unlimited', (context) {
+      final l10n = AppLocalizations.of(context);
+      return SizedBox(
+        width: 380,
+        child: MiniPlayer(
+          surah: PackText.fromPack(l10n.sampleSurahName),
+          ayah: 5,
+          reciter: l10n.sampleReciter,
+          speed: l10n.gallerySpeed,
+          playing: true,
+          progress: 0.46,
+          repeatUnlimited: true,
+        ),
+      );
+    }, surfaceSize: const Size(420, 260));
+  });
 }
