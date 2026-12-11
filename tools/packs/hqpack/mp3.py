@@ -233,14 +233,16 @@ def _lead_in(data):
     """The smallest offset, shorter than the frame found there, from which the frames reach the end tags exactly.
 
     The bytes before it must be the tail of a cut frame (D-217): they do not begin with a container or
-    tag signature, and do not begin with a whole Layer III frame of any MPEG version or rate."""
+    tag signature, and do not begin with a whole Layer III frame of the stream's own version and rate.
+    A whole frame of another version or rate is allowed (D-220): the release gate names the file."""
     if data.startswith(_SIGNATURES):
         return None
     for start in range(1, min(len(data), _LONGEST_FRAME)):
         if data[start] != 0xFF:
             continue
         try:
-            if start >= _header(data, start, len(data)).length or _opens_with_frame(data, start):
+            stream = _header(data, start, len(data))
+            if start >= stream.length or _opens_with_frame(data, start, stream):
                 continue
             headers, inner, _ = _scan(data, start, _audio_end(data, start), True, False)
         except PackError:
@@ -253,16 +255,29 @@ def _lead_in(data):
     return None
 
 
-def _opens_with_frame(data, end):
-    """Whether a complete, valid Layer III frame header at byte 0, of any MPEG version, sample rate or bit
-    rate, has its whole frame before `end`.
+def _opens_with_frame(data, end, stream):
+    """Whether the lead-in before `end`, where `stream` is the first frame, begins with audio rather than with
+    the tail of a cut frame: a complete Layer III frame at byte 0, ending at or before `end`, that has the
+    stream's MPEG version and sample rate, or any frame that another Layer III frame header follows.
 
-    Only Layer III counts: a Layer I or II header at byte 0 is what the cut tail of real files, whose
-    bytes are main data, holds by chance (the review's measured files 009012 and 040008)."""
+    A whole frame of another version or rate followed by bytes that are no frame header is accepted
+    (D-220; the measured file 040078 opens with one MPEG 2, 16 kHz frame, then 38 bytes of 0xFF, before
+    its 44.1 kHz stream): the release gate names such a file. Only Layer III counts: a Layer I or II
+    header is what the cut tail of real files, whose bytes are main data, holds by chance (the measured
+    files 009012 and 040008)."""
     try:
-        return _header(data, 0, end).length <= end
+        first = _header(data, 0, end)
     except PackError:
         return False
+    if first.length > end:
+        return False
+    if (first.version, first.sample_rate) == (stream.version, stream.sample_rate):
+        return True
+    try:
+        _header(data, first.length, len(data))
+    except PackError:
+        return False
+    return True
 
 
 def _scan(data, start, end, inner_ok, tail_ok):
