@@ -35,14 +35,14 @@ All under `hqpack/`. Each raises `errors.PackError` with a message as above.
 | `font.py` | The font file: SHA-256, family (name ID 16, else 1), version (`Version d.ddd` of name ID 5), copyright (name ID 0 as it is, or None) and the code points of its `cmap` (formats 4 and 12) | `read_font(data) -> FontInfo(family, version, sha256, code_points, copyright)` |
 | `options.py` | `sources[].options` from the download URL (every query parameter but `agree`, D-077), and the checks the options imply. Tanzil's download form is a GET form of checkboxes (`marks`, `sajdah`, `rub`, `tatweel`, `stanween`, each `true`) and the server reads a parameter's presence, not its value, so `rub=false` switches the rub-el-hizb sign on: a checkbox with any value other than `true` is refused (the URL must omit it), a present `sajdah` or `marks` means at least one of its code points occurs, and an absent `rub` means no U+06DE occurs | `options_from_url(url)`, `option_problems(options, texts)` |
 | `digest.py` | The surah digest of `docs/CONTENT_PACKS.md` and file hashes | `surah_digest(fields: [(number, bytes)])`, `sha256_file(path)` |
-| `database.py` | `text.sqlite` of format 1, or of format 3 with format 2's empty `search_form` table and the `presentation` table (see "The KFGQPC text path"), with the exact DDL, `encoding`, `application_id`, `user_version`, `STRICT`, `journal_mode = DELETE`, ending with `VACUUM`; read-back of every stored text as bytes. The file rules every data file shares, each naming its file: create a new file, the header with the kind's `user_version`, a step whose SQLite error is named by type only, the text check (no leading U+FEFF, no lone surrogate), removal on failure | `require_sqlite(file)`, `write_text_database(path, surahs, divisions, sajdas, format_version=1)`, `read_stored_texts(path)`, `create_new(path, file)`, `set_header(db, user_version, file)`, `run(db, sql, step, parameters, file)`, `check_text(value, where, file)`, `remove_partial(path)` |
+| `database.py` | `text.sqlite` of format 1, or of format 3 with format 2's `search_form` table (one form per word of each kind, non-empty, refused in format 1) and the `presentation` table (see "The KFGQPC text path"), with the exact DDL, `encoding`, `application_id`, `user_version`, `STRICT`, `journal_mode = DELETE`, ending with `VACUUM`; read-back of every stored text and search form as bytes. The file rules every data file shares, each naming its file: create a new file, the header with the kind's `user_version`, a step whose SQLite error is named by type only, the text check (no leading U+FEFF, no lone surrogate), removal on failure | `require_sqlite(file)`, `write_text_database(path, surahs, divisions, sajdas, format_version=1)`, `read_stored_texts(path)`, `read_search_forms(path)`, `create_new(path, file)`, `set_header(db, user_version, file)`, `run(db, sql, step, parameters, file)`, `check_text(value, where, file)`, `remove_partial(path)` |
 | `tafsir_database.py` | `tafsir.sqlite` of format 2 (B0.7, D-184): the exact DDL of "Tafsir pack", `user_version` 2, one book row, the passages as given (a surah-level passage is the reserved range `0..0`, admitted by the table's CHECK, one per surah by `UNIQUE (surah, first_ayah)`), ending with `VACUUM`; refuses no passage, a non-integer number, a leading U+FEFF or a lone surrogate, and leaves no file; read-back of the book's facts and every passage as bytes | `write_tafsir_database(path, BookFacts(title, author, publisher, edition, editor), [PassageRow(number, surah, first_ayah, last_ayah, text)])`, `read_tafsir_texts(path) -> StoredTafsirTexts(book: {column: bytes or None}, passages: {number: bytes})`, `SURAH_LEVEL` |
-| `manifest.py` | The manifest's fields in the format's order, and its bytes (UTF-8, no BOM, two-space indent, final line break). A text manifest is format 1, or format 3 whose `counts` add `presentations` after `marks` and `search_forms` (`{}`) last, and whose `font` adds `copyright`. A tafsir manifest is format 2 with no `edition`, `font` or `surah_sha256`, `tafsir` sources only, `files` `tafsir.sqlite` and `counts` `{"passages": n}`, `n` at least 1 | `build_manifest(..., format_version=1) -> dict`, `build_tafsir_manifest(pack_id, version, changelog, riwaya, sources, tafsir_sha256, tafsir_bytes, passages, reviews) -> dict`, `source_entry(...)`, `encode_manifest(dict) -> bytes` |
+| `manifest.py` | The manifest's fields in the format's order, and its bytes (UTF-8, no BOM, two-space indent, final line break). A text manifest is format 1, or format 3 whose `counts` add `presentations` after `marks` and `search_forms` last (each kind's count equal to `words`, and a `search_forms` source exactly when there is one), and whose `font` adds `copyright`. A tafsir manifest is format 2 with no `edition`, `font` or `surah_sha256`, `tafsir` sources only, `files` `tafsir.sqlite` and `counts` `{"passages": n}`, `n` at least 1 | `build_manifest(..., format_version=1) -> dict`, `build_tafsir_manifest(pack_id, version, changelog, riwaya, sources, tafsir_sha256, tafsir_bytes, passages, reviews) -> dict`, `source_entry(...)`, `encode_manifest(dict) -> bytes` |
 | `ayah_counts.py` | The P5 counts file read back strictly: ASCII, the bytes `kfgqpc_counts.encode_counts` writes (keys, order, indentation, final line break), the KFGQPC file it names (registry row 2, its name and version), a calendar date, surahs `"1"` to `"n"` in order with positive integer counts, and a total equal to their sum | `read_ayah_counts(data) -> {surah: count}` |
 | `config.py` | The build description: pack identity, the sources' registry fields (a KFGQPC text's witness among them), expected source SHA-256, the mark table, reviews. Strict JSON | `read_build_config(path) -> BuildConfig` |
 | `profiles.py` | What a riwaya must hold: surah and ayah totals, division counts, which surahs have no basmala, whether the KFGQPC comparison is required, whether a KFGQPC text must be the files KFGQPC published (`kfgqpc_as_published`) | `PROFILES`, `profile_for(riwaya, pack_id, unapproved=False)` |
 | `build.py` | The pipeline: hash and read the sources, run every build check, write into a temporary directory, read back, write the manifest, run the verifier, then move into `<out>/<id>/<version>/`. The text source is Tanzil's text XML (format 1) or, for registry row 2, KFGQPC's file (format 3, see "The KFGQPC text path"), whose comparison with its Tanzil witness is written beside the pack as `<out>/<id>/<version>.comparison.json` and bound by its SHA-256 in the manifest, and whose font is written beside the manifest as `font.ttf` | `build_pack(config_path, font_path, out_root, unapproved=False, kfgqpc=None, table=None) -> BuildResult` |
-| `verify.py` | An independent verifier of a pack directory, sharing no code with the writer beyond `errors.py` (and, for format 3, the presentation rules it is given, which the caller reads from the table with `known_differences.presentation`, as the build does): everything the app and its integrity suite check, recomputed from the stored bytes; a text pack of format 3 with the table's presentation rules (`presentation`), without which its spans are not checked, and that is a problem; its `font.ttf` against `font.sha256`, its search forms against their counts and sources, and its quarters against its quarter signs. Its directory, file-hash, location and header checks serve every kind; `pack_kind` reads the manifest's `kind` so that `verify` and `sign` pick the verifier | `verify_pack(directory, mark_code_points=None, font=None, presentation=None) -> Report(problems, counts, signed)`, `pack_kind(directory) -> str or None` |
+| `verify.py` | An independent verifier of a pack directory, sharing no code with the writer beyond `errors.py` (and, for format 3, the presentation rules it is given, which the caller reads from the table with `known_differences.presentation`, as the build does): everything the app and its integrity suite check, recomputed from the stored bytes; a text pack of format 3 with the table's presentation rules (`presentation`), without which its spans are not checked, and that is a problem; its `font.ttf` against `font.sha256`, its search forms against their counts and sources and one per word of each kind, non-empty and UTF-8 without a leading U+FEFF, and its quarters against its quarter signs. Its directory, file-hash, location and header checks serve every kind; `pack_kind` reads the manifest's `kind` so that `verify` and `sign` pick the verifier | `verify_pack(directory, mark_code_points=None, font=None, presentation=None) -> Report(problems, counts, signed)`, `pack_kind(directory) -> str or None` |
 | `verify_tafsir.py` | The independent verifier of a tafsir pack (B0.7, D-184), with its own copy of the DDL: the kind's manifest keys and rules; the header (application id, `user_version` 2, DELETE journal, UTF-8, no free pages, so the build ended with `VACUUM`); exactly the tables `book` and `passage`, STRICT, their columns, and their CREATE statements as the format gives them (so a missing CHECK or UNIQUE is found); no other schema object; `integrity_check`; one book row; numbering 1 to n; mushaf order with a surah's surah-level passage first; no overlap; every range within the P5 counts (`0..0`, or from ayah 1 to the surah's last); strict UTF-8, not empty, no U+FEFF anywhere; U+000A only between two paragraphs of a passage (none at a passage's edges, never two together, none in a book fact); `riwaya` `hafs`; no extra file; `counts.passages`; with a font, every code point but U+2009 and U+2063, and U+000A in a passage | `verify_tafsir_pack(directory, ayah_counts, font=None) -> Report(problems, counts, signed)` |
 | `strict_json.py` | Strict JSON for the tafsir inputs: UTF-8 without a BOM (or ASCII), no repeated key, no NaN, objects with exactly the expected keys | `load(data, ascii_only=False)`, `loads(text)`, `fields(value, keys, where, optional=())`, `string`, `positive_int`, `date`, `sha256` |
 | `honorifics.py` | The honorific table (D-188) and its refusals | `read_honorific_table(data) -> HonorificTable(version, approved_by, approved_on, derived_from_font_sha256, phrases: {code: phrase}, sha256)` |
@@ -57,6 +57,7 @@ All under `hqpack/`. Each raises `errors.PackError` with a message as above.
 | `kfgqpc.py` | KFGQPC's `hafsData_v2-0.json` (registry row 2, B0.2, D-175, D-177): UTF-8 without a BOM, as published (a BOM is refused, and so is a file whose first bytes are not `5B 0A 09`), an array of objects with exactly the read.me's eleven columns, integers and strings typed strictly, ids 1..n in order, ayat in mushaf order; the published file name. For a pack built from it, where each `aya_text` lies in the file's bytes, refusing an escape sequence in it or in a field name | `read_kfgqpc(data, ayat) -> [KfgqpcAya(id, surah, number, juz, page, text, emlaey)]`, `read_kfgqpc_file(path, ayat) -> (ayat, sha256)`, `text_offsets(data, ayat) -> [(offset, length)]`, `check_file_name(path)`, `FONT_FILE_NAME` |
 | `kfgqpc_release.py` | What KFGQPC published in `UthmanicHafs_v2-0.zip` (D-206): each file's SHA-256, the font's family and version, and the read.me header that is the text's credit (D-203 (6)) | `check_published(name, sha256)`, `check_font(font)`, `readme_notice(data) -> str`, `PUBLISHED_SHA256` |
 | `kfgqpc_divisions.py` | A KFGQPC text's divisions from the KFGQPC file (D-176 (2)): juz and page by its fields, quarters by its quarter signs and the metadata's surah openings (P-3), hizb every fourth quarter; a juz off its quarter sign stops the build | `kfgqpc_divisions(profile, ayat, quarter_signed, metadata) -> [(kind, number, surah, ayah)]` |
+| `search_forms.py` | A KFGQPC text's search forms (SR-03, T4): kind `emlaey`, one per word, each a slice of the file's own `aya_text_emlaey` at its U+0020; one word may take two tokens, located by the documented letter rule (see "Search forms"); any ayah the rule cannot settle stops the build with its address | `emlaey_forms(words, emlaey, where) -> [form]`, `KIND`, `SOURCE_ROLE`, `COMPARED_AWAY` |
 | `known_differences.py` | The table of known encoding differences, `tools/packs/known_differences.json`; the presentation rules a KFGQPC text is stored with | `read_table(data) -> Table(version, ayah_end, ayah_end_separators, quarter_start, surah_opening_quarter_start, equivalences)`, `Table.ayah_end_rule_at(address) -> Rule or None`, `presentation(table) -> Presentation(ayah_end_separator, first_number_glyph, ayah_end_separators, quarter_sign, quarter_separator)` |
 | `compare.py` | The comparison of PRD 9.4 and the page, juz and quarter comparison of P2; the report; with a `Trace`, every difference as a `Place` (the two whole ayat and the difference's range in each, in memory only) for the review page | `run_comparison(text, metadata, kfgqpc_path, table_path, profile, tanzil_sha256, trace=None) -> report` (`tanzil_sha256` is `{"text": hex, "metadata": hex}`), `compare(text, metadata, witness, table, trace=None) -> report`, `summary(report)`, `encode_report(report) -> bytes` |
 | `review_page.py` | The reciter's review page (D-176, D-178): runs the comparison, sorts the differences into sections A to C, checks the fonts and the output folder, writes the page and the two fonts | `write_review_page(text, metadata, kfgqpc, table, tanzil_font, kfgqpc_font, out, profile) -> ReviewResult`, `classify(places) -> Sections(a, b, c)` |
@@ -433,8 +434,7 @@ of surah facts and sajdas, and Tanzil's text is the comparison's witness.
 (D-206 (3)). The pipeline writes, and its verifier reads:
 
 - `format_version` and `user_version` 3, `kind` `text`: format 2's seven tables,
-  `search_form` among them and left empty (no source of search forms is built yet,
-  task T4), then
+  `search_form` among them holding the emlaey forms (see "Search forms"), then
 
   ```sql
   CREATE TABLE presentation (
@@ -450,7 +450,7 @@ of surah facts and sajdas, and Tanzil's text is the comparison's witness.
   ```
 
 - `counts` as format 2's, with `presentations` (the rows of `presentation`) after
-  `marks`, and `search_forms` `{}`.
+  `marks`, and `search_forms` `{"emlaey": <words>}`.
 - `font`: `family`, `version`, `sha256` and `copyright`, the font's name ID 0
   (platform 3, encoding 1, language 0x409) copied as the font holds it, or `null`.
   The font itself is `font.ttf` beside `manifest.json`, the bytes the build was given,
@@ -461,7 +461,9 @@ of surah facts and sajdas, and Tanzil's text is the comparison's witness.
   read.me header (below); the witness's is Tanzil's copyright notice, verbatim, and its
   `options` are those of its URL plus `comparison_sha256`, the SHA-256 of the
   comparison report's bytes, so that the signed manifest binds the report. A URL that
-  already has that option is refused.
+  already has that option is refused. Last, `search_forms`: the KFGQPC file again,
+  the text source's entry with this role, because the forms are its
+  `aya_text_emlaey`.
 
 These facts are the pipeline's; `docs/CONTENT_PACKS.md` does not yet say where the
 report's hash is recorded (its format 3 section is on the app's branch, T9).
@@ -560,7 +562,8 @@ query, a file whose SHA-256 is not the recorded one, a font not named
 | Sajdas | The ayat holding U+06E9 are exactly the metadata's sajdas (the 15 of each are the same) |
 | Font | Every stored code point, presentation included, is in the font (none is missing) |
 | Witness | Registry row 1, its file against its recorded SHA-256, its notice naming its version, its text against its URL's options, as on the Tanzil path |
-| Read-back | Every stored ayah equals the file's bytes at its offset; names and basmalas as before |
+| Search forms | `search_forms.emlaey_forms` per ayah (see "Search forms"); an ayah it cannot settle stops the build with its address |
+| Read-back | Every stored ayah equals the file's bytes at its offset; names and basmalas as before; every stored search form equals the form taken, byte for byte, and there is no other |
 | Verifier | `verify_pack(..., presentation=...)` recomputes every span with its own copy of the rules, checks `font.ttf` against `font.sha256` and the quarters against the signs |
 
 A `hafs` build then compares the KFGQPC text with its Tanzil witness
@@ -585,6 +588,41 @@ What still stops the build:
 
 The unapproved test copy stays on the Tanzil text and refuses a KFGQPC description.
 
+### Search forms (`search_forms.py`, SR-03, task T4)
+
+The forms are KFGQPC's own `aya_text_emlaey` of the same file, kind `emlaey`, one
+row per word. Neither the pipeline nor the app derives a form (D-037): each form is
+a slice of the ayah's emlaey value at the source's own U+0020, stored as given. The
+value must be non-empty, have no empty run (no leading, trailing or doubled U+0020)
+and hold only letters (category L) and U+0020; anything else stops the build.
+
+- As many emlaey tokens as the ayah has words: word i's form is token i.
+- One token more: one word's form is two adjacent tokens with the source's U+0020
+  between them, the others their own tokens in order. That word is the one place
+  `j` where (1) the compared letters of word j equal those of tokens j and j+1
+  joined, each token having at least one, and (2) no other place leaves fewer of the
+  remaining words unequal to their tokens. Zero or several such places stop the
+  build.
+- Any other count stops the build.
+
+The compared letters of a value are its code points of category L except Lm (the
+small waw, small yeh and tatweel, which only the Uthmani text writes) and except
+U+0621, U+0622, U+0623, U+0625, U+0627 and U+0671, the hamza and alef forms whose
+spelling differs between the two texts (`COMPARED_AWAY`). They only locate the
+word; nothing compared is stored.
+
+Measured on the pinned file (2026-12-11; counts and addresses only): 77,430 words;
+6,175 ayat have as many emlaey tokens as words and 61 have one more; none has any
+other difference, and the emlaey values hold only category Lo and U+0020, with no
+empty run. With exact letters, 56 of the 61 have one place for (1) and 5 none; with
+the six code points compared away, every one of the 61 has exactly one, and (2)
+holds for each (60 uniquely, `hafs:43:18` tied). The two-token word is the first
+word in 42 ayat (`hafs:2:77`, `2:100`, `3:66`, `3:119`, `3:165`) and an inner word
+in 19 (`hafs:2:170` word 15, `2:260` word 10, `5:104` word 17, `7:88` word 19,
+`14:44` word 18); its first token has one compared letter in 59 of them. In the 6,175
+ayat of equal counts, no word lines up with two tokens while its neighbour lines up
+with none (one coincidence, `hafs:4:135`, has every other word equal to its token).
+
 ### The run on the real files (T3, 2026-12-11)
 
 In CI, with the files fetched by `python3 tools/release/fetch_sources.py <new folder>`
@@ -606,9 +644,20 @@ table problems 0, page differences 56, quarter differences 2 and two juz rows, t
 D-207 pairs `hafs:3:92` (KFGQPC 4, metadata 3) and `hafs:9:93` (KFGQPC 10, metadata
 11), both marked `"reviewed": "D-207"`; no juz row is unreviewed.
 
+With the search forms (T4, 2026-12-11), the same files and a local description of
+version 2: built (exit 0) and verified, the counts above plus `search_forms`
+`{"emlaey": 77430}`, 61 of the forms two tokens; two builds gave the same
+`text.sqlite` and `manifest.json` bytes; the app's integrity suite
+(`flutter test test/integrity --dart-define=HOLYQURAN_PACK_DIR=<pack>`) passed on the
+pack, one search form per word included.
+
 ### Tests
 
-All on synthetic data: `tests/test_tokens.py` (`PresentedSpansTest`, with a rejoin
+All on synthetic data: `tests/test_search_forms.py` (the rule: equal counts, a
+two-token word first, inner and last, a source slice unchanged, every refusal; the
+build stopping on an ayah the rule cannot settle; the verifier's refusals of a word
+without its form, a form of no word, a kind short of forms, an empty form and a
+form with a leading U+FEFF), `tests/test_tokens.py` (`PresentedSpansTest`, with a rejoin
 property over random texts), `tests/test_kfgqpc.py` (`TextOffsetsTest`),
 `tests/test_kfgqpc_release.py` (the read.me header, and that the published pins equal those of `tools/release/sources.json`, which the build does not read),
 `tests/test_kfgqpc_divisions.py` (juz from the quarter signs and the two `jozz` exceptions, through `kfgqpc_divisions`), `tests/test_database.py`
