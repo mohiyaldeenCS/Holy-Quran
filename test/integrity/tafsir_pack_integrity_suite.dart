@@ -17,6 +17,7 @@ void defineTafsirPackIntegritySuite(
   String description,
   Future<String> Function() packDirectory, {
   Future<String?> Function()? textPackDirectory,
+  bool requireSignature = false,
 }) => definePackFileSuite(
   description,
   tafsirFileName,
@@ -26,6 +27,7 @@ void defineTafsirPackIntegritySuite(
     'has passages only over ayat of the text pack': tafsirTextProblems,
   },
   textPackDirectory: textPackDirectory,
+  requireSignature: requireSignature,
 );
 
 final tafsirPackChecks = <String, PackFileCheck>{

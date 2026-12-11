@@ -32,7 +32,8 @@ final shareTestSurahs = [
 ];
 
 /// An ayah of a pack as the repository gives it, with its surah's name, and
-/// the bytes the independent reader finds for both.
+/// the bytes the independent reader finds for both: for an ayah of a format 3
+/// pack, the bytes of its own span.
 typedef PackAyah = ({
   QuranAddress address,
   PackText text,
@@ -56,7 +57,7 @@ Future<List<PackAyah>> packAyat(
   };
   return [
     for (final row in pack.raw.surahs())
-      for (final (number, bytes) in pack.raw.ayat(row.number))
+      for (final (number, bytes) in pack.ownAyat(row.number))
         (
           address: QuranAddress(repository.riwaya, row.number, number),
           text: ok(

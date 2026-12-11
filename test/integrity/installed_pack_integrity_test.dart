@@ -10,6 +10,9 @@ import 'tafsir_pack_integrity_suite.dart';
 // `flutter test test/integrity --dart-define=HOLYQURAN_PACK_DIR=<pack-id/version>`.
 // A tafsir or recitation pack is checked against the text pack given with
 // `--dart-define=HOLYQURAN_TEXT_PACK_DIR=<pack-id/version>`, when there is one.
+// With `--dart-define=HOLYQURAN_REQUIRE_SIGNATURE=true` each of these real packs
+// must also have a manifest signature that is valid for `manifestPublicKeys`
+// (D-206); the synthetic packs of the other tests never need one.
 
 const _givenPack = String.fromEnvironment('HOLYQURAN_PACK_DIR');
 const _givenTextPack = String.fromEnvironment('HOLYQURAN_TEXT_PACK_DIR');
@@ -26,15 +29,21 @@ void _defineSuite(String description, String directory) {
         description,
         () async => directory,
         textPackDirectory: textPack,
+        requireSignature: requireSignatureDefined,
       );
     case 'recitation':
       defineRecitationPackIntegritySuite(
         description,
         () async => directory,
         textPackDirectory: textPack,
+        requireSignature: requireSignatureDefined,
       );
     default:
-      definePackIntegritySuite(description, () async => directory);
+      definePackIntegritySuite(
+        description,
+        () async => directory,
+        requireSignature: requireSignatureDefined,
+      );
   }
 }
 
