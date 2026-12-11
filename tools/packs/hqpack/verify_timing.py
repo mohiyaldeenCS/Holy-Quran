@@ -103,7 +103,7 @@ def _manifest_problems(manifest, problems, surahs):
     root.string("id")
     root.positive("version")
     changelog_problems(root)
-    _recitation_pack_problems(root.object("recitation_pack"))
+    _recitation_pack_problems(root.object("recitation_pack"), root)
     _text_pack_problems(root.object("text_pack"), surahs)
     sources_problems(root, "timing", ("timing",))
     _source_problems(root)
@@ -116,13 +116,15 @@ def _manifest_problems(manifest, problems, surahs):
     review_problems(root)
 
 
-def _recitation_pack_problems(binding):
+def _recitation_pack_problems(binding, root):
     if binding is None:
         return
     binding.expect_keys(("id", "version"))
     name = binding.string("id")
     if isinstance(name, str) and not _PACK_ID.fullmatch(name):
         binding.field_problem("id", "is not a pack id")
+    elif isinstance(name, str) and root.value.get("id") != name + "-timing":
+        root.field_problem("id", "is not recitation_pack.id and -timing")
     binding.positive("version")
 
 
@@ -263,8 +265,6 @@ def _recitation_pack(directory, manifest, problems):
         problems.append("recitation_pack.id is not the id of the recitation pack")
     if other.get("version") != binding["version"]:
         problems.append("recitation_pack.version is not the version of the recitation pack")
-    if manifest["id"] != "%s-timing" % other.get("id"):
-        problems.append("manifest.id is not the recitation pack's id and -timing")
     if other.get("riwaya") != manifest["riwaya"]:
         problems.append("the riwaya is not the recitation pack's")
     path = _data_file(directory, other, "recitation", problems)
