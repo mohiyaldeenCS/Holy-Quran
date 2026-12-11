@@ -203,7 +203,7 @@ A pack is a manifest plus one or more data files.
 | --- | --- | --- | --- |
 | Base | Hafs text (Tanzil Uthmani 1.1), indexes, source-provided search forms. The PRD counts the fonts with it; in the build they are Flutter font assets in `assets/fonts/`, and the manifest names the Quran font and its hash | Bundled | 1 |
 | Mushaf pages | KFGQPC page fonts and line layout for 604 pages (1421H) | Downloaded on first use of page mode | 1 |
-| KFGQPC Hafs script | KFGQPC Hafs text and its font, the second script in surah mode (`RD-19`) | Optional | 1 |
+| KFGQPC Hafs script | KFGQPC Hafs text and its font, the base text and the only surah-mode script in Phase 1 (D-195, D-205) | Built in | 1 |
 | Tafsir | One book per pack | Optional; one short tafsir on first use | 1 |
 | Recitation | Audio files and timing | Optional; by surah, juz or whole | 1 |
 | Tajweed, riwaya, gharib | | Optional | 2 |
