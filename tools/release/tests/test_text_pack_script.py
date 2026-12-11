@@ -15,9 +15,9 @@ ROOT = HERE.parents[2]
 SCRIPT = ROOT / "tools" / "release" / "text-pack.sh"
 FIVE = [
     "SHA256SUMS",
-    "hafs-kfgqpc-1-comparison.json",
-    "hafs-kfgqpc-1-manifest.json",
-    "hafs-kfgqpc-1-text.sqlite",
+    "hafs-kfgqpc-2-comparison.json",
+    "hafs-kfgqpc-2-manifest.json",
+    "hafs-kfgqpc-2-text.sqlite",
     "to-sign.txt",
 ]
 
@@ -61,10 +61,10 @@ class ScriptTest(unittest.TestCase):
 
     def test_the_manifest_is_the_packs_and_binds_the_report(self):
         self.assertEqual(self.run_script(str(self.out)).returncode, 0)
-        manifest = json.loads((self.out / "hafs-kfgqpc-1-manifest.json").read_bytes())
-        self.assertEqual((manifest["id"], manifest["version"]), ("hafs-kfgqpc", 1))
+        manifest = json.loads((self.out / "hafs-kfgqpc-2-manifest.json").read_bytes())
+        self.assertEqual((manifest["id"], manifest["version"]), ("hafs-kfgqpc", 2))
         self.assertEqual(manifest["format_version"], 3)
-        report = hashlib.sha256((self.out / "hafs-kfgqpc-1-comparison.json").read_bytes()).hexdigest()
+        report = hashlib.sha256((self.out / "hafs-kfgqpc-2-comparison.json").read_bytes()).hexdigest()
         witness = [s for s in manifest["sources"] if s["role"] == "witness"][0]
         self.assertEqual(witness["options"]["comparison_sha256"], report)
 

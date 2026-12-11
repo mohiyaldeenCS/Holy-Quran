@@ -72,6 +72,33 @@ class ScriptTest(unittest.TestCase):
         names = [p.name for p in self.out.iterdir()]
         self.assertEqual([n for n in names if n.endswith((".ttf", ".zip", ".sqlite")) or "manifest" in n], [])
 
+    def test_the_outputs_are_named_after_the_pin_version(self):
+        pin = self.dry / "base_pack.json"
+        document = json.loads(pin.read_text())
+        document["apk_version"] = "1.2.3"
+        support.write_pin(pin, document)
+        done = self.run_script(str(self.out))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(sorted(p.name for p in self.out.iterdir()), ["holyquran-1.2.3.apk", "holyquran-1.2.3.apk.sha256"])
+
+    def test_a_bad_apk_version_or_build_number_stops_before_anything_is_built(self):
+        for key, value in (("apk_version", "1.0"), ("apk_build_number", 0)):
+            with self.subTest(key=key):
+                pin = self.dry / "base_pack.json"
+                document = json.loads(pin.read_text())
+                document.update(apk_version="0.1.0", apk_build_number=1)
+                document[key] = value
+                support.write_pin(pin, document)
+                done = self.run_script(str(self.out))
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn(key, done.stderr)
+                self.assertEqual(list(self.out.iterdir()), [])
+                self.assert_checkout_untouched()
+
+    def test_the_committed_pin_holds_the_apk_version_and_build_number(self):
+        document = json.loads((ROOT / "tools/release/base_pack.json").read_text())
+        self.assertEqual((document["apk_version"], document["apk_build_number"]), ("0.1.0", 1))
+
     def test_the_pin_placeholder_stops_with_a_k1_message(self):
         pin = self.dry / "base_pack.json"
         document = json.loads(pin.read_text())

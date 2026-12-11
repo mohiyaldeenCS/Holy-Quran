@@ -2,5 +2,7 @@
   "tag": "text-hafs-kfgqpc-1",
   "id": "hafs-kfgqpc",
   "version": 1,
-  "manifest_sha256": "2db4dc69e28e86eb368f3bfcfbac5e931ebf98ec90615fbc83a828b529f69188"
+  "manifest_sha256": "2db4dc69e28e86eb368f3bfcfbac5e931ebf98ec90615fbc83a828b529f69188",
+  "apk_version": "0.1.0",
+  "apk_build_number": 1
 }

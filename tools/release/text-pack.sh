@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Builds the KFGQPC Hafs base text pack, hafs-kfgqpc 1, for signing (R1b, D-206).
+# Builds the KFGQPC Hafs base text pack, hafs-kfgqpc 2, for signing (R1b, D-206).
 #
 #   bash tools/release/text-pack.sh OUT
 #
 # Called by .github/workflows/release.yml from the repository root, without
 # secrets. OUT is missing or empty and ends up holding exactly:
-#   hafs-kfgqpc-1-manifest.json  hafs-kfgqpc-1-text.sqlite
-#   hafs-kfgqpc-1-comparison.json  SHA256SUMS  to-sign.txt
+#   hafs-kfgqpc-2-manifest.json  hafs-kfgqpc-2-text.sqlite
+#   hafs-kfgqpc-2-comparison.json  SHA256SUMS  to-sign.txt
 # to-sign.txt names the manifest and the comparison report; the publish job signs
 # them. The KFGQPC font is never written to OUT (D-206 (2)): the APK script takes
 # it from the zip. See tools/release/README.md.
@@ -89,7 +89,7 @@ python3 -I tools/release/text_pack.py describe "$PINS" "$WORK" tools/packs/base_
   --font "$WORK/src/kfgqpc-hafs/font/uthmanic_hafs_v20.ttf" \
   --out "$WORK/packs" --table "$TABLE" \
   || fail "the pack build stopped"
-"${PACK[@]}" verify "$WORK/packs/hafs-kfgqpc/1" \
+"${PACK[@]}" verify "$WORK/packs/hafs-kfgqpc/2" \
   --table "$TABLE" --mark-table tools/packs/base_marks.json \
   || fail "the pack verifier found a problem"
 
@@ -98,7 +98,7 @@ if [ -z "$DRY_RUN" ]; then
   # No HOLYQURAN_REQUIRE_SIGNATURE here: the pack is unsigned. The signed check
   # (--dart-define=HOLYQURAN_REQUIRE_SIGNATURE=true) is done by the APK script (R2)
   # on the downloaded signed pack before bundling, and nowhere else.
-  flutter test test/integrity --dart-define=HOLYQURAN_PACK_DIR="$WORK/packs/hafs-kfgqpc/1" \
+  flutter test test/integrity --dart-define=HOLYQURAN_PACK_DIR="$WORK/packs/hafs-kfgqpc/2" \
     || fail "the integrity suite failed on the pack"
 else
   step "4/6 integrity suite skipped (dry run)"

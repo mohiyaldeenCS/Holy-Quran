@@ -5,7 +5,8 @@
 #
 # Called by .github/workflows/release.yml from the repository root, without
 # secrets. OUT is missing or empty and ends up holding exactly
-# holyquran-0.1.0.apk and holyquran-0.1.0.apk.sha256. The APK is signed with the
+# holyquran-<version>.apk and holyquran-<version>.apk.sha256, the version being
+# apk_version in tools/release/base_pack.json. The APK is signed with the
 # debug key (android/app/build.gradle.kts): store signing keys are the owner's.
 # The pack and the KFGQPC font are never written to OUT. See tools/release/README.md.
 #
@@ -103,6 +104,8 @@ PIN_TEXT="$("${HELPER[@]}" pin "$PIN")" || fail "the pin file is not usable: $PI
   read -r PIN_ID
   read -r PIN_VERSION
   read -r _
+  read -r APK_VERSION
+  read -r APK_BUILD_NUMBER
 } <<<"$PIN_TEXT"
 PACK_FOLDER_NAME="$PIN_ID/$PIN_VERSION"
 [ ! -e "$PACKS_ASSETS/$PIN_ID" ] || fail "$PACKS_ASSETS/$PIN_ID already exists; nothing of it would be removed safely"
@@ -157,7 +160,7 @@ if [ -z "$DRY_RUN" ]; then
   rm -f -- "$APK_BUILT"
   # The release build is signed with the debug key (android/app/build.gradle.kts).
   flutter build apk --release --dart-define=HOLYQURAN_BASE_PACK="$PACK_FOLDER_NAME" \
-    --build-name=0.1.0 --build-number=1 \
+    --build-name="$APK_VERSION" --build-number="$APK_BUILD_NUMBER" \
     || fail "the Flutter build failed"
 else
   step "7/10 integrity suite skipped (dry run)"
@@ -176,6 +179,6 @@ if [ -n "$(git diff --cached --name-only -- pubspec.yaml assets/packs)" ]; then
 fi
 
 step "10/10 writing the APK and its checksum into OUT"
-"${HELPER[@]}" collect "$APK_BUILT" "$OUT" || fail "cannot collect the output"
+"${HELPER[@]}" collect "$PIN" "$APK_BUILT" "$OUT" || fail "cannot collect the output"
 
 step "done: $(ls "$OUT" | tr '\n' ' ')"

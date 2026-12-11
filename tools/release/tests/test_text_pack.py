@@ -29,7 +29,7 @@ class OutFolder(unittest.TestCase):
         (pack / "manifest.json").write_bytes(b'{"synthetic": "manifest"}\n')
         (pack / "text.sqlite").write_bytes(b"synthetic database")
         (pack / "font.ttf").write_bytes(b"synthetic font")
-        (self.packs / tp.PACK_ID / "1.comparison.json").write_bytes(b'{"synthetic": "report"}\n')
+        (self.packs / tp.PACK_ID / "2.comparison.json").write_bytes(b'{"synthetic": "report"}\n')
 
     def collect(self):
         tp.collect(str(self.packs), str(self.out))
@@ -42,9 +42,25 @@ class DescriptionTest(unittest.TestCase):
     def description(self, **kw):
         return tp.build_description(PINS, "2026-12-12", **kw)
 
+    def test_the_changelog_keeps_version_1_as_published_and_adds_version_2(self):
+        log = self.description()["changelog"]
+        self.assertEqual(
+            log[0],
+            {
+                "version": 1,
+                "date": "2026-12-11",
+                "summary": "First release: KFGQPC Hafs 2.0 (update 13.0) as published, with its own font, built and checked automatically; no human proofreading before release (D-203 (5))",
+            },
+        )
+        self.assertEqual(
+            log[1],
+            {"version": 2, "date": "2026-12-12", "summary": "أُضيفت صيغ البحث بالرسم الإملائي من ملف المجمع نفسه"},
+        )
+        self.assertEqual(len(log), 2)
+
     def test_the_ids_and_the_three_roles(self):
         d = self.description()
-        self.assertEqual((d["id"], d["version"], d["riwaya"]), ("hafs-kfgqpc", 1, "hafs"))
+        self.assertEqual((d["id"], d["version"], d["riwaya"]), ("hafs-kfgqpc", 2, "hafs"))
         self.assertEqual(sorted(d["sources"]), ["edition_map", "text", "witness"])
         self.assertEqual([d["sources"][r]["registry_row"] for r in ("text", "edition_map", "witness")], [2, 4, 1])
         self.assertEqual(d["reviews"], [])
@@ -130,9 +146,9 @@ class CollectTest(OutFolder):
             self.names(),
             [
                 "SHA256SUMS",
-                "hafs-kfgqpc-1-comparison.json",
-                "hafs-kfgqpc-1-manifest.json",
-                "hafs-kfgqpc-1-text.sqlite",
+                "hafs-kfgqpc-2-comparison.json",
+                "hafs-kfgqpc-2-manifest.json",
+                "hafs-kfgqpc-2-text.sqlite",
                 "to-sign.txt",
             ],
         )
@@ -157,7 +173,7 @@ class CollectTest(OutFolder):
         self.collect()
         self.assertEqual(
             (self.out / "to-sign.txt").read_text(encoding="ascii"),
-            "hafs-kfgqpc-1-manifest.json\nhafs-kfgqpc-1-comparison.json\n",
+            "hafs-kfgqpc-2-manifest.json\nhafs-kfgqpc-2-comparison.json\n",
         )
 
     def test_the_font_stays_out(self):
@@ -165,7 +181,7 @@ class CollectTest(OutFolder):
         self.assertNotIn("font.ttf", self.names())
 
     def test_a_missing_report(self):
-        (self.packs / tp.PACK_ID / "1.comparison.json").unlink()
+        (self.packs / tp.PACK_ID / "2.comparison.json").unlink()
         with self.assertRaisesRegex(tp.TextPackError, "did not make"):
             self.collect()
         self.assertEqual(self.names(), [])
@@ -210,7 +226,7 @@ class CheckOutTest(OutFolder):
 
     def test_a_missing_file(self):
         (self.out / tp.DATABASE_NAME).unlink()
-        self.refuse(r"lacks hafs-kfgqpc-1-text\.sqlite")
+        self.refuse(r"lacks hafs-kfgqpc-2-text\.sqlite")
 
     def test_a_folder_in_out(self):
         (self.out / "folder").mkdir()
@@ -228,7 +244,7 @@ class CheckOutTest(OutFolder):
         self.refuse("SHA256SUMS does not match")
 
     def test_a_changed_to_sign(self):
-        (self.out / "to-sign.txt").write_bytes(b"hafs-kfgqpc-1-manifest.json\n")
+        (self.out / "to-sign.txt").write_bytes(b"hafs-kfgqpc-2-manifest.json\n")
         self.refuse("to-sign.txt is not")
 
     def test_out_is_not_a_folder(self):
