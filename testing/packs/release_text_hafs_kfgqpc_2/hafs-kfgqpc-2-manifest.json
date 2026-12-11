@@ -3,12 +3,17 @@
   "format_version": 3,
   "id": "hafs-kfgqpc",
   "kind": "text",
-  "version": 1,
+  "version": 2,
   "changelog": [
     {
       "version": 1,
       "date": "2026-12-11",
       "summary": "First release: KFGQPC Hafs 2.0 (update 13.0) as published, with its own font, built and checked automatically; no human proofreading before release (D-203 (5))"
+    },
+    {
+      "version": 2,
+      "date": "2026-12-11",
+      "summary": "أُضيفت صيغ البحث بالرسم الإملائي من ملف المجمع نفسه"
     }
   ],
   "riwaya": "hafs",
@@ -79,13 +84,31 @@
         "notice": "\n\n# PLEASE DO NOT REMOVE OR CHANGE THIS COPYRIGHT BLOCK\n#====================================================================\n#\n#  Tanzil Quran Text (Uthmani, Version 1.1)\n#  Copyright (C) 2007-2026 Tanzil Project\n#  License: Creative Commons Attribution 3.0\n#\n#  This copy of the Quran text is carefully produced, highly \n#  verified and continuously monitored by a group of specialists \n#  at Tanzil Project.\n#\n#  TERMS OF USE:\n#\n#  - Permission is granted to copy and distribute verbatim copies \n#    of this text, but CHANGING IT IS NOT ALLOWED.\n#\n#  - This Quran text can be used in any website or application, \n#    provided that its source (Tanzil Project) is clearly indicated, \n#    and a link is made to tanzil.net to enable users to keep\n#    track of changes.\n#\n#  - This copyright notice shall be included in all verbatim copies \n#    of the text, and shall be reproduced appropriately in all files \n#    derived from or containing substantial portion of this text.\n#\n#  Please check updates at: http://tanzil.net/updates/\n#\n#====================================================================\n\t\n",
         "allows_export": true
       }
+    },
+    {
+      "role": "search_forms",
+      "registry_row": 2,
+      "name": "KFGQPC developer platform",
+      "publisher": "King Fahd Glorious Quran Printing Complex",
+      "url": "https://qurancomplex.gov.sa/techquran/dev",
+      "version": "2.0 (update 13.0)",
+      "fetched_on": "2026-12-11",
+      "file_sha256": "d2960b3217962e7e4252abdcece67bea3d6b48271e4cd3af45bbbb2dd5c872ca",
+      "trust_grade": "A",
+      "options": null,
+      "licence": {
+        "text": "Written permission of KFGQPC: embedding the text and its font, offline use, copying and sharing ayat",
+        "permission_ref": "docs/content/RIGHTS_REGISTER.md: Hafs text, riwayat texts, fonts, page fonts; D-203 (6)",
+        "notice": "-- KFGQPC Hafs Uthmanic Data\r\n-- Version: 2.0\r\n-- Date: 2022-09-07 \r\n-- Update: 13.0",
+        "allows_export": true
+      }
     }
   ],
   "files": [
     {
       "name": "text.sqlite",
-      "sha256": "a4b92ddf0f61a9cda9c06a67615e96d65dc208e98dd1a90caa66857ce8c758d2",
-      "bytes": 2957312
+      "sha256": "5c7bafac57272d11574589b09eade08e2fb070743f1582fd8fb7d0822f80feed",
+      "bytes": 5029888
     }
   ],
   "surah_sha256": {
@@ -217,7 +240,9 @@
       "page": 604
     },
     "sajdas": 15,
-    "search_forms": {}
+    "search_forms": {
+      "emlaey": 77430
+    }
   },
   "reviews": []
 }
