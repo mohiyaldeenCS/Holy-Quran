@@ -122,6 +122,17 @@ void main() {
     });
   });
 
+  group('hasSpace', () {
+    test('finds a U+0020 in range only', () {
+      final text = _text('ab cd\u00A0');
+      expect(text.hasSpace(0, 5), isTrue);
+      expect(text.hasSpace(0, 2), isFalse);
+      expect(text.hasSpace(3, 6), isFalse);
+      expect(text.hasSpace(2, 2), isFalse);
+      expect(text.hasSpace(0, 9), isFalse);
+    });
+  });
+
   group('isSpaces', () {
     test('holds for a run of U+0020 and for an empty range', () {
       final text = _text('ab   cd');

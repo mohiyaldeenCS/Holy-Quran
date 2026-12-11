@@ -16,6 +16,7 @@ void main() {
           'UnsupportedPackFormat(p): version null',
       const FileHashMismatch('p', 'text.sqlite'):
           'FileHashMismatch(p): text.sqlite',
+      const FontRejected('p', 'refused'): 'FontRejected(p): refused',
       const SurahHashMismatch('p', 4): 'SurahHashMismatch(p): surah 4',
       const TextEncodingRejected('p', 2, 3):
           'TextEncodingRejected(p): surah 2 ayah 3',

@@ -42,6 +42,16 @@ final class FileHashMismatch extends PackFailure {
   String toString() => 'FileHashMismatch($pack): $file';
 }
 
+/// The pack's font passed its hash but the engine refused to register it.
+final class FontRejected extends PackFailure {
+  const FontRejected(super.pack, this.reason);
+
+  final String reason;
+
+  @override
+  String toString() => 'FontRejected($pack): $reason';
+}
+
 final class SurahHashMismatch extends PackFailure {
   const SurahHashMismatch(super.pack, this.surah);
 
