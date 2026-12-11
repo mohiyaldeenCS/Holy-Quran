@@ -295,7 +295,7 @@ class KfgqpcCliTest(CliCase):
 
 
 class KfgqpcTextCliTest(CliCase):
-    """A text pack built from the KFGQPC text, stored in format 3 (D-198)."""
+    """A text pack built from the KFGQPC text, stored in format 3 (D-198, D-206)."""
 
     def setUp(self):
         super().setUp()
@@ -316,16 +316,21 @@ class KfgqpcTextCliTest(CliCase):
         self.assertIn("verified", out)
 
     def test_a_hafs_build_prints_the_comparison_and_where_its_report_is(self):
-        config = synthetic.write_synthetic_kfgqpc_source(self.source, id="base-hafs-kfgqpc", riwaya="hafs")
+        config = synthetic.write_synthetic_kfgqpc_source(
+            self.source, witness=True, id="base-hafs-kfgqpc", riwaya="hafs"
+        )
         with hafs_shaped_profiles():
             code, out, err = self.run_cli(
-                "build", "--config", config, "--font", self.font, "--out", self.out, "--table", self.table,
-                "--tanzil-text", self.source / synthetic.TEXT_FILE,
+                "build", "--config", config, "--font", self.font, "--out", self.out, "--table", self.table
             )
         self.assertEqual(code, 0, err)
         report = self.out / "base-hafs-kfgqpc" / "1.comparison.json"
         self.assertIn("comparison with the Tanzil witness, reported, not a stop (D-203): ayat 8, ", out)
         self.assertIn("comparison report %s" % report, out)
+        self.assertIn(
+            "comparison report sha256 %s, bound by the witness's options" % hashlib.sha256(report.read_bytes()).hexdigest(),
+            out,
+        )
         self.assertTrue(report.is_file())
         self.assertTrue((self.out / "base-hafs-kfgqpc" / "1" / "text.sqlite").is_file())
 
@@ -336,9 +341,12 @@ class KfgqpcTextCliTest(CliCase):
         self.assertIn("give the table (--table)", err)
 
     def test_build_with_a_witness_where_nothing_is_compared_exits_65(self):
-        code, _, err = self.build_kfgqpc("--tanzil-text", self.source / synthetic.TEXT_FILE)
+        config = synthetic.write_synthetic_kfgqpc_source(self.source, witness=True)
+        code, _, err = self.run_cli(
+            "build", "--config", config, "--font", self.font, "--out", self.out, "--table", self.table
+        )
         self.assertEqual(code, cli.EX_DATAERR)
-        self.assertIn("it takes no Tanzil text", err)
+        self.assertIn("its description names no witness", err)
 
     def test_verify_and_sign_need_the_table(self):
         self.assertEqual(self.build_kfgqpc()[0], 0)

@@ -24,6 +24,8 @@ _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _NAMEABLE_KEY = re.compile(r"[A-Za-z0-9_]{1,64}")
 _TRUST_GRADES = ("A", "B", "C")
 _ROLES = ("text", "edition_map")
+# The Tanzil text a KFGQPC text is compared with (D-198 Q1); none of it is stored.
+_OPTIONAL_ROLES = ("witness",)
 
 _TOP_KEYS = (
     "id", "version", "changelog", "riwaya", "edition", "sources", "mark_table",
@@ -63,6 +65,7 @@ class BuildConfig:
     edition: str
     text: SourceConfig
     edition_map: SourceConfig
+    witness: SourceConfig | None
     mark_table: Path
     reviews: list
 
@@ -114,7 +117,7 @@ def _config(path: Path, document) -> BuildConfig:
     _object(document, _TOP_KEYS, "")
     version = _positive_int(document["version"], "version")
     sources = document["sources"]
-    _object(sources, _ROLES, "sources")
+    _object(sources, _ROLES, "sources", _OPTIONAL_ROLES)
     return BuildConfig(
         path=path,
         pack_id=_matching(document["id"], _PACK_ID, "id"),
@@ -124,6 +127,7 @@ def _config(path: Path, document) -> BuildConfig:
         edition=_string(document["edition"], "edition"),
         text=_source(sources["text"], "text", path.parent),
         edition_map=_source(sources["edition_map"], "edition_map", path.parent),
+        witness=_source(sources["witness"], "witness", path.parent) if "witness" in sources else None,
         mark_table=_relative_path(document["mark_table"], "mark_table", path.parent),
         reviews=_reviews(document["reviews"]),
     )
@@ -208,12 +212,12 @@ def _licence(value, where: str) -> dict:
     return licence
 
 
-def _object(value, keys, where: str) -> None:
+def _object(value, keys, where: str, optional=()) -> None:
     label = where or "the description"
     if not isinstance(value, dict):
         raise PackError("%s must be an object" % label)
     for key in value:
-        if key not in keys:
+        if key not in keys and key not in optional:
             raise PackError("%s has an unknown key %s" % (label, _path(where, key)))
     for key in keys:
         if key not in value:

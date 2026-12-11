@@ -1,5 +1,5 @@
-"""`manifest.json` of format v1 (kind `text`), of the proposed format 3 (kind
-`text`, stored with its presentation, D-198 Q4) and of format v2 (kind
+"""`manifest.json` of format v1 (kind `text`), of format 3 (kind `text`,
+stored with its presentation, D-198 Q4, D-206) and of format v2 (kind
 `tafsir`): its fields in the format's order, and its bytes.
 
 docs/CONTENT_PACKS.md, "Manifest". Errors name field paths only, never a
@@ -27,14 +27,20 @@ _SOURCE_KEYS = (
     "licence",
 )
 _LICENCE_KEYS = ("text", "permission_ref", "notice", "allows_export")
-_FONT_KEYS = ("family", "version", "sha256")
+# The font of a text pack by its format version; format 3 carries the font beside the manifest.
+_FONT_KEYS = {
+    FORMAT_VERSION: ("family", "version", "sha256"),
+    PRESENTED_FORMAT_VERSION: ("family", "version", "sha256", "copyright"),
+}
 _CHANGE_KEYS = ("version", "date", "summary")
 _REVIEW_KEYS = ("reviewer", "date", "scope")
 _COUNT_KEYS = ("surahs", "ayat", "words", "marks", "divisions", "sajdas")
 # The counts of a text pack by its format version.
 _TEXT_COUNT_KEYS = {
     FORMAT_VERSION: _COUNT_KEYS,
-    PRESENTED_FORMAT_VERSION: ("surahs", "ayat", "words", "marks", "presentations", "divisions", "sajdas"),
+    PRESENTED_FORMAT_VERSION: (
+        "surahs", "ayat", "words", "marks", "presentations", "divisions", "sajdas", "search_forms",
+    ),
 }
 _DIVISION_KEYS = ("juz", "hizb", "rub", "page")
 
@@ -97,6 +103,8 @@ def build_manifest(
         raise PackError("manifest: a text pack is format 1 or 3, not %s" % format_version)
     counts = _ordered(counts, _TEXT_COUNT_KEYS[format_version], "counts")
     counts["divisions"] = _ordered(counts["divisions"], _DIVISION_KEYS, "counts.divisions")
+    if "search_forms" in counts and counts["search_forms"] != {}:
+        raise PackError("manifest: counts.search_forms is not empty; no source of search forms is built")
     return {
         "format": "holyquran-pack",
         "format_version": format_version,
@@ -106,7 +114,7 @@ def build_manifest(
         "changelog": _ordered_list(changelog, _CHANGE_KEYS, "changelog"),
         "riwaya": riwaya,
         "edition": edition,
-        "font": _ordered(font, _FONT_KEYS, "font"),
+        "font": _ordered(font, _FONT_KEYS[format_version], "font"),
         "sources": [_source(s, "sources[%d]" % i) for i, s in enumerate(sources)],
         "files": [{"name": "text.sqlite", "sha256": text_sha256, "bytes": text_bytes}],
         "surah_sha256": _surah_digests(surah_sha256, counts["surahs"]),

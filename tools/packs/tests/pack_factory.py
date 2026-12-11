@@ -3,8 +3,9 @@
 Independent of the builder: its own DDL copy, token rule and digest, written
 from docs/CONTENT_PACKS.md with sqlite3 and json only. Every text is plainly
 synthetic: Latin words and a synthetic Arabic-script phrase from escapes.
-With `presented`, a pack of the proposed format 3: texts stored with their
-presentation (D-198 Q4), read by this factory's own copy of the rule.
+With `presented`, a pack of format 3: texts stored with their presentation
+(D-198 Q4), read by this factory's own copy of the rule, an empty
+search_form table, a witness source and the font beside the manifest (D-206).
 """
 
 from __future__ import annotations
@@ -67,13 +68,24 @@ DIVISIONS = (
     ("page", 1, 1, 1), ("page", 2, 1, 4), ("page", 3, 2, 2), ("page", 4, 3, 1),
 )
 
+# Format 3's quarters open with the quarter sign, or a surah where KFGQPC writes none (P-3).
+PRESENTED_DIVISIONS = (
+    ("juz", 1, 1, 1), ("juz", 2, 2, 1),
+    ("hizb", 1, 1, 1), ("hizb", 2, 2, 1),
+    ("rub", 1, 1, 1), ("rub", 2, 1, 2), ("rub", 3, 1, 4),
+    ("rub", 4, 2, 1), ("rub", 5, 2, 2), ("rub", 6, 3, 1),
+    ("page", 1, 1, 1), ("page", 2, 1, 4), ("page", 3, 2, 2), ("page", 4, 3, 1),
+)
+
 SAJDAS = ((1, 2), (2, 3))
 
 MARK_CODE_POINTS = frozenset({0x06D6, 0x06DA, 0x06E9, 0x1F600})
 
 FONT_FAMILY = "Amiri Quran"
 FONT_VERSION = "1.003"
-FONT_SHA256 = hashlib.sha256(b"synthetic font file").hexdigest()
+FONT_BYTES = b"synthetic font file"
+FONT_SHA256 = hashlib.sha256(FONT_BYTES).hexdigest()
+FONT_COPYRIGHT = "Synthetic copyright line"
 
 FAULTS = (
     "flipped_byte",
@@ -169,7 +181,22 @@ PRESENTED_FAULTS = (
     "wrong_presentation_count",
     "no_presentation_table",
     "presentation_only",
+    "font_file_missing",
+    "font_file_changed",
+    "no_font_copyright",
+    "rub_off_its_sign",
+    "search_form_rows",
 )
+
+SEARCH_FORM_DDL = """CREATE TABLE search_form (
+  surah INTEGER NOT NULL,
+  ayah  INTEGER NOT NULL,
+  word  INTEGER NOT NULL,
+  kind  TEXT NOT NULL,
+  form  TEXT NOT NULL,
+  PRIMARY KEY (surah, ayah, word, kind),
+  FOREIGN KEY (surah, ayah, word) REFERENCES word(surah, ayah, number)
+) STRICT, WITHOUT ROWID"""
 
 PRESENTATION_DDL = """CREATE TABLE presentation (
   surah        INTEGER NOT NULL,
@@ -388,6 +415,8 @@ def _write_database(path, surahs, stored, divisions, sajdas, fault,
             if fault == "non_strict_schema" and ddl is DDL[-1]:
                 ddl = ddl.replace("STRICT, ", "")
             run(ddl)
+        if presented:
+            run(SEARCH_FORM_DDL)
         if presented and fault != "no_presentation_table":
             run(PRESENTATION_DDL)
         run("BEGIN")
@@ -416,6 +445,8 @@ def _write_database(path, surahs, stored, divisions, sajdas, fault,
                 (kind, number, surah, ayah))
         for surah, ayah in sajdas:
             run("INSERT INTO sajda VALUES (?, ?)", (surah, ayah))
+        if fault == "search_form_rows":
+            run("INSERT INTO search_form VALUES (1, 1, 1, 'plain', 'x')")
         run("COMMIT")
         if fault == "extra_index":
             run("CREATE INDEX word_by_start ON word(start_offset)")
@@ -456,6 +487,16 @@ def _source(role, registry_row, options):
 
 def _manifest(pack_id, version, text_path, digests, counts, format_version):
     data = text_path.read_bytes()
+    font = {"family": FONT_FAMILY, "version": FONT_VERSION, "sha256": FONT_SHA256}
+    sources = [
+        _source("text", 1, {"synthetic_type": "synthetic",
+                            "synthetic_marks": True,
+                            "synthetic_level": 1}),
+        _source("edition_map", 4, None),
+    ]
+    if format_version == 3:
+        font["copyright"] = FONT_COPYRIGHT
+        sources.append(_source("witness", 1, {"comparison_sha256": "0" * 64}))
     return {
         "format": "holyquran-pack",
         "format_version": format_version,
@@ -468,14 +509,8 @@ def _manifest(pack_id, version, text_path, digests, counts, format_version):
         ],
         "riwaya": "hafs",
         "edition": "synthetic-edition",
-        "font": {"family": FONT_FAMILY, "version": FONT_VERSION,
-                 "sha256": FONT_SHA256},
-        "sources": [
-            _source("text", 1, {"synthetic_type": "synthetic",
-                                "synthetic_marks": True,
-                                "synthetic_level": 1}),
-            _source("edition_map", 4, None),
-        ],
+        "font": font,
+        "sources": sources,
         "files": [{"name": "text.sqlite",
                    "sha256": hashlib.sha256(data).hexdigest(),
                    "bytes": len(data)}],
@@ -519,6 +554,8 @@ def _apply_manifest_fault(manifest, fault):
         manifest["edition"] = "\ufeff" + manifest["edition"]
     elif fault == "nan_value":
         counts["sajdas"] = float("nan")
+    elif fault == "no_font_copyright":
+        del manifest["font"]["copyright"]
 
 
 def _manifest_bytes(manifest, fault):
@@ -549,6 +586,12 @@ def write_pack(root, *, surahs=None, divisions=DIVISIONS, sajdas=SAJDAS,
         raise ValueError("unknown fault")
     if surahs is None:
         surahs = PRESENTED_SURAHS if presented else SURAHS
+    if presented and divisions is DIVISIONS:
+        divisions = PRESENTED_DIVISIONS
+    if fault == "rub_off_its_sign":
+        divisions = tuple(
+            (kind, n, s, a + 1 if (kind, n) == ("rub", 2) else a)
+            for kind, n, s, a in divisions)
     directory = Path(root) / pack_id / str(version)
     directory.mkdir(parents=True)
     text_path = directory / "text.sqlite"
@@ -574,6 +617,7 @@ def write_pack(root, *, surahs=None, divisions=DIVISIONS, sajdas=SAJDAS,
     if presented:
         counts["presentations"] = sum(
             len(a.shown) for ayat in stored for a in ayat)
+        counts["search_forms"] = {}
     manifest = _manifest(pack_id, version, text_path, digests, counts,
                          3 if presented else 1)
     _apply_manifest_fault(manifest, fault)
@@ -586,4 +630,7 @@ def write_pack(root, *, surahs=None, divisions=DIVISIONS, sajdas=SAJDAS,
         (directory / "notes.txt").write_bytes(b"synthetic")
     elif fault == "short_signature":
         (directory / "manifest.json.sig").write_bytes(bytes(63))
+    if presented and fault != "font_file_missing":
+        (directory / "font.ttf").write_bytes(
+            FONT_BYTES + b"!" if fault == "font_file_changed" else FONT_BYTES)
     return directory

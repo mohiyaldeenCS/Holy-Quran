@@ -628,6 +628,7 @@ way round. A format 3 pack is, field by field:
 | `font.family`, `font.version`, `font.sha256` | required strings, as in format 1 and 2 |
 | `font.copyright` | required key. A string, or `null` when the font gives no copyright line. A manifest **without** the key is refused; `null` is accepted and read as absent (the app shows no copyright line). An empty or guessed string is never to be written in its place. Formats 1 and 2 have no such key |
 | `files` | exactly `text.sqlite`; the font file is not listed |
+| Witness source | may carry `options.comparison_sha256`, the SHA-256 of the comparison report published beside the pack; it binds the signed report to the manifest and is the one option not given by the source itself (D-208) |
 | Font file | `font.ttf`, beside `manifest.json`, hashed by `font.sha256` only |
 | `user_version`, `format_version` | both 3 |
 

@@ -6,7 +6,9 @@ ayah-end separator and number glyph, and the quarter sign and separator that
 open a quarter, are rows of the presentation table, recomputed here from the
 table's presentation rules; a separator other than U+0020 may stand there and
 nowhere else. And a run of the D-078 marks that ends a token holding a letter
-is a mark of its own, cut from its word at its offset.
+is a mark of its own, cut from its word at its offset. Its quarters are the
+ayat that open with the quarter sign, and the first ayat of surahs, where
+KFGQPC writes no sign (P-3).
 """
 
 from __future__ import annotations
@@ -170,6 +172,31 @@ def all_span_problems(pack, texts, mark_code_points, problems,
             % (code_point(cp), outside[cp]))
     if presented:
         _basmala_problems(pack, texts, problems)
+        _quarter_problems(pack, texts, presentation, problems)
+
+
+def _quarter_problems(pack, texts, presentation, problems):
+    """The rub rows agree with the stored quarter signs: every ayah opening
+    with one starts a quarter, and every quarter that starts after a surah's
+    first ayah opens with one."""
+    opening = chr(presentation.quarter_sign) + chr(
+        presentation.quarter_separator)
+    signed = {(surah, number) for surah, number, _ in pack.ayat
+              if (texts.get("ayah %d:%d" % (surah, number)) or "").startswith(
+                  opening)}
+    quarters = {(surah, ayah): number
+                for kind, number, surah, ayah in pack.divisions
+                if kind == b"rub"}
+    sign = code_point(chr(presentation.quarter_sign))
+    for address in sorted(signed - set(quarters)):
+        problems.append(
+            "ayah %d:%d opens with the quarter sign %s but starts no rub"
+            % (address + (sign,)))
+    for address in sorted(set(quarters) - signed):
+        if address[1] != 1:
+            problems.append(
+                "rub %d starts at %d:%d, which does not open with the quarter "
+                "sign %s" % ((quarters[address],) + address + (sign,)))
 
 
 def _basmala_problems(pack, texts, problems):

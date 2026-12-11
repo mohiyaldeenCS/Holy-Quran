@@ -109,6 +109,13 @@ class SyntheticFontTest(unittest.TestCase):
         self.assertEqual(font.family, "Synthetic")
         self.assertEqual(font.version, "2.010")
 
+    def test_the_copyright_is_name_id_0_or_none(self):
+        names = windows_names(id0="Synthetic copyright\r\nline", id1="Synthetic", id5="Version 2.010")
+        self.assertEqual(
+            read_font(sfnt([(b"cmap", SIMPLE_CMAP), (b"name", names)])).copyright, "Synthetic copyright\r\nline"
+        )
+        self.assertIsNone(read_font(sfnt([(b"cmap", SIMPLE_CMAP), (b"name", SIMPLE_NAMES)])).copyright)
+
     def test_format4_glyph_array_skips_zero_and_applies_delta(self):
         cmap = cmap_table([(3, 1, format4([
             (0x10, 0x13, 0, [5, 0, 7, 0]),
