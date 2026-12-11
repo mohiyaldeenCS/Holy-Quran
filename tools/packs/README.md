@@ -57,7 +57,7 @@ All under `hqpack/`. Each raises `errors.PackError` with a message as above.
 | `kfgqpc.py` | KFGQPC's `hafsData_v2-0.json` (registry row 2, B0.2, D-175, D-177): UTF-8 without a BOM, as published (a BOM is refused, and so is a file whose first bytes are not `5B 0A 09`), an array of objects with exactly the read.me's eleven columns, integers and strings typed strictly, ids 1..n in order, ayat in mushaf order; the published file name. For a pack built from it, where each `aya_text` lies in the file's bytes, refusing an escape sequence in it or in a field name | `read_kfgqpc(data, ayat) -> [KfgqpcAya(id, surah, number, juz, page, text, emlaey)]`, `read_kfgqpc_file(path, ayat) -> (ayat, sha256)`, `text_offsets(data, ayat) -> [(offset, length)]`, `check_file_name(path)`, `FONT_FILE_NAME` |
 | `kfgqpc_release.py` | What KFGQPC published in `UthmanicHafs_v2-0.zip` (D-206): each file's SHA-256, the font's family and version, and the read.me header that is the text's credit (D-203 (6)) | `check_published(name, sha256)`, `check_font(font)`, `readme_notice(data) -> str`, `PUBLISHED_SHA256` |
 | `kfgqpc_divisions.py` | A KFGQPC text's divisions from the KFGQPC file (D-176 (2)): juz and page by its fields, quarters by its quarter signs and the metadata's surah openings (P-3), hizb every fourth quarter; a juz off its quarter sign stops the build | `kfgqpc_divisions(profile, ayat, quarter_signed, metadata) -> [(kind, number, surah, ayah)]` |
-| `search_forms.py` | A KFGQPC text's search forms (SR-03, T4): kind `emlaey`, one per word, each a slice of the file's own `aya_text_emlaey` at its U+0020; one word may take two tokens, located by the documented letter rule (see "Search forms"); any ayah the rule cannot settle stops the build with its address | `emlaey_forms(words, emlaey, where) -> [form]`, `KIND`, `SOURCE_ROLE`, `COMPARED_AWAY` |
+| `search_forms.py` | A KFGQPC text's search forms (SR-03, T4): kind `emlaey`, one per word, each a slice of the file's own `aya_text_emlaey` at its U+0020; one word may take two tokens, located by the documented letter rule (see "Search forms"); any ayah the rule cannot settle stops the build with its address | `emlaey_forms(words, emlaey, where) -> [form]`, `KIND`, `SOURCE_ROLE` |
 | `known_differences.py` | The table of known encoding differences, `tools/packs/known_differences.json`; the presentation rules a KFGQPC text is stored with | `read_table(data) -> Table(version, ayah_end, ayah_end_separators, quarter_start, surah_opening_quarter_start, equivalences)`, `Table.ayah_end_rule_at(address) -> Rule or None`, `presentation(table) -> Presentation(ayah_end_separator, first_number_glyph, ayah_end_separators, quarter_sign, quarter_separator)` |
 | `compare.py` | The comparison of PRD 9.4 and the page, juz and quarter comparison of P2; the report; with a `Trace`, every difference as a `Place` (the two whole ayat and the difference's range in each, in memory only) for the review page | `run_comparison(text, metadata, kfgqpc_path, table_path, profile, tanzil_sha256, trace=None) -> report` (`tanzil_sha256` is `{"text": hex, "metadata": hex}`), `compare(text, metadata, witness, table, trace=None) -> report`, `summary(report)`, `encode_report(report) -> bytes` |
 | `review_page.py` | The reciter's review page (D-176, D-178): runs the comparison, sorts the differences into sections A to C, checks the fonts and the output folder, writes the page and the two fonts | `write_review_page(text, metadata, kfgqpc, table, tanzil_font, kfgqpc_font, out, profile) -> ReviewResult`, `classify(places) -> Sections(a, b, c)` |
@@ -598,17 +598,17 @@ and hold only letters (category L) and U+0020; anything else stops the build.
 
 - As many emlaey tokens as the ayah has words: word i's form is token i.
 - One token more: one word's form is two adjacent tokens with the source's U+0020
-  between them, the others their own tokens in order. That word is the one place
-  `j` where (1) the compared letters of word j equal those of tokens j and j+1
-  joined, each token having at least one, and (2) no other place leaves fewer of the
-  remaining words unequal to their tokens. Zero or several such places stop the
-  build.
+  between them, the others their own tokens in order. That word is the place `j`
+  where (1) the compared letters of word j equal those of tokens j and j+1 joined,
+  each token having at least one. Exactly one place meets (1), and that place also
+  meets (2): no other placement leaves fewer of the remaining words unequal to their
+  tokens; otherwise the build stops.
 - Any other count stops the build.
 
 The compared letters of a value are its code points of category L except Lm (the
 small waw, small yeh and tatweel, which only the Uthmani text writes) and except
 U+0621, U+0622, U+0623, U+0625, U+0627 and U+0671, the hamza and alef forms whose
-spelling differs between the two texts (`COMPARED_AWAY`). They only locate the
+spelling differs between the two texts (`_COMPARED_AWAY`). They only locate the
 word; nothing compared is stored.
 
 Measured on the pinned file (2026-12-11; counts and addresses only): 77,430 words;

@@ -9,15 +9,16 @@ have no empty run and hold nothing but letters (category L) and U+0020.
 - As many tokens as the ayah has words: word i's form is token i.
 - One token more: one word's form is two adjacent tokens with the source's
   U+0020 between them, every other word's its own token in order. That word
-  is the one place `j` where (1) the compared letters of word j equal those of
-  tokens j and j+1 joined, each of the two tokens having at least one, and (2)
-  no other place leaves fewer of the remaining words unequal to their tokens.
-  More or fewer than one such place stops the build.
+  is the place `j` where (1) the compared letters of word j equal those of
+  tokens j and j+1 joined, each of the two tokens having at least one. Exactly
+  one place meets (1), and that place also meets (2): no other placement
+  leaves fewer of the remaining words unequal to their tokens; otherwise the
+  build stops.
 - Any other count stops the build.
 
 The compared letters of a value are its code points of category L other than
 Lm (the modifier letters, which only the Uthmani text writes) and other than
-COMPARED_AWAY, the hamza and alef forms whose spelling differs between the two
+_COMPARED_AWAY, the hamza and alef forms whose spelling differs between the two
 texts. They serve only to locate; nothing compared is stored. Errors name the
 address and counts, never a value.
 """
@@ -32,7 +33,7 @@ KIND = "emlaey"
 # The manifest role of the file the forms are taken from (docs/CONTENT_PACKS.md, format 3).
 SOURCE_ROLE = "search_forms"
 _SEPARATOR = " "
-COMPARED_AWAY = frozenset({0x0621, 0x0622, 0x0623, 0x0625, 0x0627, 0x0671})
+_COMPARED_AWAY = frozenset({0x0621, 0x0622, 0x0623, 0x0625, 0x0627, 0x0671})
 
 
 def emlaey_forms(words, emlaey, where):
@@ -107,5 +108,5 @@ def _letters(value):
     return tuple(
         c
         for c in value
-        if unicodedata.category(c).startswith("L") and unicodedata.category(c) != "Lm" and ord(c) not in COMPARED_AWAY
+        if unicodedata.category(c).startswith("L") and unicodedata.category(c) != "Lm" and ord(c) not in _COMPARED_AWAY
     )

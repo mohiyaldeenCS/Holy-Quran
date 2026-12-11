@@ -193,8 +193,10 @@ class SyntheticKfgqpcBuildTest(KfgqpcBuildCase):
             for word, token in enumerate(values, 1)
         ]
         self.assertEqual([(s, a, w, k, bytes(f)) for s, a, w, k, f in rows], expected)
-        self.assertEqual(self.query("SELECT CAST(form AS BLOB) FROM search_form WHERE surah = 2 AND ayah = 3 AND word = 1"),
-                         [(b"Synthetic pair",)])
+        self.assertEqual(
+            self.query("SELECT CAST(form AS BLOB) FROM search_form WHERE surah = 2 AND ayah = 3 AND word = 1"),
+            [(b"Synthetic pair",)],
+        )
 
     def test_the_divisions_are_the_kfgqpc_file_s(self):
         self.assertEqual(

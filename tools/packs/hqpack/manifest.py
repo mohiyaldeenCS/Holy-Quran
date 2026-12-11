@@ -125,7 +125,7 @@ def build_manifest(
 
 def _check_search_forms(counts, sources):
     """Format 2's rule: one form of each kind per word, and a search_forms source exactly when there are forms."""
-    for kind, n in counts["search_forms"].items():
+    for n in counts["search_forms"].values():
         if n != counts["words"]:
             raise PackError("manifest: counts.search_forms gives a kind %d forms for %d words" % (n, counts["words"]))
     named = any(source["role"] == "search_forms" for source in sources)

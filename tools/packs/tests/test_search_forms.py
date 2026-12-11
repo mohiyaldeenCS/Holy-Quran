@@ -4,9 +4,11 @@ Every value is plainly synthetic Latin."""
 
 import sqlite3
 import unittest
+from unittest import mock
 from contextlib import closing
 
 import synthetic_source as synthetic
+from hqpack import build
 from hqpack.errors import PackError
 from hqpack.known_differences import presentation, read_table
 from hqpack.search_forms import emlaey_forms
@@ -26,7 +28,8 @@ class EmlaeyFormsTest(unittest.TestCase):
             self.assertNotIn(emlaey, str(caught.exception))
 
     def test_equal_counts_give_each_word_its_token(self):
-        self.assertEqual(emlaey_forms(["Alpha-", "beta\u06d6", "gamma"], "alpha beta gamma", WHERE), ["alpha", "beta", "gamma"])
+        words = ["Alpha-", "beta\u06d6", "gamma"]
+        self.assertEqual(emlaey_forms(words, "alpha beta gamma", WHERE), ["alpha", "beta", "gamma"])
 
     def test_a_form_is_the_source_slice_unchanged(self):
         emlaey = "\u0627Lorem IPSUM \u0671dolor"
@@ -38,21 +41,39 @@ class EmlaeyFormsTest(unittest.TestCase):
         self.assertEqual(forms, ["lorem", "ipsum dolor", "sit"])
 
     def test_the_two_token_word_may_be_first_or_last(self):
-        self.assertEqual(emlaey_forms(["loremipsum", "dolor"], "lorem ipsum dolor", WHERE), ["lorem ipsum", "dolor"])
-        self.assertEqual(emlaey_forms(["lorem", "ipsumdolor"], "lorem ipsum dolor", WHERE), ["lorem", "ipsum dolor"])
+        first = emlaey_forms(["loremipsum", "dolor"], "lorem ipsum dolor", WHERE)
+        self.assertEqual(first, ["lorem ipsum", "dolor"])
+        last = emlaey_forms(["lorem", "ipsumdolor"], "lorem ipsum dolor", WHERE)
+        self.assertEqual(last, ["lorem", "ipsum dolor"])
 
     def test_letters_compared_away_and_modifier_letters_do_not_decide(self):
         words = ["lorem", "\u0627ip\u02b0sum\u0671dolor", "sit"]
         self.assertEqual(emlaey_forms(words, "lorem ipsum dolor sit", WHERE), ["lorem", "ipsum dolor", "sit"])
 
     def test_an_ayah_no_word_settles_stops(self):
-        self.assert_refused(["lorem", "ipsum", "sit"], "lorem ipsu mx sit", "aya_text_emlaey has one token more than the 3 words, and 0 words")
+        self.assert_refused(
+            ["lorem", "ipsum", "sit"],
+            "lorem ipsu mx sit",
+            "aya_text_emlaey has one token more than the 3 words, and 0 words",
+        )
 
     def test_an_ayah_two_words_settle_stops(self):
-        self.assert_refused(["aa", "aa"], "a a a", "aya_text_emlaey has one token more than the 2 words, and 2 words")
+        self.assert_refused(
+            ["aa", "aa"], "a a a", "aya_text_emlaey has one token more than the 2 words, and 2 words"
+        )
 
     def test_a_token_without_compared_letters_settles_nothing(self):
-        self.assert_refused(["lorem", "ipsum"], "lorem \u0627 ipsum", "aya_text_emlaey has one token more than the 2 words, and 0 words")
+        self.assert_refused(
+            ["lorem", "ipsum"],
+            "lorem \u0627 ipsum",
+            "aya_text_emlaey has one token more than the 2 words, and 0 words",
+        )
+
+    def test_a_tying_placement_that_fails_the_letter_test_does_not_stop(self):
+        # Placements 1 and 4 both leave two words unequal, but only placement 1
+        # has the letters of its two tokens; the build takes it.
+        forms = emlaey_forms(["ab", "x", "y", "z"], "a b y y w", WHERE)
+        self.assertEqual(forms, ["a b", "y", "y", "w"])
 
     def test_a_placement_another_fits_better_stops(self):
         # Word 1 has the letters of tokens 1 and 2, but taking word 4 as the
@@ -99,6 +120,16 @@ class EmlaeyBuildTest(KfgqpcBuildCase):
         self.assert_refused(
             "^ayah 3:1: aya_text_emlaey has one token more than the 2 words, and 2 words",
             self.write_kfgqpc_source(entries),
+        )
+
+    def test_an_escape_sequence_in_the_emlaey_value_stops_the_build(self):
+        data = synthetic.synthetic_kfgqpc_json().replace(
+            b'"aya_text_emlaey": "Synthetic', b'"aya_text_emlaey": "\\u0053ynthetic', 1
+        )
+        self.assertIn(b"\\u0053ynthetic", data)
+        self.assert_refused(
+            r"^KFGQPC: field aya_text_emlaey near byte \d+ is written with an escape sequence",
+            synthetic.write_synthetic_kfgqpc_source(self.source, kfgqpc_json=data),
         )
 
     def test_an_ayah_with_a_letter_less_token_stops_the_build(self):
@@ -150,3 +181,29 @@ class EmlaeyVerifyTest(KfgqpcBuildCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EmlaeyReadBackTest(KfgqpcBuildCase):
+    def assert_read_back_refused(self, change, pattern):
+        real = build.database.read_search_forms
+
+        def altered(path):
+            return change(real(path))
+
+        with mock.patch.object(build.database, "read_search_forms", altered):
+            self.assert_refused(pattern)
+
+    def test_stored_keys_that_differ_from_the_source_stop_the_build(self):
+        def drop_one(stored):
+            del stored[sorted(stored)[0]]
+            return stored
+
+        self.assert_read_back_refused(drop_one, "the database holds [0-9]+ search forms; the source gave")
+
+    def test_a_stored_form_that_differs_from_the_source_stops_the_build(self):
+        def flip_one(stored):
+            key = sorted(stored)[0]
+            stored[key] = b"X" + stored[key][1:]
+            return stored
+
+        self.assert_read_back_refused(flip_one, r"search form of word 1:1:1: the stored bytes differ")
