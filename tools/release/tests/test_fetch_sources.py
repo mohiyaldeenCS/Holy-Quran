@@ -4,6 +4,8 @@ import io
 import json
 import os
 import stat
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -354,6 +356,16 @@ class MainTest(unittest.TestCase):
             out = os.path.join(parent, "out")
             self.assertEqual(fs.main([out, "--sources", pins]), 1)
             self.assertEqual(os.listdir(parent), ["bad.json"])
+
+    def test_help_prints_usage_and_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            result = subprocess.run(
+                [sys.executable, "-I", fs.__file__, "--help"],
+                cwd=folder, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0)
+            self.assertIn("usage: fetch_sources.py", result.stdout)
+            self.assertEqual(os.listdir(folder), [])
 
     def test_missing_parent_is_a_clean_stop(self):
         with tempfile.TemporaryDirectory() as parent:

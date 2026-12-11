@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -360,6 +361,30 @@ class KfgqpcTextCliTest(CliCase):
         code, _, _ = self.run_cli("sign", pack, "--key", self.work / "key.pem", "--font", self.font, "--mark-table", marks)
         self.assertEqual(code, cli.EX_USAGE)
         self.assertFalse((pack / "manifest.json.sig").exists())
+
+    def test_without_font_a_pack_is_checked_against_its_own_font(self):
+        self.assertEqual(self.build_kfgqpc()[0], 0)
+        pack = self.out / "synthetic-kfgqpc-text" / "1"
+        marks = self.source / synthetic.MARK_TABLE_FILE
+        code, out, _ = self.run_cli("verify", pack, "--mark-table", marks, "--table", self.table)
+        self.assertEqual(code, 0, out)
+        (pack / "font.ttf").write_bytes(OTHER_FONT.read_bytes())
+        code, out, _ = self.run_cli("verify", pack, "--mark-table", marks, "--table", self.table)
+        self.assertEqual(code, cli.EX_DATAERR)
+        self.assertIn("problem: font.ttf: SHA-256 differs from font.sha256", out)
+        self.assertIn("problem: font.family is not the family of the font file", out)
+        self.assertIn("problem: font.version is not the version of the font file", out)
+
+    def test_a_juz_row_moved_off_its_quarter_fails_verification(self):
+        self.assertEqual(self.build_kfgqpc()[0], 0)
+        pack = self.out / "synthetic-kfgqpc-text" / "1"
+        connection = sqlite3.connect(pack / "text.sqlite")
+        with connection:
+            connection.execute("UPDATE division SET ayah = ayah + 1 WHERE kind = 'juz' AND number = 2")
+        connection.close()
+        code, out, _ = self.run_cli("verify", pack, "--font", self.font, "--table", self.table)
+        self.assertEqual(code, cli.EX_DATAERR)
+        self.assertRegex(out, r"problem: juz 2 starts at \d+:\d+, not where rub \d+ does")
 
     def test_the_table_is_refused_for_a_pack_of_format_1(self):
         pack, _ = self.build()

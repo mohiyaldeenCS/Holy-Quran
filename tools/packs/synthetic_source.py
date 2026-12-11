@@ -398,12 +398,18 @@ def _json_bytes(document) -> bytes:
     return (json.dumps(document, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
+_USAGE = "usage: synthetic_source.py [--kfgqpc] <directory>"
+
+
 def _main(argv) -> int:
+    if argv[1:] in (["--help"], ["-h"]):
+        print(_USAGE)
+        return 0
     if len(argv) == 3 and argv[1] == "--kfgqpc":
         print(write_synthetic_kfgqpc_source(argv[2]))
         return 0
     if len(argv) != 2:
-        sys.stderr.write("usage: synthetic_source.py [--kfgqpc] <directory>\n")
+        print(_USAGE, file=sys.stderr)
         return 2
     print(write_synthetic_source(argv[1]))
     return 0

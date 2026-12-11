@@ -1,12 +1,27 @@
 """The read.me header of KFGQPC's Hafs data, taken as its credit (D-203 (6)), on synthetic bytes."""
 
+import json
 import unittest
+from pathlib import Path
 
 import synthetic_source as synthetic
 from hqpack.errors import PackError
-from hqpack.kfgqpc_release import readme_notice
+from hqpack.kfgqpc_release import PUBLISHED_SHA256, readme_notice
+
+SOURCES = Path(__file__).resolve().parents[2] / "release" / "sources.json"
 
 HEADER = b"-- Synthetic data\r\n-- Version: 2.0\r\n-- Date: 2000-01-01 \r\n-- Update: 13.0"
+
+
+class PinsAgreeWithTheReleaseRegistryTest(unittest.TestCase):
+    """The build keeps its own copy of the pins, so that it never reads another tool's file;
+    this test is what keeps the copy equal to tools/release/sources.json."""
+
+    def test_the_three_file_pins_are_those_of_sources_json(self):
+        sources = json.loads(SOURCES.read_text(encoding="utf-8"))["sources"]
+        (zipped,) = [source for source in sources if source["id"] == "kfgqpc-hafs"]
+        recorded = {member["out"].rsplit("/", 1)[-1]: member["sha256"] for member in zipped["members"]}
+        self.assertEqual(PUBLISHED_SHA256, recorded)
 
 
 class ReadmeNoticeTest(unittest.TestCase):

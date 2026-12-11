@@ -505,13 +505,20 @@ class PageAndJuzTest(CompareCase):
         self.assert_fails_with(report, "juz_differences")
         self.assertEqual(report["juz_differences"], [{"address": "hafs:1:4", "kfgqpc": 2, "tanzil_metadata": 1}])
 
-    def test_a_reviewed_jozz_exception_is_not_a_juz_difference(self):
+    def test_a_reviewed_jozz_exception_is_reported_and_marked(self):
         entries = synthetic.synthetic_kfgqpc_entries()
         entries[_id(1, 4)]["jozz"] = 2
         with mock.patch.dict(JOZZ_EXCEPTIONS, {(1, 4): (2, 1)}):
-            self.assertEqual(self.run_compare(entries)["juz_differences"], [])
+            report = self.run_compare(entries)
+        self.assertEqual(
+            report["juz_differences"],
+            [{"address": "hafs:1:4", "kfgqpc": 2, "tanzil_metadata": 1, "reviewed": "D-207"}],
+        )
+        self.assertTrue(report["passed"])
         with mock.patch.dict(JOZZ_EXCEPTIONS, {(1, 4): (3, 1)}):
-            self.assertEqual(len(self.run_compare(entries)["juz_differences"]), 1)
+            report = self.run_compare(entries)
+        self.assertEqual(report["juz_differences"], [{"address": "hafs:1:4", "kfgqpc": 2, "tanzil_metadata": 1}])
+        self.assertFalse(report["passed"])
 
     def test_a_metadata_list_that_does_not_start_at_1_1_stops(self):
         for kind, points in (

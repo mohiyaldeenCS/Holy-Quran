@@ -197,6 +197,32 @@ def _quarter_problems(pack, texts, presentation, problems):
             problems.append(
                 "rub %d starts at %d:%d, which does not open with the quarter "
                 "sign %s" % ((quarters[address],) + address + (sign,)))
+    _division_problems(pack, problems)
+
+
+def _division_problems(pack, problems):
+    """D-207: juz n starts with quarter 8n-7 and hizb n with quarter 4n-3 (in
+    general, every `rubs / rows` quarters): each such row starts where the
+    rub row of its quarter does."""
+    rubs = {number: (surah, ayah)
+            for kind, number, surah, ayah in pack.divisions if kind == b"rub"}
+    for kind in (b"juz", b"hizb"):
+        rows = [row for row in pack.divisions if row[0] == kind]
+        name = kind.decode("ascii")
+        if not rows:
+            continue
+        if len(rubs) % len(rows):
+            problems.append(
+                "the %d rub rows do not divide into %d %s rows"
+                % (len(rubs), len(rows), name))
+            continue
+        size = len(rubs) // len(rows)
+        for _, number, surah, ayah in rows:
+            quarter = size * (number - 1) + 1
+            if rubs.get(quarter) != (surah, ayah):
+                problems.append(
+                    "%s %d starts at %d:%d, not where rub %d does"
+                    % (name, number, surah, ayah, quarter))
 
 
 def _basmala_problems(pack, texts, problems):

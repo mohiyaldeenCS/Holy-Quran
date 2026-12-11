@@ -185,6 +185,7 @@ PRESENTED_FAULTS = (
     "font_file_changed",
     "no_font_copyright",
     "rub_off_its_sign",
+    "juz_off_its_quarter",
     "search_form_rows",
 )
 
@@ -591,6 +592,10 @@ def write_pack(root, *, surahs=None, divisions=DIVISIONS, sajdas=SAJDAS,
     if fault == "rub_off_its_sign":
         divisions = tuple(
             (kind, n, s, a + 1 if (kind, n) == ("rub", 2) else a)
+            for kind, n, s, a in divisions)
+    if fault == "juz_off_its_quarter":
+        divisions = tuple(
+            (kind, n, s, a + 1 if (kind, n) == ("juz", 2) else a)
             for kind, n, s, a in divisions)
     directory = Path(root) / pack_id / str(version)
     directory.mkdir(parents=True)

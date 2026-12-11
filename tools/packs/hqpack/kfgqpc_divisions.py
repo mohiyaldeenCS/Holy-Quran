@@ -24,6 +24,7 @@ _QUARTERS_PER_HIZB = 4
 _SIGNS_AND_OPENINGS = "the KFGQPC quarter signs and the metadata's surah-opening quarters"
 # D-207: address -> (the file's jozz, the recorded juz), reviewed one by one.
 JOZZ_EXCEPTIONS = {(3, 92): (4, 3), (9, 93): (10, 11)}
+REVIEWED_JOZZ = "D-207"
 _ORIGIN = {
     "juz": _SIGNS_AND_OPENINGS,
     "hizb": _SIGNS_AND_OPENINGS,

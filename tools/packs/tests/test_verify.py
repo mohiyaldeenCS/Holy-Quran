@@ -255,6 +255,7 @@ PRESENTATION = Presentation(
 )
 
 EXPECTED_PRESENTED = {
+    "juz_off_its_quarter": "juz 2 starts at 2:2, not where rub 4 does",
     "presentation_not_stored":
         "ayah 1:1: the text gives presentation 1 as 19..21 after word 3; it is not stored",
     "joined_mark_in_word": "ayah 1:1: word 2 span 10..15 holds the mark U+06D6",
@@ -340,6 +341,18 @@ class PresentedVerifyTest(unittest.TestCase):
     def test_a_rub_off_its_sign_is_found_from_both_sides(self):
         problems = verify_pack(self.pack("rub_off_its_sign"), presentation=PRESENTATION).problems
         self.assertIn("rub 2 starts at 1:3, which does not open with the quarter sign U+06DE", problems)
+
+    def test_a_juz_off_its_quarter_is_found(self):
+        problems = verify_pack(self.pack("juz_off_its_quarter"), presentation=PRESENTATION).problems
+        self.assertEqual(problems, ["juz 2 starts at 2:2, not where rub 4 does"])
+
+    def test_a_hizb_off_its_quarter_is_found(self):
+        divisions = tuple(
+            (kind, n, s, a + 1 if (kind, n) == ("hizb", 2) else a) for kind, n, s, a in factory.PRESENTED_DIVISIONS
+        )
+        directory = factory.write_pack(self.root / "hizb", divisions=divisions, presented=True)
+        problems = verify_pack(directory, presentation=PRESENTATION).problems
+        self.assertEqual(problems, ["hizb 2 starts at 2:2, not where rub 4 does"])
 
     def test_the_font_s_copyright_is_its_name_id_0(self):
         font = PresentedFont(
