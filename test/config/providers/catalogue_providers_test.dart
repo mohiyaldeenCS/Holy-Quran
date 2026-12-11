@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:holyquran/config/catalogue_config.dart';
 import 'package:holyquran/config/dependencies.dart';
 import 'package:holyquran/config/providers/catalogue_providers.dart';
 import 'package:holyquran/data/repositories/catalogue_repository.dart';
@@ -55,9 +54,9 @@ void main() {
 
   tearDown(() => messenger.allMessagesHandler = null);
 
-  test('the area provides the catalogue only once it is configured', () async {
+  test('the area provides the catalogue over the configured address', () async {
     final providers = await buildDependencies(areas: [catalogueProviders]);
-    expect(providers, catalogueUrl == null ? isEmpty : hasLength(1));
+    expect(providers, hasLength(1));
   });
 
   test('the catalogue builds without touching a plugin', () async {
