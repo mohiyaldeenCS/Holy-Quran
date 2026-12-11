@@ -187,7 +187,7 @@ double basmalaHeight(PackText basmala, ReaderStyle style, double width) {
   final painter = TextPainter(
     text: TextSpan(
       text: basmala.verbatim,
-      style: ReaderStyle.text,
+      style: style.text,
       locale: ReaderStyle.locale,
     ),
     textAlign: TextAlign.center,

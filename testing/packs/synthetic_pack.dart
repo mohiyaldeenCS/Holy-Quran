@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 
 import 'raw_pack.dart';
 import 'synthetic_files.dart';
+import 'synthetic_pack_font.dart' show syntheticPackFontFamily;
 import 'synthetic_search_forms.dart';
 
 export 'synthetic_files.dart' show manifestFileName;
@@ -503,7 +504,10 @@ CREATE TABLE search_form (
 /// repository, which a device lacks. In format 3 the ayat are stored with
 /// their presentation spans, those [SyntheticAyah.opening] and
 /// [SyntheticAyah.ending] give, and the font is written beside the pack as
-/// [fontFileName] with [fontCopyright] in its manifest entry.
+/// [fontFileName] with [fontCopyright] in its manifest entry. The manifest
+/// names the font [fontFamily], under which a format 3 pack's font is
+/// registered: [syntheticPackFontFamily] when not given, and for format 1 and
+/// 2, which carry no font of their own, the bundled «Amiri Quran».
 /// [editPresentation] replaces the presentation rows of the first presented
 /// ayah with what it makes of them, for a defect no
 /// [SyntheticFormat3Fault] names; the counts and every hash follow the rows.
@@ -526,6 +530,7 @@ Future<SyntheticPack> buildSyntheticPack(
   SyntheticSearchFormFault? searchFormFault,
   Uint8List? fontBytes,
   String? fontCopyright = syntheticFontCopyright,
+  String? fontFamily,
 }) async {
   if (formatVersion < 2 && searchFormFault != null) {
     throw ArgumentError.value(
@@ -662,6 +667,8 @@ Future<SyntheticPack> buildSyntheticPack(
       hasSearchForms: kinds.isNotEmpty,
       fontSha256: sha256.convert(fontContent).toString(),
       fontCopyright: fontCopyright,
+      fontFamily:
+          fontFamily ?? (presented ? syntheticPackFontFamily : 'Amiri Quran'),
       textSha256: sha256.convert(textBytes).toString(),
       textBytes: textBytes.length,
       surahSha256: surahSha256,
@@ -966,6 +973,7 @@ Map<String, Object?> _manifest({
   required bool hasSearchForms,
   required String fontSha256,
   required String? fontCopyright,
+  required String fontFamily,
   required String textSha256,
   required int textBytes,
   required Map<String, String> surahSha256,
@@ -978,7 +986,7 @@ Map<String, Object?> _manifest({
   fields: {
     'edition': 'synthetic-edition',
     'font': {
-      'family': 'Amiri Quran',
+      'family': fontFamily,
       'version': '1.003',
       'sha256': fontSha256,
       if (formatVersion >= presentedPackFormatVersion)

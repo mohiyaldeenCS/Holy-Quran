@@ -22,6 +22,7 @@ import 'package:holyquran/ui/core/widgets/icon_paths.g.dart';
 import 'package:holyquran/ui/core/widgets/level_switch.dart';
 import 'package:holyquran/ui/core/widgets/lockup.dart';
 import 'package:holyquran/ui/core/widgets/mark.dart';
+import 'package:holyquran/ui/core/widgets/quran_font.dart';
 import 'package:holyquran/ui/core/widgets/quran_text.dart';
 import 'package:holyquran/ui/core/widgets/surah_header.dart';
 import 'package:holyquran/ui/core/widgets/switch.dart';
@@ -63,30 +64,33 @@ class GalleryScreen extends StatelessWidget {
   const GalleryScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.space5),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  AppLocalizations.of(context).galleryTitle,
-                  style: AppTextStyles.screenTitle.copyWith(
-                    color: context.colors.ink,
+  Widget build(BuildContext context) => QuranFontScope(
+    font: QuranFont.app,
+    child: Scaffold(
+      body: SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.space5),
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    AppLocalizations.of(context).galleryTitle,
+                    style: AppTextStyles.screenTitle.copyWith(
+                      color: context.colors.ink,
+                    ),
                   ),
                 ),
               ),
-            ),
-            for (final theme in ReadingTheme.values) ...[
-              GalleryThemeBlock(theme: theme),
-              for (final gallery in _galleries)
-                GalleryThemed(theme: theme, child: gallery),
+              for (final theme in ReadingTheme.values) ...[
+                GalleryThemeBlock(theme: theme),
+                for (final gallery in _galleries)
+                  GalleryThemed(theme: theme, child: gallery),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     ),

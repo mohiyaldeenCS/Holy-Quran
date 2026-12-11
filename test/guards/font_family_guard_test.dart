@@ -32,6 +32,7 @@ final _readBackFallback = RegExp(
   r'^[\w?!]+(?:\s*[?!]?\s*\.\s*\w+)*\s*\.fontFamilyFallback$',
 );
 final _packFamily = RegExp(r'^\w+(?:\s*[?!]?\s*\.\s*\w+)*\s*\.family$');
+const _packScope = 'lib/ui/core/widgets/quran_font.dart';
 final _fontLoader = RegExp(r'\bFontLoader\s*\(');
 
 /// The families `pubspec.yaml` declares under `flutter: fonts:`.
@@ -57,7 +58,10 @@ Iterable<String> _violationsIn(String path, ScannedSource source) sync* {
       final name? => _appFamilies.containsKey(name),
       null => false,
     };
-    if (!isApp && !_readBack.hasMatch(value) && !_packFamily.hasMatch(value)) {
+    if (!isApp &&
+        !_readBack.hasMatch(value) &&
+        !_packFamily.hasMatch(value) &&
+        !(value == 'family' && path.endsWith(_packScope))) {
       yield '$path:${source.lineOf(match.start)}: fontFamily: $value is '
           'neither an AppFonts family nor the pack font family';
     }

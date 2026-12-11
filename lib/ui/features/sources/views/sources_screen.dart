@@ -68,6 +68,7 @@ class SourcesScreen extends StatelessWidget {
                       listenable: viewModel,
                       builder: (context, _) => SourcesList(
                         sources: viewModel.sources,
+                        fontCopyrights: viewModel.fontCopyrights,
                         fontLicences: viewModel.fontLicences,
                         linkFailed: viewModel.linkFailed,
                         onOpen: viewModel.open,
@@ -85,6 +86,7 @@ class SourcesScreen extends StatelessWidget {
 class SourcesList extends StatelessWidget {
   const SourcesList({
     required this.sources,
+    required this.fontCopyrights,
     required this.fontLicences,
     required this.linkFailed,
     required this.onOpen,
@@ -92,6 +94,10 @@ class SourcesList extends StatelessWidget {
   });
 
   final List<SourceCredit> sources;
+
+  /// The copyright line of each font a text pack carries, shown unchanged
+  /// after the sources.
+  final List<String> fontCopyrights;
 
   /// The OFL text of each font family, shown unchanged after the sources.
   final List<String> fontLicences;
@@ -116,8 +122,23 @@ class SourcesList extends StatelessWidget {
         for (var i = 0; i < sources.length; i++)
           _SourceRow(
             source: sources[i],
-            last: i == sources.length - 1 && fontLicences.isEmpty,
+            last:
+                i == sources.length - 1 &&
+                fontCopyrights.isEmpty &&
+                fontLicences.isEmpty,
             onOpen: () => onOpen(sources[i]),
+          ),
+        for (var i = 0; i < fontCopyrights.length; i++)
+          _RowFrame(
+            last: i == fontCopyrights.length - 1 && fontLicences.isEmpty,
+            children: [
+              _OwnDirectionText(
+                fontCopyrights[i],
+                style: AppTextStyles.secondary.copyWith(
+                  color: context.colors.inkMuted,
+                ),
+              ),
+            ],
           ),
         for (var i = 0; i < fontLicences.length; i++)
           _LicenceRow(

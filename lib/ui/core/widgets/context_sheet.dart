@@ -17,6 +17,7 @@ import 'package:holyquran/ui/core/widgets/icon.dart';
 import 'package:holyquran/ui/core/widgets/icon_paths.g.dart';
 import 'package:holyquran/ui/core/widgets/level_switch.dart';
 import 'package:holyquran/ui/core/widgets/pressable.dart';
+import 'package:holyquran/ui/core/widgets/quran_font.dart';
 import 'package:holyquran/ui/core/widgets/surah_name.dart';
 
 // .qk-sheet: border-top 1px solid var(--line); padding var(--space-3) 22px
@@ -322,10 +323,11 @@ final class _ContextTextState extends State<_ContextText> {
 
   // SliverLayoutBuilder builds again on every scroll offset; returning the
   // same list while the plan holds lets Flutter skip the blocks.
-  Widget _listFor(double width, TextScaler scaler) {
-    final style = _style?.scaler == scaler
-        ? _style!
-        : _style = ReaderStyle(scaler);
+  Widget _listFor(double width, TextScaler scaler, QuranFont font) {
+    final kept = _style;
+    final style = kept != null && kept.scaler == scaler && kept.font == font
+        ? kept
+        : _style = ReaderStyle(scaler, font);
     final text = widget.passage.text;
     final last = _layout;
     if (last != null &&
@@ -353,6 +355,9 @@ final class _ContextTextState extends State<_ContextText> {
   @override
   Widget build(BuildContext context) {
     final system = MediaQuery.textScalerOf(context);
+    // Not laid out until the pack's font is registered, as in the reader.
+    final font = QuranFontScope.of(context);
+    if (font == null) return const SizedBox.shrink();
     return CustomScrollView(
       shrinkWrap: true,
       slivers: [
@@ -360,6 +365,7 @@ final class _ContextTextState extends State<_ContextText> {
           builder: (context, constraints) => _listFor(
             constraints.crossAxisExtent,
             ReaderTextScaler(system, _textStep),
+            font,
           ),
         ),
       ],
