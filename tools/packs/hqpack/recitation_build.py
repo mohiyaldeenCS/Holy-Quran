@@ -41,7 +41,7 @@ class RecitationBuildResult:
     quality_kbps: int
     rate_counts: tuple  # ((whole kbit/s, number of files), ...), lowest first
     variable_files: tuple  # ((name, mean kbit/s), ...) of the files whose frame rates differ
-    irregular_files: tuple  # ((name, lead-in bytes, mid-file TAG offset or None), ...), D-217
+    irregular_files: tuple  # ((name, lead-in bytes, mid-file TAG offset or None, truncated tail bytes), ...), D-217, D-218
     recitation_sha256: str
     manifest_sha256: str
     listing_sha256: str
@@ -102,7 +102,9 @@ def build_recitation_pack(config_path, ayah_counts_path, out_root):
         quality_kbps=config.quality_kbps,
         rate_counts=folder.rate_counts(),
         variable_files=tuple((f.path, f.kbps) for f in folder.variable_files()),
-        irregular_files=tuple((f.path, f.lead_in_bytes, f.inner_tag_offset) for f in folder.irregular_files()),
+        irregular_files=tuple(
+            (f.path, f.lead_in_bytes, f.inner_tag_offset, f.truncated_tail_bytes) for f in folder.irregular_files()
+        ),
         recitation_sha256=recitation_sha256,
         manifest_sha256=digest.sha256_bytes(manifest_bytes),
         listing_sha256=listing,

@@ -891,7 +891,7 @@ class RunTest(RunCase):
             self.run_drift()
         self.assertIn("004001.mp3 names 4:1, which the timing file does not have", str(caught.exception))
         (self.folder / "004001.mp3").unlink()
-        (self.folder / "001003.mp3").write_bytes(f.stream(TWO_RUNS)[:-1])
+        (self.folder / "001003.mp3").write_bytes(f.stream(TWO_RUNS)[:-1] + f.id3v1())
         with self.assertRaises(PackError) as caught:
             self.run_drift()
         self.assertIn("001003.mp3: the frame at byte %d is truncated" % (288 * 41), str(caught.exception))

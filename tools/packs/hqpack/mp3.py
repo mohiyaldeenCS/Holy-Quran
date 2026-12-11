@@ -9,13 +9,16 @@ with its byte offset. The last 128 bytes are an ID3v1 tag when they begin with
 `TAG`, unless the frame walk from the start ends exactly at the end of the
 file: then `TAG` lies inside the last frame and the bytes are audio.
 
-Two irregularities of real files are accepted, each once and never together (D-217),
+Three irregularities of real files are accepted, at most one in a file (D-217, D-218),
 and the bytes they cover are not audio. Leading bytes: a file with no ID3v2 tag whose
 strict walk fails may start at the smallest offset from which the walk reaches the end
 tags exactly, provided that offset is shorter than the frame found there and the bytes
 before it are not whole frames (the tail of a cut frame). A mid-file tag: one 128-byte block starting `TAG`, met at a frame
 boundary after at least one frame, is skipped when valid frames follow it to the end.
-`lead_in_bytes` and `inner_tag_offset` report them.
+A truncated last frame (D-218): the last frame of a file with no end tag may be cut short,
+provided at least one whole frame precedes it and its header matches the walk's (version,
+sample rate, channels). `lead_in_bytes`, `inner_tag_offset` and `truncated_tail_bytes`
+report them.
 
 A first frame that holds a Xing or Info header, or a Fraunhofer VBRI header,
 is the encoder's info frame, not audio. Its frame count, when it has one, must
@@ -109,6 +112,7 @@ class Mp3Audio:
     granules: tuple
     lead_in_bytes: int
     inner_tag_offset: Optional[int]
+    truncated_tail_bytes: int
 
 
 @dataclass(frozen=True)
@@ -147,6 +151,7 @@ class _Walk:
     headers: tuple
     lead_in: int
     inner_tag: Optional[int]
+    tail: int  # the bytes of a truncated last frame, or 0
 
 
 def read_mp3(data: bytes) -> Mp3Audio:
@@ -168,6 +173,7 @@ class FrameMeasure:
     max_bitrate: int
     lead_in_bytes: int = 0
     inner_tag_offset: Optional[int] = None
+    truncated_tail_bytes: int = 0
 
     @property
     def kbps(self) -> int:
@@ -182,8 +188,8 @@ class FrameMeasure:
 def measure_frames(data: bytes) -> FrameMeasure:
     """The audio frames of an MPEG audio Layer III file and their bit rates. The frames, from the
     first byte after an ID3v2 tag to the first byte of the end tags, must follow one another exactly,
-    with one MPEG version, sample rate and channel count, except for the two irregularities of D-217
-    (leading bytes, one mid-file `TAG` block; see the module's description); any other file is refused
+    with one MPEG version, sample rate and channel count, except for the three irregularities of
+    D-217 and D-218 (leading bytes, one mid-file `TAG` block, a truncated last frame; see the module's description); any other file is refused
     at its byte offset. A Xing, Info or VBRI header in the first frame is the encoder's info frame
     (as `read_mp3` finds it) and is left out of the measure, whatever its own bit rate. No side
     information is read and no sample decoded: a pack's index needs to know that a file is whole MP3
@@ -200,6 +206,7 @@ def measure_frames(data: bytes) -> FrameMeasure:
         max_bitrate=max(rates),
         lead_in_bytes=walk.lead_in,
         inner_tag_offset=walk.inner_tag,
+        truncated_tail_bytes=walk.tail,
     )
 
 
@@ -207,8 +214,9 @@ def _walk(data):
     """The one frame walk of `read_mp3` and `measure_frames`."""
     start = _id3v2_end(data)
     try:
-        headers, inner = _scan(data, start, _audio_end(data, start), True)
-        return _Walk(start, headers, 0, inner)
+        end = _audio_end(data, start)
+        headers, inner, tail = _scan(data, start, end, True, end == len(data))
+        return _Walk(start, headers, 0, inner, tail)
     except PackError as strict:
         refusal = strict
     if start == 0:
@@ -226,28 +234,32 @@ def _lead_in(data):
         try:
             if start >= _header(data, start, len(data)).length or _whole_frames(data, start):
                 continue
-            headers, inner = _scan(data, start, _audio_end(data, start), True)
+            headers, inner, _ = _scan(data, start, _audio_end(data, start), True, False)
         except PackError:
             continue
         if inner is not None:
             raise PackError(
                 "leading bytes (%d) and a TAG block (at byte %d) in one file are refused" % (start, inner)
             )
-        return _Walk(start, headers, start, None)
+        return _Walk(start, headers, start, None, 0)
     return None
 
 
 def _whole_frames(data, end):
     """Whether the bytes before `end` are whole frames: they are audio, not the tail of a cut frame."""
     try:
-        _scan(data, 0, end, False)
+        _scan(data, 0, end, False, False)
     except PackError:
         return False
     return True
 
 
-def _scan(data, start, end, inner_ok):
-    """The frame headers from `start` to `end`, and the offset of the one mid-file `TAG` block skipped (or None)."""
+def _scan(data, start, end, inner_ok, tail_ok):
+    """The frame headers from `start` to `end`, the offset of the one mid-file `TAG` block skipped (or None)
+    and the bytes of a truncated last frame (0 for none).
+
+    A truncated last frame is accepted only when `tail_ok` (no end tag follows it), after at least one
+    whole frame, and not together with a mid-file `TAG` block."""
     headers = []
     inner = None
     position = start
@@ -262,13 +274,15 @@ def _scan(data, start, end, inner_ok):
         if headers:
             _check_same(headers[0], header)
         if position + header.length > end:
+            if tail_ok and headers and inner is None:
+                return tuple(headers), inner, end - position
             raise PackError(
                 "the frame at byte %d is truncated: %d of its %d bytes are present"
                 % (position, end - position, header.length)
             )
         headers.append(header)
         position += header.length
-    return tuple(headers), inner
+    return tuple(headers), inner, 0
 
 
 @dataclass(frozen=True)
@@ -333,6 +347,7 @@ def _audio(data, audio, first, info, xing_count, walk):
         granules=tuple(granules),
         lead_in_bytes=walk.lead_in,
         inner_tag_offset=walk.inner_tag,
+        truncated_tail_bytes=walk.tail,
     )
 
 
@@ -376,7 +391,7 @@ def _audio_end(data, start):
 def _walk_ends_at(data, start, end):
     """Whether frame headers, each read from where the previous frame ends, lead from `start` exactly to `end`."""
     try:
-        _scan(data, start, end, True)
+        _scan(data, start, end, True, False)
     except PackError:
         return False
     return True

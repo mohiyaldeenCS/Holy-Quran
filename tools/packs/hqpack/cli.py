@@ -348,12 +348,14 @@ def _recitation(args, out):
         print("measured %d kbps: %d files" % (kbps, count), file=out)
     for name, kbps in result.variable_files:
         print("variable rate %s: mean %d kbps" % (name, kbps), file=out)
-    for name, lead_in, inner_tag in result.irregular_files:
+    for name, lead_in, inner_tag, tail in result.irregular_files:
         found = []
         if lead_in:
             found.append("%d leading bytes skipped" % lead_in)
         if inner_tag is not None:
             found.append("TAG block at byte %d skipped" % inner_tag)
+        if tail:
+            found.append("truncated last frame of %d bytes skipped" % tail)
         print("irregular file %s: %s" % (name, ", ".join(found)), file=out)
     print("audio listing sha256 %s" % result.listing_sha256, file=out)
     print("recitation.sqlite sha256 %s" % result.recitation_sha256, file=out)

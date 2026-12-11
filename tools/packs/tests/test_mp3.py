@@ -211,8 +211,8 @@ class RefusalTest(unittest.TestCase):
 
     def test_a_truncated_frame(self):
         audio = f.stream(TEN_FRAMES)
-        self.assert_refused(audio[:-1], "truncated", 288 * 9)
         self.assert_refused(audio[:-1] + f.id3v1(), "truncated", 288 * 9)
+        self.assert_refused(audio[:288 * 9 + 3], "lost sync", 288 * 9)
 
     def test_a_change_of_sample_rate_version_or_channels(self):
         first = f.frame()
@@ -275,7 +275,7 @@ def _lead(kind, length):
 
 
 def _facts(audio):
-    return dataclasses.replace(audio, lead_in_bytes=0, inner_tag_offset=None)
+    return dataclasses.replace(audio, lead_in_bytes=0, inner_tag_offset=None, truncated_tail_bytes=0)
 
 
 class IrregularFileTest(unittest.TestCase):
@@ -380,6 +380,92 @@ class IrregularFileTest(unittest.TestCase):
         self.assert_refused(self.audio + f.id3v1() + f.id3v1(), "TAG block at byte %d is not followed" % len(self.audio))
 
 
+class TruncatedTailTest(unittest.TestCase):
+    """D-218: a truncated last frame, the file's final bytes, after at least one whole frame."""
+
+    FRAME = 288
+
+    def setUp(self):
+        self.audio = f.stream(TEN_FRAMES)
+        self.clean = read_mp3(self.audio)
+        self.next = f.frame()  # the frame that the file's last bytes cut short
+
+    def assert_refused(self, data, words):
+        for read in (read_mp3, measure_frames):
+            with self.subTest(read=read.__name__):
+                with self.assertRaises(PackError) as caught:
+                    read(data)
+                self.assertIn(words, str(caught.exception))
+
+    def test_a_truncated_last_frame_is_skipped_and_not_audio(self):
+        for head in (b"", f.id3v2()):
+            for length in (4, 100, self.FRAME - 1):
+                with self.subTest(head=len(head), length=length):
+                    data = head + self.audio + self.next[:length]
+                    audio = read_mp3(data)
+                    self.assertEqual(audio.truncated_tail_bytes, length)
+                    self.assertEqual((audio.lead_in_bytes, audio.inner_tag_offset), (0, None))
+                    self.assertEqual(_facts(audio), self.clean)
+                    measure = measure_frames(data)
+                    self.assertEqual(measure.truncated_tail_bytes, length)
+                    self.assertEqual((measure.frames, measure.kbps, measure.variable), (10, 64, False))
+
+    def test_the_cut_frame_does_not_enter_the_mean_rate(self):
+        data = self.audio + f.frame(kbps=128)[:200]
+        measure = measure_frames(data)
+        self.assertEqual((measure.frames, measure.kbps, measure.variable, measure.truncated_tail_bytes), (10, 64, False, 200))
+
+    def test_a_truncated_last_frame_after_an_info_frame(self):
+        info = f.info_frame(frames=10, delay=DELAY, padding=PADDING)
+        data = info + self.audio + self.next[:100]
+        audio = read_mp3(data)
+        self.assertEqual((audio.frames, audio.truncated_tail_bytes), (10, 100))
+        self.assertEqual(measure_frames(data).frames, 10)
+
+    def test_a_file_without_a_truncated_tail_reports_zero(self):
+        self.assertEqual(self.clean.truncated_tail_bytes, 0)
+        self.assertEqual(measure_frames(self.audio).truncated_tail_bytes, 0)
+
+    def test_a_truncated_frame_before_an_end_tag_is_refused(self):
+        cut = self.next[:100]
+        offset = len(self.audio)
+        self.assert_refused(self.audio + cut + f.id3v1(), "the frame at byte %d is truncated" % offset)
+        self.assert_refused(self.audio + cut + f.apev2(), "truncated")
+
+    def test_a_truncated_frame_followed_by_other_bytes_is_refused(self):
+        offset = len(self.audio)
+        data = self.audio + self.next + bytes(10)
+        self.assert_refused(data, "lost sync at byte %d" % (offset + self.FRAME))
+        self.assert_refused(self.audio + self.next[:100] + b"TAG" + bytes(125), "truncated")
+
+    def test_a_truncated_frame_with_another_header_is_refused(self):
+        offset = len(self.audio)
+        self.assert_refused(self.audio + f.frame(sample_rate=48000)[:100], "sample rate from 32000 to 48000")
+        self.assert_refused(self.audio + f.frame(mode="stereo")[:100], "channels from 1 to 2")
+        self.assert_refused(
+            self.audio + f.frame([(f.SILENT,)], version="2", sample_rate=16000)[:100], "the frame at byte %d is MPEG 2" % offset
+        )
+
+    def test_a_file_of_a_truncated_frame_alone_is_refused(self):
+        self.assert_refused(self.next[:100], "the frame at byte 0 is truncated")
+        self.assert_refused(f.id3v2() + self.next[:100], "the frame at byte 30 is truncated")
+        self.assert_refused(f.info_frame(frames=0) + self.next[:100], "no MPEG audio frame")
+
+    def test_fewer_than_four_bytes_of_a_cut_frame_are_refused(self):
+        for length in (1, 2, 3):
+            with self.subTest(length=length):
+                self.assert_refused(self.audio + self.next[:length], "lost sync at byte %d" % len(self.audio))
+
+    def test_a_truncated_tail_with_leading_bytes_is_refused(self):
+        data = _lead("layer1", 200) + self.audio + self.next[:100]
+        self.assert_refused(data, "byte 0")
+
+    def test_a_truncated_tail_with_a_mid_file_tag_is_refused(self):
+        cut = self.FRAME * 3
+        data = self.audio[:cut] + f.id3v1() + self.audio[cut:] + self.next[:100]
+        self.assert_refused(data, "the frame at byte %d is truncated" % (len(self.audio) + 128))
+
+
 class MeasureFramesTest(unittest.TestCase):
     """The bit rate of a file is the mean of its audio frames' headers (D-213)."""
 
@@ -421,7 +507,7 @@ class MeasureFramesTest(unittest.TestCase):
 
     def test_every_frame_must_still_parse(self):
         with self.assertRaises(PackError):
-            measure_frames(self.audio(16, 16)[:-3])
+            measure_frames(self.audio(16, 16)[:-3] + f.id3v1())
         mixed = self.audio(16) + f.frame(version="2", sample_rate=16000, kbps=16, mode="mono")
         with self.assertRaises(PackError):
             measure_frames(mixed)

@@ -268,6 +268,24 @@ class MixedRateTest(_Case):
         self.assertIn("irregular file %s: TAG block at byte %d skipped" % (rf.names()[5], cut), out)
         self.assertEqual(out.count("irregular file"), 1)
 
+    def test_a_truncated_last_frame_is_listed_with_its_bytes(self):
+        self.folder(64)
+        self.write(6, _mpeg1(64, 64, 64) + mpeg_frame(64)[:100])
+        code, out, err = run_cli(*self.work.args())
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("irregular file %s: truncated last frame of 100 bytes skipped" % rf.names()[6], out)
+        self.assertEqual(out.count("irregular file"), 1)
+
+    def test_a_truncated_last_frame_before_an_end_tag_stops_the_build(self):
+        self.folder(64)
+        self.write(6, _mpeg1(64, 64, 64) + mpeg_frame(64)[:100] + mp3_factory.id3v1())
+        self.assert_refused("%s is not an MP3 file" % rf.names()[6])
+
+    def test_a_truncated_last_frame_with_a_lead_in_stops_the_build(self):
+        self.folder(64)
+        self.write(6, bytes(100) + _mpeg1(64, 64, 64) + mpeg_frame(64)[:100])
+        self.assert_refused("%s is not an MP3 file" % rf.names()[6])
+
     def test_a_regular_folder_lists_no_irregular_file(self):
         code, out, err = run_cli(*self.work.args())
         self.assertEqual((code, err), (0, ""), out)
@@ -292,7 +310,7 @@ class RefusalTest(_Case):
         self.assert_refused("%s is empty" % rf.names()[2])
 
     def test_a_file_that_is_not_mp3_whatever_its_extension(self):
-        for data in (b"RIFF\x00\x00\x00\x00WAVEfmt ", b"not audio at all", b"\xff\xfb", rf.mp3(1)[:-5], rf.mp3(1)[:30] + rf.mp3(1)[31:]):
+        for data in (b"RIFF\x00\x00\x00\x00WAVEfmt ", b"not audio at all", b"\xff\xfb", rf.mp3(1)[:-5] + mp3_factory.id3v1(), rf.mp3(1)[:30] + rf.mp3(1)[31:]):
             with self.subTest(data=data[:8]):
                 (self.work.audio / rf.names()[0]).write_bytes(data)
                 self.assert_refused("%s is not an MP3 file" % rf.names()[0])

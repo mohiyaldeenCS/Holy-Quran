@@ -42,6 +42,7 @@ class AudioFile:
     variable: bool  # whether the frames' header bit rates differ
     lead_in_bytes: int  # leading bytes that are not audio (D-217); 0 for none
     inner_tag_offset: Optional[int]  # the byte offset of the one mid-file TAG block (D-217), or None
+    truncated_tail_bytes: int  # the bytes of a truncated last frame, not audio (D-218); 0 for none
 
 
 @dataclass(frozen=True)
@@ -60,8 +61,10 @@ class AudioFolder:
         return [f for f in self.files if f.variable]
 
     def irregular_files(self):
-        """The files that used a rule of D-217, in mushaf order."""
-        return [f for f in self.files if f.lead_in_bytes or f.inner_tag_offset is not None]
+        """The files that used a rule of D-217 or D-218, in mushaf order."""
+        return [
+            f for f in self.files if f.lead_in_bytes or f.inner_tag_offset is not None or f.truncated_tail_bytes
+        ]
 
 
 def audio_name(surah: int, ayah: int) -> str:
@@ -137,6 +140,7 @@ def _read(path, name, surah, ayah):
         measure.variable,
         measure.lead_in_bytes,
         measure.inner_tag_offset,
+        measure.truncated_tail_bytes,
     )
 
 
