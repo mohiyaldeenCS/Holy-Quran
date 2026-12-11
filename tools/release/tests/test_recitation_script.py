@@ -150,6 +150,30 @@ class ScriptTest(unittest.TestCase):
         self.assert_nothing_left(done)
         self.assertIn("the pack build stopped", done.stderr)
 
+    def test_a_file_of_each_irregular_kind_is_built_and_listed(self):
+        """D-217: leading bytes of a cut frame and one mid-file TAG block, each indexed whole and named in the output."""
+        audio = self.audio / "audio"
+        lead, mid = audio / "001001.mp3", audio / "001002.mp3"
+        regular = lead.read_bytes()
+        cut = len(regular) // 3
+        tag = b"TAG" + bytes(125)
+        lead.write_bytes(b"\xff\xff\x90\x00" + bytes(180) + regular + tag)
+        mid.write_bytes(mid.read_bytes()[:cut] + tag + mid.read_bytes()[cut:])
+        done = self.run_shared()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("irregular file 001001.mp3: 184 leading bytes skipped", done.stdout)
+        self.assertIn("irregular file 001002.mp3: TAG block at byte %d skipped" % cut, done.stdout)
+        self.assertEqual(done.stdout.count("irregular file"), 2)
+
+    def test_a_file_with_both_irregularities_stops_the_build(self):
+        audio = self.audio / "audio" / "001001.mp3"
+        data = audio.read_bytes()
+        cut = len(data) // 3
+        audio.write_bytes(b"\xff\xff\x90\x00" + bytes(180) + data[:cut] + b"TAG" + bytes(125) + data[cut:])
+        done = self.run_shared()
+        self.assert_nothing_left(done)
+        self.assertIn("the pack build stopped", done.stderr)
+
     def test_a_quality_that_is_not_the_folders_stops_the_build(self):
         done = self.run_script(SHARED, FOLDER, "128", str(self.out))
         self.assert_nothing_left(done)
