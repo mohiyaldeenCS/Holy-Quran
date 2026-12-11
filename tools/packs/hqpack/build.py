@@ -14,18 +14,21 @@ beside the manifest, its credit the header of KFGQPC's read.me (D-203 (6)).
 Its divisions come from the KFGQPC file (D-176 (2)); Tanzil's metadata stays
 the source of surah facts and sajdas, and Tanzil's text is the witness of the
 comparison (D-198 Q1), whose report is written beside the pack, does not stop
-the build (D-203 (5)) and is bound by its SHA-256 in the manifest.
+the build (D-203 (5)) and is bound by its SHA-256 in the manifest. Its search
+forms are the file's own `aya_text_emlaey`, one per word (search_forms.py,
+SR-03), its source the same file in the role `search_forms`.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import shutil
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import compare, database, digest, kfgqpc_release, manifest, source_checks
+from . import compare, database, digest, kfgqpc_release, manifest, search_forms, source_checks
 from . import kfgqpc as kfgqpc_file
 from .config import read_build_config
 from .errors import PackError, code_point
@@ -126,6 +129,7 @@ def build_pack(config_path, font_path, out_root, unapproved=False, kfgqpc=None, 
             text_file, source.surah_rows, source.division_rows, source.sajda_rows, source.format_version
         )
         surah_sha256 = _read_back(text_file, source.expected)
+        _read_back_search_forms(text_file, source.surah_rows)
         counts = _counts(source)
         text_sha256 = digest.sha256_file(text_file)
         font = source.font
@@ -358,6 +362,9 @@ def _kfgqpc_source(config, profile, compares, font_path, table):
                 witness.notice.value,
             )
         )
+    sources.append(
+        _source_entry(dataclasses.replace(config.text, role=search_forms.SOURCE_ROLE), text_bytes, None, notice)
+    )
     surah_rows, expected = text.rows(metadata, places, metadata_bytes)
     return _Source(
         format_version=database.PRESENTED_FORMAT_VERSION,
@@ -480,6 +487,7 @@ class _KfgqpcText:
         self.stored = {}
         self.bodies = {}
         self.spans = {}
+        self.forms = {}
         self.source = {}
         offsets = kfgqpc_file.text_offsets(data, ayat)
         if len(offsets) != len(ayat):
@@ -489,6 +497,8 @@ class _KfgqpcText:
         for aya, (offset, length) in zip(ayat, offsets):
             address = (aya.surah, aya.number)
             self.spans[address] = presented_spans(aya.text, marks, rules, address, "ayah %d:%d" % address)
+            words = [aya.text[start:end] for start, end in _code_point_ranges(aya.text, self.spans[address].words)]
+            self.forms[address] = search_forms.emlaey_forms(words, aya.emlaey, "ayah %d:%d" % address)
             start, end = _body(aya.text, self.spans[address].presentation)
             self.stored[address] = aya.text
             self.bodies[address] = aya.text[start:end]
@@ -538,24 +548,31 @@ class _KfgqpcText:
         return rows, expected
 
     def _ayah_row(self, aya):
-        found = self.spans[(aya.surah, aya.number)]
+        address = (aya.surah, aya.number)
+        found = self.spans[address]
         return database.AyahRow(
             number=aya.number,
             text=aya.text,
             words=found.words,
             marks=found.marks,
             presentation=tuple(found.presentation),
+            search_forms=((search_forms.KIND, tuple(self.forms[address])),),
         )
 
 
 def _body(text, presentation_spans):
     """The code point range of `text` between its presentation spans, which
     are UTF-16 offsets: the ending always, the quarter opening when there are two."""
+    start = presentation_spans[0][2] if len(presentation_spans) == 2 else 0
+    return _code_point_ranges(text, [(start, presentation_spans[-1][1])])[0]
+
+
+def _code_point_ranges(text, spans):
+    """The code point range of each UTF-16 (start, end) span of `text`."""
     offsets = [0]
     for c in text:
         offsets.append(offsets[-1] + (2 if ord(c) > 0xFFFF else 1))
-    start = presentation_spans[0][2] if len(presentation_spans) == 2 else 0
-    return offsets.index(start), offsets.index(presentation_spans[-1][1])
+    return [(offsets.index(start), offsets.index(end)) for start, end in spans]
 
 
 def _compare_kfgqpc_text(witness, witness_bytes, metadata, metadata_bytes, kfgqpc, table, profile):
@@ -720,6 +737,26 @@ def _read_back(text_file, expected):
     return surah_sha256
 
 
+def _read_back_search_forms(text_file, surah_rows):
+    """Every stored search form equals, byte for byte, the form taken from the source, and there is no other."""
+    expected = {}
+    for surah in surah_rows:
+        for aya in surah.ayat:
+            for kind, forms in aya.search_forms:
+                for word, form in enumerate(forms, 1):
+                    expected[(surah.number, aya.number, word, kind)] = form.encode("utf-8")
+    if not expected:
+        return
+    stored = database.read_search_forms(text_file)
+    if stored.keys() != expected.keys():
+        raise PackError(
+            "the database holds %d search forms; the source gave %d, or other addresses" % (len(stored), len(expected))
+        )
+    for key in sorted(expected):
+        if stored[key] != expected[key]:
+            raise PackError("search form of word %d:%d:%d: the stored bytes differ from the source's" % key[:3])
+
+
 def _counts(source):
     ayat = [aya for surah in source.surah_rows for aya in surah.ayat]
     counts = {
@@ -735,7 +772,11 @@ def _counts(source):
     }
     if source.format_version == database.PRESENTED_FORMAT_VERSION:
         counts["presentations"] = sum(len(aya.presentation) for aya in ayat)
-        counts["search_forms"] = {}
+        forms = {}
+        for aya in ayat:
+            for kind, values in aya.search_forms:
+                forms[kind] = forms.get(kind, 0) + len(values)
+        counts["search_forms"] = forms
     return counts
 
 

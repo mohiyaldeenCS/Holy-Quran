@@ -3,7 +3,7 @@
 import unittest
 
 from hqpack.errors import PackError
-from hqpack.mp3 import crc16_arc, read_mp3
+from hqpack.mp3 import crc16_arc, measure_frames, read_mp3
 
 from tests import mp3_factory as f
 
@@ -260,6 +260,53 @@ class RefusalTest(unittest.TestCase):
         self.assert_refused(f.info_frame(frames=0), "no MPEG audio frame", 0)
         self.assert_refused(f.id3v2(size=20), "no MPEG audio frame", 30)
         self.assert_refused(b"", "no MPEG audio frame", 0)
+
+
+class MeasureFramesTest(unittest.TestCase):
+    """The bit rate of a file is the mean of its audio frames' headers (D-213)."""
+
+    @staticmethod
+    def audio(*rates):
+        return b"".join(f.frame(version="2", sample_rate=24000, kbps=k, mode="mono") for k in rates)
+
+    @staticmethod
+    def info(kbps, **fields):
+        return f.info_frame(version="2", sample_rate=24000, kbps=kbps, mode="mono", **fields)
+
+    def test_a_constant_rate(self):
+        measure = measure_frames(self.audio(16, 16, 16))
+        self.assertEqual((measure.frames, measure.kbps, measure.variable), (3, 16, False))
+
+    def test_a_changing_rate_is_the_mean_rounded_down(self):
+        measure = measure_frames(self.audio(16, 8, 8))
+        self.assertEqual((measure.frames, measure.kbps, measure.variable), (3, 10, True))
+        self.assertEqual((measure.min_bitrate, measure.max_bitrate), (8000, 16000))
+
+    def test_a_xing_header_is_left_out_whatever_its_rate(self):
+        for info in (self.info(8, flags=0), self.info(16, frames=3, flags=0x1), self.info(24, frames=3, flags=0x1)):
+            with self.subTest(info=len(info)):
+                measure = measure_frames(info + self.audio(16, 16, 16))
+                self.assertEqual((measure.frames, measure.kbps, measure.variable), (3, 16, False))
+
+    def test_a_vbri_header_is_left_out(self):
+        vbri = f.vbri_frame(3, version="2", sample_rate=24000, kbps=48, mode="mono")
+        measure = measure_frames(vbri + self.audio(16, 16, 16))
+        self.assertEqual((measure.frames, measure.kbps), (3, 16))
+
+    def test_an_info_frame_later_in_the_file_is_audio(self):
+        measure = measure_frames(self.audio(16) + self.info(8, flags=0) + self.audio(16))
+        self.assertEqual((measure.frames, measure.kbps, measure.variable), (3, 13, True))
+
+    def test_a_file_of_an_info_frame_alone_has_no_audio(self):
+        with self.assertRaises(PackError):
+            measure_frames(self.info(8, flags=0))
+
+    def test_every_frame_must_still_parse(self):
+        with self.assertRaises(PackError):
+            measure_frames(self.audio(16, 16)[:-3])
+        mixed = self.audio(16) + f.frame(version="2", sample_rate=16000, kbps=16, mode="mono")
+        with self.assertRaises(PackError):
+            measure_frames(mixed)
 
 
 if __name__ == "__main__":

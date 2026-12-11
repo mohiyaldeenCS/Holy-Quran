@@ -103,8 +103,8 @@ def build_manifest(
         raise PackError("manifest: a text pack is format 1 or 3, not %s" % format_version)
     counts = _ordered(counts, _TEXT_COUNT_KEYS[format_version], "counts")
     counts["divisions"] = _ordered(counts["divisions"], _DIVISION_KEYS, "counts.divisions")
-    if "search_forms" in counts and counts["search_forms"] != {}:
-        raise PackError("manifest: counts.search_forms is not empty; no source of search forms is built")
+    if "search_forms" in counts:
+        _check_search_forms(counts, sources)
     return {
         "format": "holyquran-pack",
         "format_version": format_version,
@@ -121,6 +121,18 @@ def build_manifest(
         "counts": counts,
         "reviews": _ordered_list(reviews, _REVIEW_KEYS, "reviews"),
     }
+
+
+def _check_search_forms(counts, sources):
+    """Format 2's rule: one form of each kind per word, and a search_forms source exactly when there are forms."""
+    for n in counts["search_forms"].values():
+        if n != counts["words"]:
+            raise PackError("manifest: counts.search_forms gives a kind %d forms for %d words" % (n, counts["words"]))
+    named = any(source["role"] == "search_forms" for source in sources)
+    if named != bool(counts["search_forms"]):
+        raise PackError(
+            "manifest: a search_forms source is listed exactly when counts.search_forms is not empty"
+        )
 
 
 def build_tafsir_manifest(
@@ -160,6 +172,45 @@ def build_tafsir_manifest(
         "sources": sources,
         "files": [{"name": "tafsir.sqlite", "sha256": tafsir_sha256, "bytes": tafsir_bytes}],
         "counts": {"passages": passages},
+        "reviews": _ordered_list(reviews, _REVIEW_KEYS, "reviews"),
+    }
+
+
+def build_recitation_manifest(
+    *,
+    pack_id,
+    version,
+    changelog,
+    riwaya,
+    sources,
+    recitation_sha256,
+    recitation_bytes,
+    files,
+    reviews,
+) -> dict:
+    """Format 2, kind `recitation`: no edition, font or surah digests, and only
+    `recitation` sources (docs/CONTENT_PACKS.md, "Manifest by kind")."""
+    if riwaya is None:
+        raise PackError("manifest: riwaya of a recitation pack is null")
+    if type(files) is not int or files < 1:
+        raise PackError("manifest: counts.files is not a positive integer")
+    sources = [_source(s, "sources[%d]" % i) for i, s in enumerate(sources)]
+    if not sources:
+        raise PackError("manifest: a recitation pack has no recitation source")
+    for index, source in enumerate(sources):
+        if source["role"] != "recitation":
+            raise PackError("manifest: sources[%d].role of a recitation pack is not recitation" % index)
+    return {
+        "format": "holyquran-pack",
+        "format_version": 2,
+        "id": pack_id,
+        "kind": "recitation",
+        "version": version,
+        "changelog": _ordered_list(changelog, _CHANGE_KEYS, "changelog"),
+        "riwaya": riwaya,
+        "sources": sources,
+        "files": [{"name": "recitation.sqlite", "sha256": recitation_sha256, "bytes": recitation_bytes}],
+        "counts": {"files": files},
         "reviews": _ordered_list(reviews, _REVIEW_KEYS, "reviews"),
     }
 

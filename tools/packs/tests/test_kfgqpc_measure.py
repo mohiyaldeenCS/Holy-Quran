@@ -20,11 +20,16 @@ TABLE = read_table(json.dumps(synthetic_table_document()).encode("ascii"))
 
 
 def _ayat(entries=None):
-    return read_kfgqpc(synthetic.synthetic_kfgqpc_json(entries), AYAT)
+    return read_kfgqpc(synthetic.synthetic_kfgqpc_json(_entries() if entries is None else entries), AYAT)
 
 
-def _entries(surahs):
-    return synthetic.synthetic_kfgqpc_entries(surahs=surahs)
+def _entries(surahs=synthetic.SYNTHETIC_SURAHS):
+    """The synthetic entries, each emlaey value the ayah's text, with its empty runs and marks, for the measurement to count."""
+    entries = synthetic.synthetic_kfgqpc_entries(surahs=surahs)
+    texts = [text for _, _, ayat in surahs for text in ayat]
+    for entry, text in zip(entries, texts):
+        entry["aya_text_emlaey"] = text
+    return entries
 
 
 def _every_code_point(ayat):
@@ -53,7 +58,7 @@ class MeasureTest(BuildCase):
         self.assertEqual(spaces["total"], AYAT + 5 + 1)
 
     def test_an_ayah_without_its_ayah_end_tail_is_counted(self):
-        entries = synthetic.synthetic_kfgqpc_entries()
+        entries = _entries()
         entries[0]["aya_text"] = entries[0]["aya_text"][:-1]
         report = _measure(_ayat(entries))
         self.assertEqual(report["ayah_end_tail"], {"missing": 1, "first": ["hafs:1:1"]})
@@ -66,7 +71,7 @@ class MeasureTest(BuildCase):
         self.assertEqual(missing["aya_text_emlaey"], [{"code_point": "U+06E9", "occurrences": 2, "ayat": 2}])
 
     def test_emlaey_token_counts_against_the_uthmani_tokens(self):
-        entries = synthetic.synthetic_kfgqpc_entries()
+        entries = _entries()
         entries[7]["aya_text_emlaey"] = "Synthetic last ayah extra"
         tokens = _measure(_ayat(entries))["emlaey_against_uthmani_tokens"]
         # 1:4 opens a quarter with the sign and U+00A0 before a leading space: one more Uthmani token.
