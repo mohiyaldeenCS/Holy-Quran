@@ -3,6 +3,7 @@
 import copy
 import json
 import unittest
+from pathlib import Path
 
 from hqpack.errors import PackError
 from hqpack.word_boundaries import Join, Unmapped, read_boundaries, read_dropped
@@ -86,6 +87,15 @@ class ReadBoundariesTest(unittest.TestCase):
     def test_two_joins_in_one_ayah_for_two_words_are_allowed(self):
         second = dict(JOIN, id="J-2", kfgqpc_word=4, tanzil_tokens=[5, 6])
         self.assertEqual(len(read_boundaries(encode(document(joins=[JOIN, second]))).joins), 2)
+
+
+class CommittedFileTest(unittest.TestCase):
+    def test_the_committed_file_is_read(self):
+        path = Path(__file__).resolve().parent.parent / "word_boundaries.json"
+        result = read_boundaries(path.read_bytes())
+        self.assertEqual([(j.address, j.word, j.tokens) for j in result.joins][:1], [((15, 7), 1, (0, 1))])
+        self.assertEqual(len(result.joins), 3)
+        self.assertEqual([u.address for u in result.unmapped], [(24, 21)])
 
 
 class ReadDroppedTest(unittest.TestCase):
