@@ -97,7 +97,7 @@ class ScriptTest(unittest.TestCase):
 
     def test_the_committed_pin_holds_the_apk_version_and_build_number(self):
         document = json.loads((ROOT / "tools/release/base_pack.json").read_text())
-        self.assertEqual((document["apk_version"], document["apk_build_number"]), ("0.1.0", 1))
+        self.assertEqual((document["apk_version"], document["apk_build_number"]), ("0.1.1", 2))
 
     def test_the_pin_placeholder_stops_with_a_k1_message(self):
         pin = self.dry / "base_pack.json"

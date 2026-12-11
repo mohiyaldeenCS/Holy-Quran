@@ -87,11 +87,11 @@ class PinTest(Base):
         document = json.loads((RELEASE / "base_pack.json").read_text())
         self.assertEqual(
             {k: document[k] for k in ("tag", "id", "version")},
-            {"tag": "text-hafs-kfgqpc-1", "id": "hafs-kfgqpc", "version": 1},
+            {"tag": "text-hafs-kfgqpc-2", "id": "hafs-kfgqpc", "version": 2},
         )
         pin = apk_pack.read_pin(RELEASE / "base_pack.json")
         self.assertRegex(pin["manifest_sha256"], "^[0-9a-f]{64}$")
-        manifest = RELEASE.parents[1] / "testing/packs/release_text_hafs_kfgqpc_1/hafs-kfgqpc-1-manifest.json"
+        manifest = RELEASE.parents[1] / "testing/packs/release_text_hafs_kfgqpc_2/hafs-kfgqpc-2-manifest.json"
         self.assertEqual(pin["manifest_sha256"], support.sha(manifest.read_bytes()))
 
     def test_a_placeholder_pin_is_refused_as_k1_not_done(self):
