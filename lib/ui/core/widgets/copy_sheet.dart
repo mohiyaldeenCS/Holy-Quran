@@ -14,7 +14,7 @@ import 'package:holyquran/ui/core/widgets/surah_name.dart';
 /// The copy sheet (Share.dc.html): a handle, «نسخ الآية», the copy forms as
 /// a radio group, a preview of what the selected form copies, and «انسخ».
 ///
-/// [forms] are the forms that can be copied; the caller leaves out the rest.
+/// [forms] are the forms offered, in order.
 /// The preview shows [ayah], read from the pack, quoted, followed by the
 /// reference of [surahName], with [ayahNumber] when given, when the selected
 /// form has one; it is hidden while [ayah] is null. What is copied is read
