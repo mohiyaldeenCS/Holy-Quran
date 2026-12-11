@@ -1,6 +1,7 @@
 """The manifest.json rules of a text pack (docs/CONTENT_PACKS.md), as the
-app's strict parser applies them, and of the proposed format 3, a text stored
-with its presentation, whose counts add `presentations` (D-198 Q4), for the
+app's strict parser applies them, and of format 3, a text stored with its
+presentation (D-198 Q4, D-206): its counts add `presentations` and format 2's
+`search_forms`, its font a `copyright`, its sources a `witness`; for the
 independent verifier; and the
 parts every kind shares (`read_checked`, `Fields`, the riwaya, changelog,
 sources, files and reviews), which `verify_tafsir` uses."""
@@ -35,7 +36,13 @@ _SOURCE_KEYS = (
 )
 _COUNT_KEYS = ("surahs", "ayat", "words", "marks", "divisions", "sajdas")
 _PRESENTED_COUNT_KEYS = (
-    "surahs", "ayat", "words", "marks", "presentations", "divisions", "sajdas")
+    "surahs", "ayat", "words", "marks", "presentations", "divisions", "sajdas",
+    "search_forms")
+_FONT_KEYS = ("family", "version", "sha256")
+_PRESENTED_FONT_KEYS = _FONT_KEYS + ("copyright",)
+_ROLES = ("text", "edition_map")
+_PRESENTED_ROLES = _ROLES + ("witness", "search_forms")
+_SEARCH_FORM_KIND = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 
 
 def safe_name(name):
@@ -264,15 +271,21 @@ def _manifest_problems(manifest, problems):
     root.positive("version")
     root.string("edition")
     changelog_problems(root)
+    presented = version == PRESENTED_FORMAT_VERSION
     font = root.object("font")
     if font is not None:
-        font.expect_keys(("family", "version", "sha256"))
+        font.expect_keys(_PRESENTED_FONT_KEYS if presented else _FONT_KEYS)
         font.string("family")
         font.string("version")
         font.hash("sha256")
-    sources_problems(root, "text", ("text", "edition_map"))
+        if presented:
+            font.nullable_string("copyright")
+    sources_problems(root, "text", _PRESENTED_ROLES if presented else _ROLES)
     files_problems(root, "text", TEXT)
-    surahs = _counts_problems(root.object("counts"), version)
+    counts = root.object("counts")
+    surahs = _counts_problems(counts, version)
+    if presented:
+        _search_form_count_problems(root, counts)
     _surah_sha256_problems(root.object("surah_sha256"), surahs)
     review_problems(root)
 
@@ -384,7 +397,7 @@ def _counts_problems(counts, version):
     counts.expect_keys(keys)
     surahs = counts.count("surahs")
     for key in keys:
-        if key not in ("surahs", "divisions"):
+        if key not in ("surahs", "divisions", "search_forms"):
             counts.count(key)
     divisions = counts.object("divisions")
     if divisions is not None:
@@ -392,6 +405,29 @@ def _counts_problems(counts, version):
         for kind in DIVISION_KINDS:
             divisions.count(kind)
     return surahs
+
+
+def _search_form_count_problems(root, counts):
+    """Format 2's rule: one form of each kind per word, and a search_forms
+    source exactly when a kind is counted."""
+    if counts is None:
+        return
+    forms = counts.object("search_forms")
+    if forms is None:
+        return
+    words = counts.value.get("words")
+    for kind in forms.value:
+        if not _SEARCH_FORM_KIND.fullmatch(kind):
+            forms.problem("has the kind %s, not of the form %s" % (safe_name(kind), _SEARCH_FORM_KIND.pattern))
+        elif forms.count(kind) is not BAD and forms.value[kind] != words:
+            forms.field_problem(kind, "is not counts.words")
+    sources = root.value.get("sources")
+    named = isinstance(sources, list) and any(
+        isinstance(s, dict) and s.get("role") == "search_forms" for s in sources)
+    if named != bool(forms.value):
+        root.field_problem(
+            "sources", "names a search_forms source %s" % (
+                "with no form counted" if named else "nowhere, but forms are counted"))
 
 
 def _surah_sha256_problems(digests, surahs):

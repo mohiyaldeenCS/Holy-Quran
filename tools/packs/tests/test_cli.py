@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -295,7 +296,7 @@ class KfgqpcCliTest(CliCase):
 
 
 class KfgqpcTextCliTest(CliCase):
-    """A text pack built from the KFGQPC text, stored in format 3 (D-198)."""
+    """A text pack built from the KFGQPC text, stored in format 3 (D-198, D-206)."""
 
     def setUp(self):
         super().setUp()
@@ -316,16 +317,21 @@ class KfgqpcTextCliTest(CliCase):
         self.assertIn("verified", out)
 
     def test_a_hafs_build_prints_the_comparison_and_where_its_report_is(self):
-        config = synthetic.write_synthetic_kfgqpc_source(self.source, id="base-hafs-kfgqpc", riwaya="hafs")
+        config = synthetic.write_synthetic_kfgqpc_source(
+            self.source, witness=True, id="base-hafs-kfgqpc", riwaya="hafs"
+        )
         with hafs_shaped_profiles():
             code, out, err = self.run_cli(
-                "build", "--config", config, "--font", self.font, "--out", self.out, "--table", self.table,
-                "--tanzil-text", self.source / synthetic.TEXT_FILE,
+                "build", "--config", config, "--font", self.font, "--out", self.out, "--table", self.table
             )
         self.assertEqual(code, 0, err)
         report = self.out / "base-hafs-kfgqpc" / "1.comparison.json"
         self.assertIn("comparison with the Tanzil witness, reported, not a stop (D-203): ayat 8, ", out)
         self.assertIn("comparison report %s" % report, out)
+        self.assertIn(
+            "comparison report sha256 %s, bound by the witness's options" % hashlib.sha256(report.read_bytes()).hexdigest(),
+            out,
+        )
         self.assertTrue(report.is_file())
         self.assertTrue((self.out / "base-hafs-kfgqpc" / "1" / "text.sqlite").is_file())
 
@@ -336,9 +342,12 @@ class KfgqpcTextCliTest(CliCase):
         self.assertIn("give the table (--table)", err)
 
     def test_build_with_a_witness_where_nothing_is_compared_exits_65(self):
-        code, _, err = self.build_kfgqpc("--tanzil-text", self.source / synthetic.TEXT_FILE)
+        config = synthetic.write_synthetic_kfgqpc_source(self.source, witness=True)
+        code, _, err = self.run_cli(
+            "build", "--config", config, "--font", self.font, "--out", self.out, "--table", self.table
+        )
         self.assertEqual(code, cli.EX_DATAERR)
-        self.assertIn("it takes no Tanzil text", err)
+        self.assertIn("its description names no witness", err)
 
     def test_verify_and_sign_need_the_table(self):
         self.assertEqual(self.build_kfgqpc()[0], 0)
@@ -352,6 +361,30 @@ class KfgqpcTextCliTest(CliCase):
         code, _, _ = self.run_cli("sign", pack, "--key", self.work / "key.pem", "--font", self.font, "--mark-table", marks)
         self.assertEqual(code, cli.EX_USAGE)
         self.assertFalse((pack / "manifest.json.sig").exists())
+
+    def test_without_font_a_pack_is_checked_against_its_own_font(self):
+        self.assertEqual(self.build_kfgqpc()[0], 0)
+        pack = self.out / "synthetic-kfgqpc-text" / "1"
+        marks = self.source / synthetic.MARK_TABLE_FILE
+        code, out, _ = self.run_cli("verify", pack, "--mark-table", marks, "--table", self.table)
+        self.assertEqual(code, 0, out)
+        (pack / "font.ttf").write_bytes(OTHER_FONT.read_bytes())
+        code, out, _ = self.run_cli("verify", pack, "--mark-table", marks, "--table", self.table)
+        self.assertEqual(code, cli.EX_DATAERR)
+        self.assertIn("problem: font.ttf: SHA-256 differs from font.sha256", out)
+        self.assertIn("problem: font.family is not the family of the font file", out)
+        self.assertIn("problem: font.version is not the version of the font file", out)
+
+    def test_a_juz_row_moved_off_its_quarter_fails_verification(self):
+        self.assertEqual(self.build_kfgqpc()[0], 0)
+        pack = self.out / "synthetic-kfgqpc-text" / "1"
+        connection = sqlite3.connect(pack / "text.sqlite")
+        with connection:
+            connection.execute("UPDATE division SET ayah = ayah + 1 WHERE kind = 'juz' AND number = 2")
+        connection.close()
+        code, out, _ = self.run_cli("verify", pack, "--font", self.font, "--table", self.table)
+        self.assertEqual(code, cli.EX_DATAERR)
+        self.assertRegex(out, r"problem: juz 2 starts at \d+:\d+, not where rub \d+ does")
 
     def test_the_table_is_refused_for_a_pack_of_format_1(self):
         pack, _ = self.build()

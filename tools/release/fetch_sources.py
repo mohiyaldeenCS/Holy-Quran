@@ -305,9 +305,15 @@ def run(sources, out, fetch=download, log=print):
         raise
 
 
+USAGE = "usage: fetch_sources.py OUT [--sources FILE]"
+
+
 def main(argv):
+    if argv in (["--help"], ["-h"]):
+        print(USAGE)
+        return 0
     if len(argv) not in (1, 3) or (len(argv) == 3 and argv[1] != "--sources"):
-        print("usage: fetch_sources.py OUT [--sources FILE]", file=sys.stderr)
+        print(USAGE, file=sys.stderr)
         return 2
     here = os.path.dirname(os.path.abspath(__file__))
     pins = argv[2] if len(argv) == 3 else os.path.join(here, "sources.json")

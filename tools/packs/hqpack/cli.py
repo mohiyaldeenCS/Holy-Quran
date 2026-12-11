@@ -32,7 +32,7 @@ from .tafsir_build import TAFSIR_FONT_SHA256, build_tafsir_pack
 from .tanzil_metadata import read_tanzil_metadata
 from .tanzil_text import read_tanzil_text
 from .signing import SIGNATURE_FILE, OpenSslEd25519Signer, sign_pack, verify_signature
-from .verify import pack_format_version, pack_kind, verify_pack
+from .verify import FONT_FILE, pack_format_version, pack_kind, verify_pack
 from .verify_tafsir import verify_tafsir_pack
 
 EX_USAGE = 64
@@ -99,9 +99,6 @@ def _parser():
         type=Path,
         help="the table of known differences; required with --kfgqpc, and for a KFGQPC text (registry row 2), "
         "whose presentation it cuts (D-198)",
-    )
-    build.add_argument(
-        "--tanzil-text", type=Path, help="the Tanzil text XML, the witness of a hafs KFGQPC text; the comparison is reported beside the pack (PRD 9.4, D-198, D-203)"
     )
     build.set_defaults(run=_build)
 
@@ -213,9 +210,9 @@ def _pack_inputs(parser):
     parser.add_argument(
         "--font",
         type=Path,
-        help="the pack's font: for a text pack its coverage, hash, name and version are checked; for a tafsir "
-        "pack it must be the pinned tafsir font (assets/fonts/IBMPlexSansArabic-Regular.ttf) and its coverage "
-        "is checked",
+        help="the pack's font: for a text pack its coverage, hash, name and version are checked (without it, "
+        "a pack of format 3 is checked against its own font.ttf); for a tafsir pack it must be the pinned "
+        "tafsir font (assets/fonts/IBMPlexSansArabic-Regular.ttf) and its coverage is checked",
     )
     parser.add_argument("--mark-table", type=Path, help="text pack: check every mark against the mark table")
     parser.add_argument(
@@ -237,7 +234,6 @@ def _build(args, out):
         unapproved=args.unapproved_test_copy,
         kfgqpc=args.kfgqpc,
         table=args.table,
-        tanzil_text=args.tanzil_text,
     )
     counts = result.counts
     print("pack %s" % result.directory, file=out)
@@ -256,6 +252,11 @@ def _build(args, out):
     if result.comparison is not None:
         print("comparison with the Tanzil witness, reported, not a stop (D-203): %s" % result.comparison, file=out)
         print("comparison report %s" % result.comparison_report, file=out)
+        print(
+            "comparison report sha256 %s, bound by the witness's options"
+            % sha256_bytes(result.comparison_report.read_bytes()),
+            file=out,
+        )
     if args.unapproved_test_copy:
         print(TEST_COPY, file=out)
     print(UNSIGNED, file=out)
@@ -452,6 +453,7 @@ def _report(args, signing):
     """Usage is checked for the pack's kind before any input is read."""
     kind = pack_kind(args.pack)
     tafsir = kind == "tafsir"
+    presented = False
     if kind is None and args.ayah_counts is not None:
         raise PackError(
             "manifest.json of %s is unreadable (no JSON object with a kind), so its kind is unknown" % args.pack
@@ -475,7 +477,11 @@ def _report(args, signing):
             raise _Usage("a text pack of format 3 needs --table, the table of known differences")
         if not presented and args.table is not None:
             raise _Usage("--table is for a text pack of format 3, which stores its presentation")
-    font = read_font(args.font.read_bytes()) if args.font else None
+    font_path = args.font
+    own_font = args.pack / FONT_FILE
+    if font_path is None and presented and own_font.is_file() and not own_font.is_symlink():
+        font_path = own_font
+    font = read_font(font_path.read_bytes()) if font_path else None
     if tafsir and font is not None and font.sha256 != TAFSIR_FONT_SHA256:
         raise PackError("the font has SHA-256 %s, not that of the tafsir font %s" % (font.sha256, TAFSIR_FONT_SHA256))
     if tafsir:

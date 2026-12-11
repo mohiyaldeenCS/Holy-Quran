@@ -1,4 +1,4 @@
-"""The font a text pack names: its hash, family, version and code points.
+"""The font a text pack names: its hash, family, version, copyright and code points.
 
 The name records are read the way the app's integrity suite reads them:
 platform 3, encoding 1, language 0x409, the first matching record.
@@ -15,6 +15,7 @@ from .errors import PackError
 
 _SFNT_VERSIONS = (b"\x00\x01\x00\x00", b"OTTO")
 _VERSION = re.compile(r"Version ([0-9]+\.[0-9]+)")
+_NAME_COPYRIGHT = 0
 _NAME_FAMILY = 16
 _NAME_LEGACY_FAMILY = 1
 _NAME_VERSION = 5
@@ -27,6 +28,7 @@ class FontInfo:
     version: str
     sha256: str
     code_points: frozenset
+    copyright: str = None  # name ID 0 as the font holds it, or None
 
 
 def read_font(data: bytes) -> FontInfo:
@@ -45,6 +47,7 @@ def read_font(data: bytes) -> FontInfo:
         version=version.group(1),
         sha256=hashlib.sha256(data).hexdigest(),
         code_points=frozenset(_cmap(_table(tables, b"cmap"))),
+        copyright=_name(name, _NAME_COPYRIGHT),
     )
 
 

@@ -273,12 +273,29 @@ class PresentedDatabaseTest(_TempDirTest):
     def test_the_user_version_is_3(self):
         self.assertEqual(self._query("PRAGMA user_version"), [(3,)])
 
-    def test_the_presentation_table_follows_the_six_of_format_1(self):
+    def test_the_presentation_table_follows_the_seven_of_format_2(self):
         rows = self._query("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY rowid")
         self.assertEqual(
             [name for (name,) in rows],
-            ["surah", "ayah", "word", "mark", "division", "sajda", "presentation"],
+            ["surah", "ayah", "word", "mark", "division", "sajda", "search_form", "presentation"],
         )
+
+    def test_the_search_form_table_is_format_2s_and_empty(self):
+        self.assertEqual(
+            self._query("SELECT name, type, \"notnull\", pk FROM pragma_table_xinfo('search_form') ORDER BY cid"),
+            [
+                ("surah", "INTEGER", 1, 1),
+                ("ayah", "INTEGER", 1, 2),
+                ("word", "INTEGER", 1, 3),
+                ("kind", "TEXT", 1, 4),
+                ("form", "TEXT", 1, 0),
+            ],
+        )
+        self.assertEqual(
+            self._query('SELECT "table", "from", "to" FROM pragma_foreign_key_list(\'search_form\') ORDER BY seq'),
+            [("word", "surah", "surah"), ("word", "ayah", "ayah"), ("word", "word", "number")],
+        )
+        self.assertEqual(self._query("SELECT count(*) FROM search_form"), [(0,)])
         self.assertEqual(
             self._query(
                 "SELECT strict, wr FROM pragma_table_list "
