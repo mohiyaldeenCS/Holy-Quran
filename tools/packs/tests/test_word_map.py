@@ -135,14 +135,6 @@ class MapTest(unittest.TestCase):
         self.assertNotIn((1, 1), maps)
         self.assertTrue(problems)
 
-    def test_a_join_over_a_token_that_is_not_that_word_s_stops(self):
-        join = Join("J-1", (1, 1), 1, (0, 1))
-        draft = _Draft(AyahMap(1, (Token(1, True), Token(1, False))), (4,), (2, 2))
-        found = [{"address": "hafs:1:1", "kind": "shared_word", "kfgqpc_word": 1, "tanzil_tokens": [0, 1]}]
-        counts = {"joined_words": 0}
-        word_map._apply_joins((1, 1), [join], draft, found, counts)
-        self.assertEqual([p["kind"] for p in found], ["shared_word", "join_not_a_word"])
-
     UNMAPPED_3_1 = {"ambiguous": 1, "unmapped_word": 2}
 
     def test_an_ayah_whose_problems_equal_an_unmapped_entry_has_no_map_and_no_problem(self):
@@ -336,6 +328,31 @@ class ReindexTest(unittest.TestCase):
         )
         self.assertEqual((problems, result), ([], {}))
         self.assertEqual(counts["ayat_dropped"], 1)
+
+    def test_every_kind_that_can_be_listed_drops_the_ayah_when_it_is_listed_and_stops_when_not(self):
+        cases = [
+            ("lone_mark", (1, 2), [(1, 2, 200, 250), (2, 3, 300, 400)], {(1, 2): joined}),
+            ("past_the_ayah", (1, 2), [(0, 5, 100, 200)], None),
+            ("no_word_before", (1, 3), [(0, 1, 100, 200), (1, 3, 300, 400)], None),
+            ("word_overlap", (1, 2), [(0, 3, 100, 200), (2, 4, 300, 400)], None),
+            ("out_of_order", (1, 2), [(2, 3, 100, 200), (0, 1, 300, 400)], None),
+        ]
+        for kind, address, segments, changes in cases:
+            with self.subTest(kind=kind):
+                _, problems, _ = _reindex(segments, address=address, changes=changes)
+                self.assertEqual([p["kind"] for p in problems], [kind])
+                result, problems, counts = _reindex(
+                    segments, address=address, changes=changes, dropped=frozenset([(address, kind)])
+                )
+                self.assertEqual((problems, result, counts["ayat_dropped"]), ([], {}, 1))
+
+    def test_an_ambiguous_segment_is_dropped_when_listed(self):
+        ayah_map = AyahMap(words=2, tokens=(Token(1, True), Token(1, False), Token(2, False), Token(2, True)))
+        timing = Timing(1, 2, (Segment(0, 1, 100, 200), Segment(1, 3, 200, 300), Segment(3, 4, 300, 400)))
+        result, problems, counts = word_map.reindex(
+            {(1, 2): timing}, {(1, 2): ayah_map}, dropped=frozenset([((1, 2), "ambiguous_segment")])
+        )
+        self.assertEqual((problems, result, counts["ayat_dropped"]), ([], {}, 1))
 
     def test_an_ayah_listed_with_another_kind_stops(self):
         _, problems, _ = _reindex([(0, 5, 100, 200)], dropped=frozenset([((1, 2), "lone_mark")]))

@@ -1093,11 +1093,10 @@ anything not listed. The file's format, shape and refusals are those of
 
 - A *join* (`J-n`) says that KFGQPC's word `kfgqpc_word` of `address` is the Tanzil
   tokens `tanzil_tokens` (two or more consecutive, from 0). The map accepts the
-  `shared_word` problem only when it has exactly that address, word and tokens, every
-  token holds a letter and goes to that word alone, and the word has as many letters as
-  the tokens together (the D-216 rule: category L except Lm and U+0621, U+0622,
+  `shared_word` problem only when it has exactly that address, word and tokens, and the
+  word has as many letters as the tokens together (the D-216 rule: category L except Lm and U+0621, U+0622,
   U+0623, U+0625, U+0627, U+0671). The tokens then go to that word. Otherwise:
-  `join_unmatched` (no such problem), `join_not_a_word`, `join_letters`; the
+  `join_unmatched` (no such problem), `join_letters`; the
   `shared_word` problem then stands.
 - An *unmapped* entry (`U-n`) gives the exact count of each map-problem kind of an
   ayah. When the ayah's problems equal it, the ayah has no map and no word timing

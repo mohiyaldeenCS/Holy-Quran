@@ -43,8 +43,7 @@ approved in advance, each by an entry of `word_boundaries.json` (D-221):
   and no word timing.
 
 An entry that matches nothing, a join that fails its conditions and counts that
-differ are problems (`join_unmatched`, `join_not_a_word`, `join_letters`,
-`unmapped_differs`).
+differ are problems (`join_unmatched`, `join_letters`, `unmapped_differs`).
 
 A quran-align segment with a D-179 defect is left out before re-indexing. An ayah
 with a re-indexing problem (`lone_mark`, `past_the_ayah`, `no_word_before`,
@@ -220,8 +219,9 @@ def run_word_map(
     folders = [Path(path).stem for path in timing_paths]
     if len(set(folders)) != len(folders):
         raise PackError("two timing files have the same name")
-    for folder in sorted(set(dropped) - set(folders)):
-        raise PackError("the dropped list names %s, which is no timing file" % folder)
+    unknown = sorted(set(dropped) - set(folders))
+    if unknown:
+        raise PackError("the dropped list names %s, which is no timing file" % unknown[0])
     maps, problems, counts = map_words(text, witness, table, boundaries)
     report = OrderedDict()
     inputs = OrderedDict(
@@ -334,10 +334,6 @@ def _apply_joins(address, joins, draft, found, counts):
         ]
         if draft is None or not shared:
             found.append(_problem(address, "join_unmatched", kfgqpc_word=join.word))
-        elif not all(
-            draft.ayah_map.tokens[t].is_word and draft.ayah_map.tokens[t].word == join.word for t in join.tokens
-        ):
-            found.append(_problem(address, "join_not_a_word", kfgqpc_word=join.word))
         elif draft.kfgqpc_letters[join.word - 1] != sum(draft.tanzil_letters[t] for t in join.tokens):
             found.append(_problem(address, "join_letters", kfgqpc_word=join.word))
         else:

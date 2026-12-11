@@ -84,7 +84,7 @@ def read_boundaries(data: bytes) -> Boundaries:
     _check_order(joins, "joins")
     _check_order(unmapped, "unmapped")
     unmapped_at = {entry.address for entry in unmapped}
-    if len({entry.address for entry in unmapped}) != len(unmapped):
+    if len(unmapped_at) != len(unmapped):
         raise PackError("unmapped lists an address twice")
     if any(join.address in unmapped_at for join in joins):
         raise PackError("an ayah is both joined and unmapped")
