@@ -38,6 +38,9 @@ rules that ask the owner or cap a session at 100 USD: the cap is the ledger's 19
 lead, cancel its run and disable the workflow in the Actions tab; to restart it after
 `finish`, start the workflow with `resume`. `.github/` can be changed only from outside
 Actions: agents and the lead cannot push it.
+Pull requests opened before D-203 (#113, #115, #119, #120, #126, #127, #128) cannot take a merge
+of `main` from Actions for the same reason: an agent moves each one's own changes to a new
+branch started from `main`.
 
 **You are the team lead and only manage.** You write task texts, start agents in GitHub
 Actions, read what they report, get an independent review, merge under D-136, keep the

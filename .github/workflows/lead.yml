@@ -87,8 +87,8 @@ jobs:
           git show "${GITHUB_SHA}:.github/lead.mjs" > "$RUNNER_TEMP/lead-sdk/lead.mjs"
 
       # The token goes through a file that lead.mjs deletes before the model
-      # starts, so no live process the model can read holds it in its
-      # environment.
+      # starts; lead.mjs uses it only with fetch in its own process, so no
+      # process environment the model can read holds it (D-203 (2)).
       - name: Hand the token to the lead
         env:
           LEAD_GH_TOKEN: ${{ github.token }}

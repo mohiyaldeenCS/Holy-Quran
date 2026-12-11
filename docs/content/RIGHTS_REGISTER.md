@@ -96,6 +96,7 @@ The general tafsirs of PRD §8.8 are added here if the owner keeps them (O-06).
 
 | Date | Change |
 | --- | --- |
+| 2026-12-11 | The owner's answers of D-203: KFGQPC's permission allows embedding the Hafs text and its font, offline use, and copying and sharing ayat, with the credit wording of KFGQPC's read.me (6); the Zaydi-library books are used on the automatic checks without the religious reviewer (8); the four recitations' permissions confirmed as recorded above (9). |
 | 2026-11-09 | Drift measured for the four recordings (D-179, D-182): Minshawi murattal and Abdul Basit mujawwad pass and are `Complete`; Minshawi mujawwad and Abdul Basit murattal stay open until a listening check. The quran-align files match the SHA-1 values in the release README. |
 | 2026-11-06 | The four recitations of D-167 recorded from the owner's answers (D-174): stream, host, offline and cutting allowed, timing from quran-align allowed, credit «… — بإذن ورثته». Open until drift is measured. |
 | 2026-10-07 | Ayah linking built for books 473 and 440 as well. Books 737 and 165 cannot be linked to ayat from what they print. No link has been reviewed. |

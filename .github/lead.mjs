@@ -1,9 +1,10 @@
 // Runs one cycle of the autonomous lead (D-203) inside the `lead` workflow
 // (.github/workflows/lead.yml). The model plans, delegates and merges through
 // the tools below, which hold the merge and spending rules. The GitHub token
-// is read from a file that is deleted before the model starts, and is never in
-// its environment; a model with the runner's sudo could still find it, so no
-// text from outside the repository's own runs and its owner reaches the model.
+// is read from a file that is deleted before the model starts and is used only
+// by fetch inside this process, never in a child's environment; a model with
+// the runner's sudo could still find it, so no text from outside the
+// repository's own runs and its owner reaches the model.
 // The ledger that keeps the owner's cap is computed here from the run logs and
 // kept in the tracking issue.
 import { execFile } from 'node:child_process';
@@ -38,7 +39,10 @@ const MIN_TO_CONTINUE = 3;
 const CI_CHECK = 'Format, analyze, test';
 const LEDGER_RE = /<!-- lead-ledger:([A-Za-z0-9+/=]+) -->/g;
 const BUDGET_RE = /\n*\*\*الميزانية:\*\*[^\n]*/g;
-const COST_RE = /result: [a-z_]+, estimated cost \$([0-9.]+)/;
+const COST_MARKER = '##lead-cost##';
+const COST_MARKER_RE = /##lead-cost## ([0-9.]+)/;
+// Runs from before the marker existed (the key check of D-202).
+const LEGACY_COST_RE = /result: [a-z_]+, estimated cost \$([0-9.]+)/;
 const VERDICT_RE = /VERDICT: (READY|NOT READY|CONFORMS|DOES NOT CONFORM)\b/g;
 const TRUSTED_BOT = 'github-actions[bot]';
 
@@ -49,15 +53,42 @@ for (const [name, value] of Object.entries({ repo, token, issue, totalCap, start
   }
 }
 
-async function gh(args, { json = true } = {}) {
-  const { stdout } = await run('gh', args, {
-    env: { ...env, GH_TOKEN: token },
-    maxBuffer: 64 * 1024 * 1024,
+async function request(method, path, body, { text = false } = {}) {
+  const response = await fetch(`https://api.github.com/${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'holy-quran-lead',
+    },
+    body: body ? JSON.stringify(body) : undefined,
   });
-  return json ? JSON.parse(stdout || 'null') : stdout;
+  if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${(await response.text()).slice(0, 300)}`);
+  const content = await response.text();
+  if (text) return content;
+  return content ? JSON.parse(content) : null;
 }
 
-const api = (path) => gh(['api', path]);
+const api = (path) => request('GET', path);
+const logOf = (jobId) => request('GET', `repos/${repo}/actions/jobs/${jobId}/logs`, null, { text: true });
+const dispatch = (file, ref, inputs) => request('POST', `repos/${repo}/actions/workflows/${file}/dispatches`, { ref, inputs });
+const comment = (number, body) => request('POST', `repos/${repo}/issues/${number}/comments`, { body });
+
+function costIn(log) {
+  const match = COST_MARKER_RE.exec(log) ?? LEGACY_COST_RE.exec(log);
+  return match ? Number(match[1]) : null;
+}
+
+async function allPages(path) {
+  const items = [];
+  for (let page = 1; page <= 30; page++) {
+    const batch = await api(`${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
+    items.push(...batch);
+    if (batch.length < 100) break;
+  }
+  return items;
+}
 const minutesLeft = () => Math.max(0, Math.round((deadline - Date.now()) / 60_000));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -81,7 +112,7 @@ const visibleText = (body) => body.replace(LEDGER_RE, '').replace(BUDGET_RE, '')
 async function saveIssue(visible) {
   const marker = `<!-- lead-ledger:${Buffer.from(JSON.stringify(ledger)).toString('base64')} -->`;
   issueBody = `${visibleText(visible ?? issueBody)}\n\n${budgetLine()}\n${marker}`;
-  await gh(['api', '-X', 'PATCH', `repos/${repo}/issues/${issue}`, '-f', `body=${issueBody}`]);
+  await request('PATCH', `repos/${repo}/issues/${issue}`, { body: issueBody });
 }
 
 async function workflowRuns(file) {
@@ -112,12 +143,11 @@ async function costOf(r) {
     if (!step || !step.started_at || step.conclusion === 'skipped') continue;
     let log;
     try {
-      log = await gh(['api', `repos/${repo}/actions/jobs/${job.id}/logs`], { json: false });
+      log = await logOf(job.id);
     } catch {
       return null;
     }
-    const match = COST_RE.exec(log);
-    total += match ? Number(match[1]) : capFromName(r.name);
+    total += costIn(log) ?? capFromName(r.name);
   }
   return total;
 }
@@ -138,7 +168,9 @@ async function refreshLedger() {
     }
     if (ledger.costs[r.id] !== undefined) continue;
     const cost = await costOf(r);
-    if (cost !== null) ledger.costs[r.id] = cost;
+    // A finished run whose log cannot be read yet stays reserved at its cap.
+    if (cost === null) reserved += capFromName(r.name);
+    else ledger.costs[r.id] = cost;
   }
 }
 
@@ -162,7 +194,7 @@ async function jobLogs(id) {
   const logs = [];
   for (const job of jobs) {
     try {
-      logs.push(await gh(['api', `repos/${repo}/actions/jobs/${job.id}/logs`], { json: false }));
+      logs.push(await logOf(job.id));
     } catch {
       // A log that is not ready yet reads as empty.
     }
@@ -179,13 +211,20 @@ function reportOf(log) {
     .split('\n')
     .slice(1)
     .map((line) => line.replace(/^\S+Z /, ''))
-    .join('\n')
-    .slice(0, 40_000);
+    .join('\n');
 }
 
+// The verdict is the report's last non-empty line, nothing quoted before it.
 function lastVerdict(report) {
-  const all = [...(report ?? '').matchAll(VERDICT_RE)];
+  const last = (report ?? '').trim().split('\n').pop() ?? '';
+  const all = [...last.matchAll(VERDICT_RE)];
   return all.length ? all[all.length - 1][1] : null;
+}
+
+function keepEnds(text, limit) {
+  if (!text || text.length <= limit) return text;
+  const half = Math.floor(limit / 2);
+  return `${text.slice(0, half)}\n…\n${text.slice(-half)}`;
 }
 
 async function runSummary(id) {
@@ -256,12 +295,10 @@ const tools = [
       if (activeAgents.length >= MAX_PARALLEL_AGENTS) return refuse(`${activeAgents.length} agent runs are active; wait for one`);
       if (a.budget_usd > available()) return refuse(`only ${available().toFixed(2)} USD may be given to a new run`);
       const since = new Date(Date.now() - 10_000).toISOString();
-      await gh(
-        ['workflow', 'run', 'agent.yml', '--repo', repo, '--ref', 'main',
-          '-f', `task=${a.task}`, '-f', `branch=${a.branch}`, '-f', `base=${a.base}`, '-f', 'key=1',
-          '-f', `budget_usd=${a.budget_usd}`, '-f', `agent=${a.agent}`, '-f', `model=${a.model}`, '-f', `effort=${a.effort}`],
-        { json: false },
-      );
+      await dispatch('agent.yml', 'main', {
+        task: a.task, branch: a.branch, base: a.base, key: '1',
+        budget_usd: String(a.budget_usd), agent: a.agent, model: a.model, effort: a.effort,
+      });
       for (let i = 0; i < 20; i++) {
         await sleep(6_000);
         const data = await api(`repos/${repo}/actions/workflows/agent.yml/runs?created=%3E%3D${since}&per_page=20`);
@@ -296,9 +333,8 @@ const tools = [
       const summary = await runSummary(run_id);
       const log = await jobLogs(run_id);
       const report = reportOf(log);
-      const cost = COST_RE.exec(log);
       const errors = log.split('\n').filter((line) => line.includes('##[error]')).map((line) => line.slice(0, 400));
-      return out({ ...summary, cost_usd: cost ? Number(cost[1]) : null, verdict: lastVerdict(report), report, errors: errors.slice(-15) });
+      return out({ ...summary, cost_usd: costIn(log), verdict: lastVerdict(report), report: keepEnds(report, 40_000), errors: errors.slice(-15) });
     },
   ),
 
@@ -329,8 +365,8 @@ const tools = [
       const { p, error } = await samePullRequest(number);
       if (error) return refuse(error);
       const checks = await api(`repos/${repo}/commits/${p.head.sha}/check-runs?per_page=100`);
-      const files = await api(`repos/${repo}/pulls/${number}/files?per_page=100`);
-      const comments = await api(`repos/${repo}/issues/${number}/comments?per_page=100`);
+      const files = await allPages(`repos/${repo}/pulls/${number}/files`);
+      const comments = await allPages(`repos/${repo}/issues/${number}/comments`);
       const compare = await api(`repos/${repo}/compare/${p.base.ref}...${p.head.sha}`);
       return out({
         number,
@@ -353,7 +389,7 @@ const tools = [
   ),
 
   tool('pr_comment', 'Comment on a pull request.', { number: z.number(), body: z.string().min(1) }, async ({ number, body }) => {
-    await gh(['api', '-X', 'POST', `repos/${repo}/issues/${number}/comments`, '-f', `body=${body}`]);
+    await comment(number, body);
     return out({ ok: true });
   }),
 
@@ -366,15 +402,15 @@ const tools = [
       if (error) return refuse(error);
       if (p.state !== 'open') return refuse('the pull request is not open');
       if (p.base.ref !== 'main') return refuse('only pull requests into main are merged here');
-      const mainSha = (await api(`repos/${repo}/commits/main`)).sha;
-      const mainCheck = await checkPassed(mainSha);
-      if (!mainCheck.ok && mainCheck.why !== 'no CI run') return refuse(`main is not green (${mainCheck.why}); fix main before merging more`);
       const sha = p.head.sha;
       const head = await checkPassed(sha);
       if (!head.ok) return refuse(`${head.why} on the head ${sha.slice(0, 7)}`);
-      const files = (await api(`repos/${repo}/pulls/${number}/files?per_page=100`)).map((f) => f.filename);
+      const files = (await allPages(`repos/${repo}/pulls/${number}/files`)).map((f) => f.filename);
       const recordsOnly = /^lead\/records-\d+$/.test(p.head.ref) && files.every((f) => f.startsWith('docs/') || f === 'HANDOFF.md');
       if (!recordsOnly) {
+        // CI on a head that contains main is CI on the merged result.
+        const compare = await api(`repos/${repo}/compare/main...${sha}`);
+        if (compare.behind_by > 0) return refuse(`the branch is ${compare.behind_by} commits behind main; have an agent merge main into it, then CI and review again`);
         const headDate = new Date((await api(`repos/${repo}/commits/${sha}`)).commit.committer.date);
         if (!review_run_id) return refuse('give review_run_id: a code-reviewer run on this pull request after its last commit');
         const review = await reviewHolds(p, review_run_id, 'code-reviewer', 'READY', headDate);
@@ -385,24 +421,30 @@ const tools = [
           if (audit) return refuse(audit);
         }
       }
-      if (p.draft) await gh(['pr', 'ready', String(number), '--repo', repo], { json: false });
-      await gh(['api', '-X', 'PUT', `repos/${repo}/pulls/${number}/merge`, '-f', 'merge_method=merge', '-f', `sha=${sha}`]);
+      if (p.draft) {
+        const ready = await request('POST', 'graphql', {
+          query: 'mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { clientMutationId } }',
+          variables: { id: p.node_id },
+        });
+        if (ready?.errors) return refuse(`could not mark the draft ready: ${JSON.stringify(ready.errors).slice(0, 300)}`);
+      }
+      await request('PUT', `repos/${repo}/pulls/${number}/merge`, { merge_method: 'merge', sha });
       if (/^(agent|lead|claude)\//.test(p.head.ref)) {
         try {
-          await gh(['api', '-X', 'DELETE', `repos/${repo}/git/refs/heads/${p.head.ref}`], { json: false });
+          await request('DELETE', `repos/${repo}/git/refs/heads/${p.head.ref}`);
         } catch {
           // A branch another open pull request still uses is kept.
         }
       }
       // Merges by the workflow token start no push run, so main is checked here.
-      await gh(['workflow', 'run', 'ci.yml', '--repo', repo, '--ref', 'main', '-f', 'task=check'], { json: false });
-      return out({ merged: true, sha, note: 'CI started on main; the next merge waits until it is green.' });
+      await dispatch('ci.yml', 'main', { task: 'check' });
+      return out({ merged: true, sha, note: 'CI started on main; read it with list_runs before relying on main.' });
     },
   ),
 
-  tool('close_pr', 'Close a pull request without merging, with a comment saying why.', { number: z.number(), comment: z.string().min(1) }, async ({ number, comment }) => {
-    await gh(['api', '-X', 'POST', `repos/${repo}/issues/${number}/comments`, '-f', `body=${comment}`]);
-    await gh(['api', '-X', 'PATCH', `repos/${repo}/pulls/${number}`, '-f', 'state=closed']);
+  tool('close_pr', 'Close a pull request without merging, with a comment saying why.', { number: z.number(), comment: z.string().min(1) }, async ({ number, comment: why }) => {
+    await comment(number, why);
+    await request('PATCH', `repos/${repo}/pulls/${number}`, { state: 'closed' });
     return out({ closed: true });
   }),
 
@@ -411,9 +453,7 @@ const tools = [
     'Start ci.yml on a branch: check, goldens (commits golden images to the branch; look at every changed image before accepting) or apk.',
     { branch: z.string().regex(/^[A-Za-z0-9._/-]+$/), task: z.enum(['check', 'goldens', 'apk']), scope: z.string().default('') },
     async ({ branch, task, scope }) => {
-      const args = ['workflow', 'run', 'ci.yml', '--repo', repo, '--ref', branch, '-f', `task=${task}`];
-      if (scope) args.push('-f', `scope=${scope}`);
-      await gh(args, { json: false });
+      await dispatch('ci.yml', branch, scope ? { task, scope } : { task });
       return out({ started: true });
     },
   ),
@@ -428,11 +468,7 @@ const tools = [
       prerelease: z.boolean().default(true),
     },
     async (a) => {
-      await gh(
-        ['workflow', 'run', 'release.yml', '--repo', repo, '--ref', 'main', '-f', `tag=${a.tag}`,
-          '-f', `script=${a.script}`, '-f', `title=${a.title || a.tag}`, '-f', `prerelease=${a.prerelease}`],
-        { json: false },
-      );
+      await dispatch('release.yml', 'main', { tag: a.tag, script: a.script, title: a.title || a.tag, prerelease: String(a.prerelease) });
       return out({ started: true });
     },
   ),
@@ -471,7 +507,7 @@ Read first: CLAUDE.md, docs/PROJECT_STATUS.md, HANDOFF.md (sections 1, 2 and 7),
 Your role (D-159, widened by the owner's delegation D-203):
 1. You manage; you write no application code and fix no test yourself. Work is done by runs of agent.yml (dispatch_agent), one task each, on agent/* branches, with the agent and model each task needs. Write each task text so it stands alone, as HANDOFF.md section 2 says.
 2. Nobody can answer you. A decision CLAUDE.md gives to the owner is delegated by D-203 to an expert decision: an agent.yml run with agent none, model claude-opus-5-5 at effort xhigh (claude-fable-5-1 only for a question that needs it), read-only, whose task is to decide the question with the reasons, from the repository's documents, and to answer in the form of a DECISIONS.md row. You record its decision. The limits that stay (D-203): Quran text is never typed, edited or generated; no religious or linguistic content is written by a model; content comes only from the sources the owner approved; nothing is uploaded to an app store.
-3. Merging (merge_pr) needs green CI on the current head, green main, and an independent code-reviewer run started after the head commit whose task ends with: "End your report with one line, exactly VERDICT: READY or VERDICT: NOT READY". A change under lib/ui also needs an identity-auditor run whose task ends with: "End your report with one line, exactly VERDICT: CONFORMS or VERDICT: DOES NOT CONFORM". A pull request whose branch is not agent/* is reviewed on branch agent/review-pr-<number> with base set to its head branch. A branch behind main gets main merged in by an agent before its final review. Golden images come only from dispatch_ci task goldens.
+3. Merging (merge_pr) needs green CI on the current head, green main, and an independent code-reviewer run started after the head commit whose task ends with: "End your report with one line, exactly VERDICT: READY or VERDICT: NOT READY". A change under lib/ui also needs an identity-auditor run whose task ends with: "End your report with one line, exactly VERDICT: CONFORMS or VERDICT: DOES NOT CONFORM". A pull request whose branch is not agent/* is reviewed on branch agent/review-pr-<number> with base set to its head branch. Every review task says to compare against origin/main (git diff origin/main...HEAD). A branch behind main gets main merged in by an agent before its final review. Branches opened before D-203 (#113, #115, #119, #120, #126, #127, #128) cannot take a merge of main from the workflow token, because main's .github/workflows changed and GitHub refuses such a push: have an agent start a new agent/* branch from main, apply the old branch's own changes (git diff origin/main...origin/<old branch>, which never touches .github/), and then close the old pull request pointing to the new one. Golden images come only from dispatch_ci task goldens.
 4. Money: the ledger tool is the only measure. Never start a run the ledger refuses. Caps per run as HANDOFF.md section 2 says unless a task clearly needs more (at most 50). At most four agent runs at once, owning different files.
 5. Records: you may edit only docs/ and HANDOFF.md, and commit them (Conventional Commits, English) on the current branch; they are pushed as a lead/records-* pull request after this cycle. Merge the previous cycle's records pull request first when its CI is green. Keep docs/PROJECT_STATUS.md true. Take decision numbers after the highest on main and every open pull request.
 6. Tell the owner in Arabic, in the tracking issue (update_status): what was done, what runs, decisions taken on his behalf, APKs to try, and what failed. Update it after each important step and before the cycle ends.
@@ -488,9 +524,16 @@ async function stackOnPreviousRecords() {
     .filter((p) => p.head.repo?.full_name === repo && /^lead\/records-\d+$/.test(p.head.ref))
     .sort((a, b) => b.number - a.number)[0];
   if (!previous) return;
-  await run('git', ['fetch', 'origin', previous.head.ref]);
-  await run('git', ['reset', '--hard', 'FETCH_HEAD']);
-  console.log(`lead: records continue from ${previous.head.ref} (#${previous.number})`);
+  try {
+    await run('git', ['fetch', 'origin', previous.head.ref]);
+    await run('git', ['reset', '--hard', 'FETCH_HEAD']);
+    await run('git', ['merge', '--no-edit', 'origin/main']);
+    console.log(`lead: records continue from ${previous.head.ref} (#${previous.number})`);
+  } catch (error) {
+    console.log(`lead: records start from main; ${previous.head.ref} could not be taken: ${error?.message ?? error}`);
+    await run('git', ['merge', '--abort']).catch(() => {});
+    await run('git', ['reset', '--hard', 'origin/main']);
+  }
 }
 
 let startSha = '';
@@ -549,7 +592,7 @@ async function cycle() {
     })) {
       if (message.type === 'assistant') {
         for (const block of message.message?.content ?? []) {
-          if (block.type === 'text' && block.text.trim()) console.log(block.text.slice(0, 2000));
+          if (block.type === 'text' && block.text.trim()) console.log(block.text.slice(0, 2000).replaceAll(COST_MARKER, '#cost#'));
           if (block.type === 'tool_use') console.log(`→ ${block.name} ${JSON.stringify(block.input).slice(0, 300)}`);
         }
       } else if (message.type === 'result') {
@@ -563,6 +606,7 @@ async function cycle() {
   }
   const cost = typeof result?.total_cost_usd === 'number' ? result.total_cost_usd : cycleCap;
   console.log(`result: ${result?.subtype ?? 'no_result'}, estimated cost $${cost.toFixed(2)}`);
+  console.log(`${COST_MARKER} ${cost}`);
   if (result?.result) console.log(`===== Agent's report =====\n${String(result.result).slice(0, 40_000)}\n===== End of the report =====`);
   // A cycle that failed at once (a refused key, no credit) does not start
   // another; the schedule tries again later.
@@ -583,9 +627,13 @@ async function pushRecords() {
   }
   const branch = `lead/records-${runId}`;
   await run('git', ['push', `https://x-access-token:${token}@github.com/${repo}.git`, `HEAD:refs/heads/${branch}`]);
-  await gh(['pr', 'create', '--repo', repo, '--base', 'main', '--head', branch, '--title', `docs(records): the lead's records of run ${runId}`,
-    '--body', `Records committed by the lead's cycle (run ${runId}), on top of any earlier unmerged records; merged by a later cycle on green CI (D-203).`], { json: false });
-  await gh(['workflow', 'run', 'ci.yml', '--repo', repo, '--ref', branch, '-f', 'task=check'], { json: false });
+  await request('POST', `repos/${repo}/pulls`, {
+    base: 'main',
+    head: branch,
+    title: `docs(records): the lead's records of run ${runId}`,
+    body: `Records committed by the lead's cycle (run ${runId}), on top of any earlier unmerged records; merged by a later cycle on green CI (D-203).`,
+  });
+  await dispatch('ci.yml', branch, { task: 'check' });
 }
 
 const outcome = await cycle();
@@ -600,8 +648,7 @@ await refreshLedger();
 await saveIssue();
 const again = outcome.again && !ledger.stopped && totalCap - spent() - reserved >= MIN_TO_CONTINUE * 2;
 if (again) {
-  await gh(['workflow', 'run', 'lead.yml', '--repo', repo, '--ref', 'main',
-    '-f', `model=${model}`, '-f', `effort=${effort}`, '-f', `cycle_cap_usd=${defaultCycleCap}`], { json: false });
+  await dispatch('lead.yml', 'main', { model, effort, cycle_cap_usd: String(defaultCycleCap) });
   console.log('lead: next cycle started');
 } else {
   console.log('lead: no further cycle');
