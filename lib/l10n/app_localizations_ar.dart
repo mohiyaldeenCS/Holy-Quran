@@ -114,6 +114,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get playerRepeat => 'تكرار';
 
   @override
+  String get playerRepeatUnlimited => 'تكرار بلا نهاية';
+
+  @override
   String playerRepeatTimes(int count, String digits) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

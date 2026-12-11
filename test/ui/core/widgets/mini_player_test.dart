@@ -48,6 +48,7 @@ MiniPlayer _player({
   String? reciter,
   bool playing = true,
   int repeat = 0,
+  bool repeatUnlimited = false,
   VoidCallback? onRepeat,
   VoidCallback? onPrevious,
   VoidCallback? onPlayPause,
@@ -61,6 +62,7 @@ MiniPlayer _player({
   playing: playing,
   progress: 0.46,
   repeat: repeat,
+  repeatUnlimited: repeatUnlimited,
   onRepeat: onRepeat,
   onPrevious: onPrevious,
   onPlayPause: onPlayPause,
@@ -318,6 +320,51 @@ void main() {
     expect(pill.height, 36);
     expect(pill.width, greaterThan(pill.height));
     expect(countRadius(100000), BorderRadius.circular(18));
+  });
+
+  testWidgets('an unlimited repeat is gold with no count and its own name', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await _pump(tester, _player(repeatUnlimited: true, onRepeat: () {}));
+
+    final repeat = tester.widget<PlayerButton>(_button(IconName.repeat));
+    expect(repeat.accented, isTrue);
+    expect(repeat.count, isNull);
+    expect(
+      find.descendant(
+        of: _button(IconName.repeat),
+        matching: find.byType(Text),
+      ),
+      findsNothing,
+    );
+    expect(
+      tester
+          .widget<Icon>(
+            find.descendant(
+              of: _button(IconName.repeat),
+              matching: find.byType(Icon),
+            ),
+          )
+          .color,
+      _colors.playerAccent,
+    );
+    expect(
+      tester.getSemantics(_button(IconName.repeat)).label,
+      _l10n.playerRepeatUnlimited,
+    );
+    expect(_l10n.playerRepeatUnlimited, 'تكرار بلا نهاية');
+    handle.dispose();
+  });
+
+  testWidgets('a finite repeat keeps its count and the plain icon', (
+    tester,
+  ) async {
+    await _pump(tester, _player(repeat: 3));
+
+    final repeat = tester.widget<PlayerButton>(_button(IconName.repeat));
+    expect(repeat.count, 3);
+    expect(repeat.accented, isFalse);
   });
 
   testWidgets('names the repeat count in the genitive after «تكرار»', (

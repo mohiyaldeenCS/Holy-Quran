@@ -89,6 +89,13 @@ final class PlayerViewModel extends ChangeNotifier {
     _ => null,
   };
 
+  /// The repeat has no end (`AU-09`, D-204): a plan exists and its count is
+  /// null.
+  bool get repeatUnlimited => switch (_state.plan) {
+    final plan? => plan.repeat.isUnlimited,
+    null => false,
+  };
+
   /// The silence after each ayah in whole seconds, when there is one.
   int? get silenceSeconds => switch (_state.plan?.silence.inSeconds) {
     final seconds? when seconds > 0 => seconds,

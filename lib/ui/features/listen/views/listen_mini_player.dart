@@ -54,6 +54,7 @@ final class _ListenMiniPlayer implements MiniPlayerSource {
         playing: player.playing,
         progress: player.progress,
         repeat: player.repeatCount ?? 0,
+        repeatUnlimited: player.repeatUnlimited,
         onRepeat: () => context.push(Routes.repeatSheet),
         onPrevious: player.previousAyah,
         onPlayPause: player.playPause,
