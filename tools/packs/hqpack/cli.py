@@ -243,6 +243,10 @@ def _parser():
     words.add_argument(
         "--timing", action="append", default=[], type=Path, help="a quran-align JSON to re-index; may be repeated"
     )
+    words.add_argument("--boundaries", type=Path, help="word_boundaries.json: the approved joins and unmapped ayat")
+    words.add_argument(
+        "--dropped", type=Path, help='JSON {"<timing file name>": [{"address": "hafs:S:A", "kind": "..."}]}: ayat left without word timing'
+    )
     words.set_defaults(run=_timing_map)
     return parser
 
@@ -563,7 +567,9 @@ def _drift(args, out):
 
 
 def _timing_map(args, out):
-    report = word_map.run_word_map(args.text, args.metadata, args.kfgqpc, args.table, args.timing, PROFILES["hafs"])
+    report = word_map.run_word_map(
+        args.text, args.metadata, args.kfgqpc, args.table, args.timing, PROFILES["hafs"], args.boundaries, args.dropped
+    )
     for line in word_map.lines(report):
         print(line, file=out)
     return 0 if report["passed"] else EX_DATAERR
