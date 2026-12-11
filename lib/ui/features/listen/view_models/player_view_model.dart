@@ -56,9 +56,9 @@ final class PlayerViewModel extends ChangeNotifier {
     _ => null,
   };
 
-  /// The network was lost while streaming; the position is kept. The other
-  /// errors have no wording yet.
-  bool get connectionFailed => _state.error == PlayerError.connectionFailed;
+  /// Why playback cannot go on; the repository clears it when playback
+  /// resumes or a new plan starts.
+  PlayerError? get error => _state.error;
 
   PlaybackSpeed get speed => _state.speed;
 
