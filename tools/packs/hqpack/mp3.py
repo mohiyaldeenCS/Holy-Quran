@@ -31,6 +31,7 @@ from typing import Optional
 
 from .errors import PackError
 
+
 GRANULE_SAMPLES = 576
 # LAME's documented decoder delay (528 samples, plus one), which a gapless
 # decoder removes at the start together with the encoder delay.
@@ -106,6 +107,7 @@ class _Header:
     length: int
     channel_mode: str
     channels: int
+    bitrate: int
 
     @property
     def mpeg1(self):
@@ -150,6 +152,64 @@ def read_mp3(data: bytes) -> Mp3Audio:
     if not audio:
         raise PackError("no MPEG audio frame after byte %d" % start)
     return _audio(data, audio, audio[0], info, _xing_count(info, len(audio)))
+
+
+@dataclass(frozen=True)
+class FrameMeasure:
+    """What `measure_frames` found: the audio frames and the bit rates of their headers, in bit/s."""
+
+    frames: int
+    bitrate_sum: int
+    min_bitrate: int
+    max_bitrate: int
+
+    @property
+    def kbps(self) -> int:
+        """The mean of the frames' header bit rates in whole kbit/s, rounded down."""
+        return self.bitrate_sum // (self.frames * 1000)
+
+    @property
+    def variable(self) -> bool:
+        return self.min_bitrate != self.max_bitrate
+
+
+def measure_frames(data: bytes) -> FrameMeasure:
+    """The audio frames of an MPEG audio Layer III file and their bit rates. The frames, from the
+    first byte after an ID3v2 tag to the first byte of the end tags, must follow one another exactly,
+    with one MPEG version, sample rate and channel count; any other file is refused at its byte offset.
+    A Xing, Info or VBRI header in the first frame is the encoder's info frame (as `read_mp3` finds
+    it) and is left out of the measure, whatever its own bit rate. No side information is read and
+    no sample decoded: a pack's index needs to know that a file is whole MP3 and how fast it is, not
+    its level."""
+    start = _id3v2_end(data)
+    end = _audio_end(data, start)
+    first = None
+    position = start
+    frames = 0
+    total = 0
+    lowest = highest = 0
+    while position < end:
+        header = _header(data, position, end)
+        if first is None:
+            first = header
+        else:
+            _check_same(first, header)
+        if position + header.length > end:
+            raise PackError(
+                "the frame at byte %d is truncated: %d of its %d bytes are present"
+                % (position, end - position, header.length)
+            )
+        if position != start or _info_frame(data, header) is None:
+            if frames == 0:
+                lowest = highest = header.bitrate
+            lowest = min(lowest, header.bitrate)
+            highest = max(highest, header.bitrate)
+            total += header.bitrate
+            frames += 1
+        position += header.length
+    if frames == 0:
+        raise PackError("no MPEG audio frame after byte %d" % start)
+    return FrameMeasure(frames=frames, bitrate_sum=total, min_bitrate=lowest, max_bitrate=highest)
 
 
 @dataclass(frozen=True)
@@ -296,6 +356,7 @@ def _header(data, offset, end):
         length=coefficient * bitrate // sample_rate + ((b2 >> 1) & 1),
         channel_mode=mode,
         channels=1 if mode == "mono" else 2,
+        bitrate=bitrate,
     )
 
 

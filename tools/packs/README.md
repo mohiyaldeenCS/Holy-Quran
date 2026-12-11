@@ -1267,6 +1267,130 @@ footnotes and the pack.
 - The integrity suite on each real pack, the owner's look at a book on his phone, and
   checks against a printed copy.
 
+## Recitation packs and the catalogue (A1, AU-13, D-167, D-203 (9))
+
+`pack.py recitation` builds a recitation pack of format 2 (`docs/CONTENT_PACKS.md`,
+"Recitation pack") that **indexes** one local folder of per-ayah MP3 files, as
+downloaded from one everyayah.com folder (`Minshawy_Murattal_128kbps`, ...): one
+file `SSSAAA.mp3` per ayah. The audio is neither copied nor changed and is not in
+the pack; the pack holds each file's name (`path`), byte size and SHA-256, the
+reciter, the style, the unit (`ayah`) and `base_url`, the address the files are
+hosted at. One build is one folder, so one quality (`quality_kbps`); a pack of
+several qualities is not built here. A quality is the lowest average bit rate of its files (D-213):
+the tool measures it from the frame headers (`mp3.measure_frames`), decoding nothing. A
+Xing, Info or VBRI header in a file's first frame is recognised as `mp3.read_mp3` does and
+left out; a file's rate is the mean of its audio frames' header bit rates, rounded down to
+whole kbit/s. Constant, variable and changing rates are all accepted, so long as every frame
+parses with one MPEG version, sample rate and channel count per file. `quality_kbps` must
+equal the lowest file rate of the folder: a description that states more or less is refused,
+with the measured minimum listed, and is never adjusted. The build prints the number of
+files at each measured rate and lists the files whose frame rates differ. The verifier does
+not re-measure: it never reads the audio, which is not in the pack.
+`duration_ms` is NULL: no source states it
+exactly, and the tool decodes nothing. No basmala or isti'adha file is indexed (the
+folders hold none); a folder entry that is not an ayah file is refused.
+
+```
+python3 tools/packs/pack.py recitation --config <recitation.json> \
+  --ayah-counts testing/reference/kfgqpc-hafs-counts.json --out <folder>
+python3 tools/packs/pack.py verify <folder>/<id>/<version> --ayah-counts testing/reference/kfgqpc-hafs-counts.json
+python3 tools/packs/pack.py sign <folder>/<id>/<version> --ayah-counts <counts> --key <key.pem>
+python3 tools/packs/pack.py catalogue --config <catalogue.json> --out <new catalogue.json>
+python3 tools/packs/pack.py verify-catalogue <catalogue.json> [--packs <folder holding <id>/<version>/>]
+```
+
+### The description (`recitation.json`)
+
+Strict JSON, every key required, none other allowed: `id`, `version`, `changelog`
+(an entry for `version`), `riwaya`, `reciter`, `style`, `quality_kbps`, `base_url`,
+`audio` (the folder, absolute or relative to this file), `source` (`name`,
+`publisher`, `url`, `version`, `fetched_on`, `trust_grade`, `licence` with `text`,
+`permission_ref`, `allows_export`), `rights_complete` and `reviews`. The reciter,
+style and wording come from the owner's rights record
+(`docs/content/RIGHTS_REGISTER.md`), copied, never composed here.
+`rights_complete` must be `true`: a pack is built only for an item whose rights
+record is complete. `base_url` is absolute `https` with a host, ends with `/`, and
+has no user, query or fragment. The manifest's source is registry row 7; its
+`file_sha256` is the SHA-256 of the index as text, one line
+`path TAB bytes TAB sha256 LF` per file sorted by path; `options` and `notice` are
+null.
+
+### What the build refuses (exit 65, nothing left behind)
+
+- an ayah of the counts (P5) with no file, so a folder short of the 6,236 files of the
+  edition; the message gives how many and the first names;
+- an empty file;
+- a file that is not whole MP3: after one ID3v2 tag every frame header is read to the
+  end tags (`mp3.measure_frames`: Layer III, one version, sample rate and channel count, no
+  truncated frame, no lost sync), not only the extension;
+- anything else in the folder: another name, `.MP3`, a subfolder, a symbolic link in
+  place of a file;
+- a wrong total in the counts file, a description that is not strict, `rights_complete`
+  not `true`, a `base_url` that is not a base URL, an existing `<id>/<version>`, and any
+  problem of the independent verifier (`verify_recitation.py`), which re-checks the
+  built pack before it is moved to `<out>/<id>/<version>/`.
+
+The output is deterministic: the same folder and description give the same
+`manifest.json` and `recitation.sqlite` bytes.
+
+### The verifier
+
+`verify` on a recitation pack checks, with its own copy of the DDL, the manifest (its
+key set, `kind`, `riwaya` not null, a `recitation` source, `counts.files`, the data
+file's size and SHA-256, `id` and `version` against the directory names), the schema
+and `user_version`, the one recitation row (`base_url` rules), every file row (path
+grammar, `bytes` above 0, lowercase hex `sha256`, `duration_ms` NULL or above 0, part
+against unit, address against the counts, at most one basmala and one isti'adha per
+quality) and, for unit `ayah`, that every quality covers every ayah of the counts.
+`--ayah-counts` is required; `--font`, `--mark-table` and `--table` are refused. It
+never reads the audio: whoever fetches a file checks it against its row.
+
+### The catalogue (`docs/PACK_CATALOGUE.md`)
+
+`catalogue` writes `catalogue.json` from a description (`date`, `packs`,
+`recitations`) and the built pack folders. Each `packs` item gives `dir`
+(`<id>/<version>`), `manifest_url`, `signature_url` (null, or the URL of the
+`manifest.json.sig` the folder holds; the two go together), `file_urls` (one URL for
+every file the manifest lists), `title`, `source` and `role`. Each `recitations`
+item gives `id`, `pack` (the id of its recitation pack), `rights_complete` and
+`word_timing`. Everything a pack holds is read from the pack: `id`, `kind`,
+`version`; the manifest's and each file's size and SHA-256, taken from the files; `changes`,
+from the changelog entry of the version; and `reciter`, `riwaya`, `style`, `unit` and
+`qualities` from the pack. Entries are sorted by id, the bytes are UTF-8 without a
+BOM, indented by two spaces, with a final line break; an existing output is never
+overwritten. `verify_catalogue.py` re-checks the result, with its own rules, before
+the file is written: every field and unknown fields at each level, https URLs, unique
+ids and file names, one role at most and only on a tafsir pack, rising qualities, a
+recitation on a recitation pack that no other recitation uses, and the date.
+`verify-catalogue` runs the same checks on any file, and with `--packs` also compares
+each listed pack with its folder (hashes, sizes, identity, signature file, and a
+recitation's facts with its `recitation.sqlite`). `catalogue.json.sig` is not made
+here: the CI task that signs does it (`docs/PACK_CATALOGUE.md`, "Signature"). The text
+and tafsir packs a catalogue lists are read for their manifest only; their own
+verifiers (`verify`) are separate steps.
+
+### Tests
+
+`tests/test_recitation_build.py` (the build and one test per refusal, determinism,
+nothing left behind, the real counts file with 6,236 synthetic files),
+`tests/test_verify_recitation.py` (one fault per test), `tests/test_catalogue.py`
+(the catalogue, its refusals and its verifier) and `tests/test_recitation_http.py`
+(a synthetic folder, a built pack and a catalogue served from `http.server` on
+127.0.0.1: every indexed URL resolves to bytes with the recorded size and SHA-256).
+Inputs come from `tests/recitation_factory.py`: tiny files of valid MPEG frames with
+zero audio and a three-surah synthetic edition; no real audio, no Quran text.
+
+### Not done here
+
+- The run on the four real folders of D-167: it needs the downloaded folders and the
+  rights wording from the register; the descriptions are not in the repository.
+- Hosting and the final `base_url` of each recitation (everyayah.com, or our own host
+  under D-203 (9)), and the URLs the release job publishes.
+- A basmala and an isti'adha file (`AU-24`), several qualities in one pack, a recitation by
+  surah, and `duration_ms`.
+- The full frame walk costs a few seconds per edition; the drift tool still decides word
+  timing (D-179).
+
 ## Signing (D-080) and what O-03 must decide
 
 The format keeps `manifest.json.sig` absent until D-024 is decided, and the
