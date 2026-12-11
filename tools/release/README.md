@@ -128,9 +128,9 @@ bash tools/release/apk.sh OUT
 ```
 
 Builds the pre-release APK with the pack named by the pin bundled (`hafs-kfgqpc`
-1 until K2 re-pins it to version 2). `OUT` must be missing or empty and outside
+2). `OUT` must be missing or empty and outside
 the repository. The lead runs it with `dispatch_release`: script `apk.sh`, tag
-`apk-0.1.0`, pre-release. It writes into
+`apk-0.1.1`, pre-release (the APK tag follows `apk_version` from the pin). It writes into
 `OUT` exactly `holyquran-<version>.apk` and `holyquran-<version>.apk.sha256` (no
 `to-sign.txt`: nothing in it is signed by the publish job). The pack, its font
 and the KFGQPC zip are never written to `OUT`; the script refuses them.
@@ -141,13 +141,13 @@ is acceptable for this pre-release, installed on the owner's phone; store signin
 keys are the owner's (O-11) and are not added here. This signature is Android's
 and has nothing to do with the pack key. The build passes `--build-name` and
 `--build-number` from `apk_version` and `apk_build_number` in the pin (today
-`0.1.0` and `1`) so the APK's version matches its file name.
+`0.1.1` and `2`) so the APK's version matches its file name.
 
 ### The K1 dependency
 
 K1 is done (D-212). The script relies on two things it provided:
 
-1. `tools/release/base_pack.json`, the pin: `tag` (`text-hafs-kfgqpc-1`), `id`,
+1. `tools/release/base_pack.json`, the pin: `tag` (`text-hafs-kfgqpc-2`), `id`,
    `version`, `manifest_sha256`, and `apk_version` (a name such as `0.1.0`) and
    `apk_build_number` (an integer of 1 or more; either one wrong stops the script).
    `manifest_sha256` is the SHA-256 of the signed manifest published in that
