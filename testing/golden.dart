@@ -11,6 +11,7 @@ import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/ui/core/theme/app_theme.dart';
 import 'package:holyquran/ui/core/theme/theme_context.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
+import 'package:holyquran/ui/core/widgets/quran_font.dart';
 
 /// Compares [builder]'s widget, centred on the theme's ground, with
 /// `goldens/<name>_<theme>.png` for every [ReadingTheme] in enum order.
@@ -45,6 +46,7 @@ Widget goldenApp(ReadingTheme theme, Widget child, {Key? key}) => MaterialApp(
   supportedLocales: AppLocalizations.supportedLocales,
   localizationsDelegates: AppLocalizations.localizationsDelegates,
   debugShowCheckedModeBanner: false,
+  builder: (context, home) => QuranFontScope(font: QuranFont.app, child: home!),
   home: _Ground(key: key, child: child),
 );
 

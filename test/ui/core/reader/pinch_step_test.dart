@@ -9,13 +9,17 @@ import 'package:holyquran/ui/core/reader/reader_text_scale.dart';
 import 'package:holyquran/ui/core/reader/surah_layout.dart';
 import 'package:holyquran/ui/core/reader/target_geometry.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
+import 'package:holyquran/ui/core/widgets/quran_font.dart';
 
 import 'reader_fixture.dart';
 
 SurahLayout _plan(ReaderFixture fixture, double step, [double width = 360]) =>
     SurahLayout.plan(
       fixture.surahs[longSurah]!,
-      ReaderStyle(ReaderTextScaler(const TextScaler.linear(1), step)),
+      ReaderStyle(
+        ReaderTextScaler(const TextScaler.linear(1), step),
+        QuranFont.app,
+      ),
       width,
     );
 

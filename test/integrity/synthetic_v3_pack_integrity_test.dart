@@ -10,6 +10,7 @@ import 'package:holyquran/utils/result.dart';
 
 import '../../testing/packs/raw_pack.dart';
 import '../../testing/packs/synthetic_pack.dart';
+import '../../testing/packs/synthetic_pack_font.dart';
 import '../../testing/packs/synthetic_recitation_pack.dart';
 import '../../testing/packs/synthetic_tafsir_pack.dart';
 import 'pack_integrity_suite.dart';
@@ -60,11 +61,13 @@ void main() {
     SyntheticPack pack, {
     bool requireSignature = false,
     List<List<int>> publicKeys = const [],
+    bool synthetic = true,
   }) async {
     final loaded = await PackUnderTest.load(
       pack.directory.path,
       requireSignature: requireSignature,
       publicKeys: publicKeys,
+      synthetic: synthetic,
     );
     addTearDown(loaded.close);
     return loaded;
@@ -74,21 +77,27 @@ void main() {
     SyntheticPack pack,
     PackCheck check, {
     bool requireSignature = false,
-  }) async => check(await open(pack, requireSignature: requireSignature));
+    bool synthetic = true,
+  }) async => check(
+    await open(pack, requireSignature: requireSignature, synthetic: synthetic),
+  );
 
   definePackIntegritySuite(
     'a synthetic format 3 text pack',
     () async => (await build()).directory.path,
+    synthetic: true,
   );
 
   definePackIntegritySuite(
     'a synthetic format 3 text pack without search forms',
     () async => (await build(searchFormKinds: const [])).directory.path,
+    synthetic: true,
   );
 
   definePackIntegritySuite(
     'a synthetic format 3 text pack with no presentation span',
     () async => (await build(surahs: defaultSyntheticSurahs)).directory.path,
+    synthetic: true,
   );
 
   group('a format 3 text pack the other suites read', () {
@@ -207,6 +216,16 @@ void main() {
       expect(await countProblems(loaded), isEmpty);
     });
 
+    test('a pack that is not synthetic may not carry the synthetic family '
+        'name', () async {
+      final pack = await build();
+      expect(await problemsOf(pack, fontProblems), isEmpty);
+      final real = await problemsOf(pack, fontProblems, synthetic: false);
+      expect(real, [
+        startsWith('font.family is $syntheticPackFontFamily; $fontFileName'),
+      ]);
+    });
+
     test('a format 3 manifest without the font file entry', () async {
       final pack = await build();
       await pack.fontFile.delete();
@@ -313,6 +332,7 @@ void main() {
       () async => (await signed(await keyOf(1))).directory.path,
       requireSignature: true,
       publicKeys: [_testPublicKey],
+      synthetic: true,
     );
 
     test('a signed pack is verified as signed', () async {

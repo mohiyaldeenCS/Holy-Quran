@@ -11,10 +11,13 @@ import 'package:holyquran/ui/core/reader/reader_block.dart';
 import 'package:holyquran/ui/core/reader/reader_pinch.dart';
 import 'package:holyquran/ui/core/reader/surah_text.dart';
 import 'package:holyquran/ui/core/reader/target_geometry.dart';
+import 'package:holyquran/ui/core/theme/tokens.g.dart';
 import 'package:holyquran/ui/core/widgets/ayah_marker.dart';
+import 'package:holyquran/ui/core/widgets/quran_font.dart';
 import 'package:holyquran/ui/core/widgets/quran_text.dart';
 
 import '../../../../testing/golden.dart';
+import '../../../../testing/packs/synthetic_pack_font.dart';
 import 'reader_fixture.dart';
 
 const _width = 360.0;
@@ -35,28 +38,32 @@ Widget _reader(
   bool gestures = true,
   BlockOverlayBuilder? overlay,
   bool marginRows = false,
+  ({QuranFont? font})? scope,
 }) => goldenApp(
   ReadingTheme.paper,
-  Builder(
-    builder: (context) => MediaQuery(
-      data: MediaQuery.of(context)
-          .copyWith(textScaler: TextScaler.linear(systemScale)),
-      child: ReaderPinch(
-        onPinchEnd: (scale, focal) => log.pinches.add((scale, focal)),
-        child: SizedBox(
-          width: _width,
-          height: _height,
-          child: CustomScrollView(
-            controller: controller,
-            slivers: [
-              InteractiveSurahSliver(
-                text: text,
-                onTap: gestures ? log.taps.add : null,
-                onLongPress: gestures ? log.longPresses.add : null,
-                blockOverlayBuilder: overlay,
-                marginRows: marginRows ? MarginRowMeasure.of(context) : null,
-              ),
-            ],
+  _scoped(
+    scope,
+    Builder(
+      builder: (context) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(systemScale)),
+        child: ReaderPinch(
+          onPinchEnd: (scale, focal) => log.pinches.add((scale, focal)),
+          child: SizedBox(
+            width: _width,
+            height: _height,
+            child: CustomScrollView(
+              controller: controller,
+              slivers: [
+                InteractiveSurahSliver(
+                  text: text,
+                  onTap: gestures ? log.taps.add : null,
+                  onLongPress: gestures ? log.longPresses.add : null,
+                  blockOverlayBuilder: overlay,
+                  marginRows: marginRows ? MarginRowMeasure.of(context) : null,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -64,11 +71,15 @@ Widget _reader(
   ),
 );
 
+Widget _scoped(({QuranFont? font})? scope, Widget child) =>
+    scope == null ? child : QuranFontScope(font: scope.font, child: child);
+
 void main() {
   late Directory root;
   late ReaderFixture fixture;
 
   setUpAll(() async {
+    await registerSyntheticPackFont();
     root = await Directory.systemTemp.createTemp('interactive_sliver');
     fixture = await ReaderFixture.load(root);
   });
@@ -120,6 +131,51 @@ void main() {
     expect(log.taps, [for (final (_, target) in targets) target]);
     expect(log.longPresses, isEmpty);
     expect(log.pinches, isEmpty);
+  });
+
+  group('the font of its scope', () {
+    const pack = QuranFont.pack(syntheticPackFontFamily);
+
+    testWidgets('lays the text out in the pack\'s font', (tester) async {
+      setView(tester);
+      await tester.pumpWidget(
+        _reader(fixture.surahs[longSurah]!, _Log(), scope: (font: pack)),
+      );
+
+      final style = firstBlock(tester).plan.style;
+      expect(style.font, pack);
+      expect(style.text.fontFamily, pack.family);
+      expect(style.text.fontSize, AppTextStyles.quranPage.fontSize);
+      expect(style.text.height, AppTextStyles.quranPage.height);
+    });
+
+    testWidgets('lays nothing out, the basmala neither, before the font is '
+        'registered', (tester) async {
+      setView(tester);
+      final surah = fixture.surahs.values.firstWhere((s) => s.showsBasmala);
+      await tester.pumpWidget(_reader(surah, _Log(), scope: (font: null)));
+
+      expect(find.byType(ReaderBlock), findsNothing);
+      expect(find.byType(QuranText), findsNothing);
+      expect(find.byType(AyahMarker), findsNothing);
+    });
+
+    testWidgets('lays the text out again when the font comes', (tester) async {
+      setView(tester);
+      final surah = fixture.surahs[longSurah]!;
+      await tester.pumpWidget(_reader(surah, _Log(), scope: (font: null)));
+      await tester.pumpWidget(_reader(surah, _Log(), scope: (font: pack)));
+
+      expect(firstBlock(tester).plan.style.font, pack);
+    });
+
+    testWidgets('a format 1 or 2 pack keeps the app font', (tester) async {
+      setView(tester);
+      await tester.pumpWidget(_reader(fixture.surahs[longSurah]!, _Log()));
+
+      expect(firstBlock(tester).plan.style.font, QuranFont.app);
+      expect(firstBlock(tester).plan.style.text, AppTextStyles.quranPage);
+    });
   });
 
   testWidgets('the marker widget is tapped as its marker', (tester) async {
