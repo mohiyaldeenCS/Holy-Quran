@@ -70,9 +70,9 @@ python3 -m unittest discover -s tools/release/tests -t tools/release
 bash tools/release/text-pack.sh OUT
 ```
 
-Builds the pack `hafs-kfgqpc` version 1 (format 3) from the pinned sources, for
+Builds the pack `hafs-kfgqpc` version 2 (format 3; version 1 stays as published, D-216) from the pinned sources, for
 signing. `OUT` must be missing or empty and outside the repository. The lead runs
-it with `dispatch_release`: script `text-pack.sh`, tag `text-hafs-kfgqpc-1`,
+it with `dispatch_release`: script `text-pack.sh`, tag `text-hafs-kfgqpc-2` (never dispatch `text-hafs-kfgqpc-1` again: it is published),
 pre-release. It stops, naming the reason and exiting non-zero, at the first
 failure, and then empties `OUT`; the work folder (`mktemp -d` under `$TMPDIR`,
 never inside the repository) is always removed.
@@ -98,9 +98,9 @@ Steps:
 
    | File | What |
    | --- | --- |
-   | `hafs-kfgqpc-1-manifest.json` | The pack's `manifest.json`, unsigned |
-   | `hafs-kfgqpc-1-text.sqlite` | Its `text.sqlite` |
-   | `hafs-kfgqpc-1-comparison.json` | The comparison report; the manifest binds its SHA-256 |
+   | `hafs-kfgqpc-2-manifest.json` | The pack's `manifest.json`, unsigned |
+   | `hafs-kfgqpc-2-text.sqlite` | Its `text.sqlite` |
+   | `hafs-kfgqpc-2-comparison.json` | The comparison report; the manifest binds its SHA-256 |
    | `SHA256SUMS` | `sha256sum`-style lines for those three |
    | `to-sign.txt` | The manifest and the comparison report: the publish job signs these two |
 
@@ -125,10 +125,10 @@ and leaves `OUT` empty).
 bash tools/release/apk.sh OUT
 ```
 
-Builds the pre-release APK with the pack `hafs-kfgqpc` 1 bundled. `OUT` must be
+Builds the pre-release APK with the pack named by the pin bundled (`hafs-kfgqpc` 1 until K2 re-pins it to version 2). `OUT` must be
 missing or empty and outside the repository. The lead runs it with
 `dispatch_release`: script `apk.sh`, tag `apk-0.1.0`, pre-release. It writes into
-`OUT` exactly `holyquran-0.1.0.apk` and `holyquran-0.1.0.apk.sha256` (no
+`OUT` exactly `holyquran-<version>.apk` and `holyquran-<version>.apk.sha256` (no
 `to-sign.txt`: nothing in it is signed by the publish job). The pack, its font
 and the KFGQPC zip are never written to `OUT`; the script refuses them.
 
@@ -136,16 +136,18 @@ and the KFGQPC zip are never written to `OUT`; the script refuses them.
 release signing config, so `flutter build apk --release` uses the debug key. That
 is acceptable for this pre-release, installed on the owner's phone; store signing
 keys are the owner's (O-11) and are not added here. This signature is Android's
-and has nothing to do with the pack key. The build passes `--build-name=0.1.0
---build-number=1` so the APK's version matches its file name.
+and has nothing to do with the pack key. The build passes `--build-name` and `--build-number` from `apk_version` and
+`apk_build_number` in the pin (today `0.1.0` and `1`) so the APK's version matches its
+file name.
 
 ### The K1 dependency
 
 K1 is done (D-212). The script relies on two things it provided:
 
 1. `tools/release/base_pack.json`, the pin: `tag` (`text-hafs-kfgqpc-1`), `id`,
-   `version` and `manifest_sha256`, the SHA-256 of the signed manifest published in
-   that Release. A placeholder in its place stops the script at once with
+   `version`, `manifest_sha256`, and `apk_version` (a name such as `0.1.0`) and
+   `apk_build_number` (an integer of 1 or more; either one wrong stops the script).
+   `manifest_sha256` is the SHA-256 of the signed manifest published in that Release. A placeholder in its place stops the script at once with
    "K1 not done".
 2. The Release's public key (`pack-signing-public-key.b64`) in `manifestPublicKeys`
    of `lib/config/signing_keys.dart`. Without it step 7 (the integrity suite with the

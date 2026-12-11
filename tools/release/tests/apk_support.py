@@ -11,6 +11,8 @@ from pathlib import Path
 PACK_ID = "hafs-kfgqpc"
 VERSION = 1
 TAG = "text-hafs-kfgqpc-1"
+APK_VERSION = "0.1.0"
+APK_BUILD_NUMBER = 1
 PREFIX = "%s-%d-" % (PACK_ID, VERSION)
 DATABASE = b"synthetic database bytes\n"
 COMPARISON = b'{"synthetic": "comparison report"}\n'
@@ -123,7 +125,7 @@ def make_dry_run(folder, keys):
     """The whole dry-run folder of apk.sh; returns the folder."""
     folder = Path(folder)
     pin = make_release(folder / "release", keys)
-    write_pin(folder / "base_pack.json", pin)
+    write_pin(folder / "base_pack.json", dict(pin, apk_version=APK_VERSION, apk_build_number=APK_BUILD_NUMBER))
     make_font_source(folder / "src")
     (folder / "app").mkdir()
     (folder / "app" / "pubspec.yaml").write_text(PUBSPEC, encoding="ascii")

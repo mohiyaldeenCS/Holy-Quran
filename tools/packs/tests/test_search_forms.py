@@ -179,10 +179,6 @@ class EmlaeyVerifyTest(KfgqpcBuildCase):
         self.assertIn("the search form of word 1:1:2 begins with U+FEFF", problems)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class EmlaeyReadBackTest(KfgqpcBuildCase):
     def assert_read_back_refused(self, change, pattern):
         real = build.database.read_search_forms
@@ -207,3 +203,7 @@ class EmlaeyReadBackTest(KfgqpcBuildCase):
             return stored
 
         self.assert_read_back_refused(flip_one, r"search form of word 1:1:1: the stored bytes differ")
+
+
+if __name__ == "__main__":
+    unittest.main()
