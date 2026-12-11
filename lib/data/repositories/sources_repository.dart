@@ -8,11 +8,15 @@ import '../services/licence_text_service.dart';
 import '../services/link_service.dart';
 import 'pack_install_repository.dart';
 
-/// The sources of the packs the app has (PRD sections 7.1, 11.1), the licence
-/// texts of its fonts, and the opening of a source's link. Listeners hear
+/// The sources of the packs the app has (PRD sections 7.1, 11.1), the
+/// copyright lines of the fonts text packs carry, the licence texts of its
+/// fonts, and the opening of a source's link. Listeners hear
 /// when the installed packs change. The owner calls [dispose].
 abstract interface class SourcesRepository implements Listenable {
   List<SourceCredit> get sources;
+
+  /// The copyright lines of the fonts the text packs carry, unchanged.
+  List<String> get fontCopyrights;
 
   /// The OFL text of each font family, unchanged; a [Failure] when they
   /// cannot be read.
@@ -45,10 +49,15 @@ final class PackSourcesRepository extends ChangeNotifier
   final PackInstallRepository? _installs;
 
   @override
-  List<SourceCredit> get sources => sourcesOf([
+  List<SourceCredit> get sources => sourcesOf(_manifests);
+
+  @override
+  List<String> get fontCopyrights => fontCopyrightsOf(_manifests);
+
+  List<PackManifest> get _manifests => [
     ?_basePack,
     for (final pack in _installs?.installed ?? <InstalledPack>[]) pack.manifest,
-  ]);
+  ];
 
   @override
   Future<Result<List<String>>> fontLicences() => _licences.fontLicences();
