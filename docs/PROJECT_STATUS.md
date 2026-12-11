@@ -8,7 +8,7 @@ corrected first.
 
 | | |
 | --- | --- |
-| Updated | 2026-12-11 (lead cycle 5) |
+| Updated | 2026-12-11 (lead cycle 6) |
 | Phase | 1 — opened before Gate 0's content items by the owner (D-099). Phase 0's engineering is merged |
 | Stream A — app | Phase 1 runs as the 40 tasks of `docs/plans/PHASE1.md`. **All 40 merged** (P1-35 as #91, 2026-11-09), of which 20 are partial (P1-12, P1-14, P1-15, P1-17, P1-22 to P1-34, P1-36, P1-37, P1-40). The composition root is wired (#72, D-151). **A local test copy with real text runs on the owner's phone (`HANDOFF.md` section 0); no real content is in `main` or any APK built from it** |
 | Stream B — content | In progress, by the planning session and the owner |
@@ -432,6 +432,12 @@ Stream B: the owner is extracting book 466. B0.11 (the pack pipeline) is on `mai
 (D-098).
 
 ## Next actions — stream A (the implementing account)
+
+**Lead cycle 6, 2026-12-11 (autonomous lead, D-203).** Ledger at the start: $159.52 of $199 spent.
+- Merged: #166 (cycle 5's records, first), #165 (A5: D-217 and D-218 in `tools/packs/hqpack/mp3.py`; fix run 48821911773 refuses a whole Layer III frame at byte 0 of a lead-in and a lead-in starting with a container signature; final review READY run 48828834763 (opus); its note: `tools/packs/README.md:68` says a lead-in is "not whole frames", which claims more than the code checks; follow-up).
+- Running: Releases `recitation-abdulbasit-murattal-1` (release run 48832772754) and `recitation-abdulbasit-mujawwad-1` (48832776356). Then `recitation-minshawy-mujawwad-1`, `catalogue`, `apk-0.2.0`.
+- Running: C1 (`agent/c1-catalogue-address`, run 48828903478): `catalogueAddress` = `https://github.com/mohiyaldeenCS/Holy-Quran/releases/download/catalogue/catalogue.json`.
+- #163 (A6): D-219's wording applied (run 48815647217); main merged in again (run 48833595821) before its final review and audit.
 
 **Lead cycle 5, 2026-12-11 (autonomous lead, D-203).** Ledger at the start: $142.55 of $199 spent.
 - Merged: #160 (cycle 4's records, first), #159 (R3: text pack version 2, APK version from the pin; reviews READY runs 48793662898, 48798602163), #158 (B0.2 read-time token rule, `FontRejected`, font cache; reviews READY runs 48798634188, 48802515187), #146 (AU-09 «تكرار بلا نهاية»; the lead looked at all 12 images; review READY run 48807813410, audit CONFORMS run 48808246037), #164 (K2, ported from #161: pin `text-hafs-kfgqpc-2`, APK 0.1.1 build 2, v2 manifest fixture; review READY run 48813892928, which built the real APK: `holyquran-0.1.1.apk` 71,940,320 bytes, integrity suite passed with the signature required). Closed: #161, #162 (ported).
