@@ -12,9 +12,14 @@
 # reaches OUT. Needs up to about 5 GiB of free disk (the largest folder, 4.9 GB).
 # See tools/release/README.md.
 #
+# The pack build's list of irregular MP3 files (D-217, D-218, D-220) must be exactly the
+# list of the folder in recitations.json; any difference stops the build before OUT is written.
+#
 # RECITATION_DRY_BASE=<url> and RECITATION_DRY_COUNTS=<file> (both) point the download
 # at a local server and the pack at a synthetic ayah-count file, for the script's own
 # test (tools/release/tests/test_recitation_script.py): no unit tests, no disk check.
+# RECITATION_DRY_IRREGULAR=<file> then replaces the committed irregular-file list (none
+# when unset), since the synthetic folder is not the real one.
 
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
@@ -47,6 +52,7 @@ HELPER=(python3 -I tools/release/recitation_release.py)
 PACK=(python3 tools/packs/pack.py)
 COUNTS=testing/reference/kfgqpc-hafs-counts.json
 DOWNLOAD_ARGS=(--full-edition --need-bytes 5368709120)
+IRREGULAR_ARGS=()
 DATE="$(date -u +%F)"
 DRY_RUN=0
 if [ -n "${RECITATION_DRY_BASE:-}${RECITATION_DRY_COUNTS:-}" ]; then
@@ -72,6 +78,11 @@ finish() {
 }
 trap finish EXIT
 
+if [ "$DRY_RUN" -eq 1 ]; then
+  [ -n "${RECITATION_DRY_IRREGULAR:-}" ] || printf '[]\n' > "$WORK/no-irregular-files.json"
+  IRREGULAR_ARGS=(--list "${RECITATION_DRY_IRREGULAR:-$WORK/no-irregular-files.json}")
+fi
+
 if [ "$DRY_RUN" -eq 0 ]; then
   step "1/7 unit tests of tools/release and tools/packs"
   python3 -m unittest discover -s tools/release/tests -t tools/release || fail "tools/release tests failed"
@@ -92,9 +103,11 @@ mkdir -- "$WORK/audio"
 "${HELPER[@]}" download "$BASE" "$COUNTS" "$WORK/audio" ${DOWNLOAD_ARGS[@]+"${DOWNLOAD_ARGS[@]}"} \
   || fail "the download stopped; nothing was built"
 
-step "4/7 indexing the folder and verifying the pack"
+step "4/7 indexing the folder, checking its irregular files and verifying the pack"
 "${PACK[@]}" recitation --config "$WORK/recitation.json" --ayah-counts "$COUNTS" --out "$WORK/packs" \
-  || fail "the pack build stopped"
+  | tee "$WORK/build.txt" || fail "the pack build stopped"
+"${HELPER[@]}" check-irregular "$FOLDER" "$WORK/build.txt" ${IRREGULAR_ARGS[@]+"${IRREGULAR_ARGS[@]}"} \
+  || fail "the folder's irregular MP3 files are not the committed list; nothing was written to OUT"
 "${PACK[@]}" verify "$WORK/packs/$PACK_ID/$VERSION" --ayah-counts "$COUNTS" \
   || fail "the pack verifier found a problem"
 

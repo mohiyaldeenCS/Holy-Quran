@@ -216,8 +216,13 @@ pack is built by one script, published as its own Release, and signed by the pub
 `tools/release/recitations.json` is the committed description of the four recitations: for
 each `id` (also the pack id), `pack`, `version`, the everyayah.com `folder`, `quality_kbps`,
 `riwaya`, `reciter`, `style`, `credit` (copied from the rights register, whose four rows a
-test compares), `rights_complete: true` (D-203 (9)) and `word_timing: false` (until W1).
-`recitation_release.py` reads it strictly and refuses a recitation whose `rights_complete`
+test compares), `rights_complete: true` (D-203 (9)), `word_timing: false` (until W1) and `irregular_files`
+(D-220): the exact list of the folder's irregular MP3 files, each `{"file": "040078.mp3",
+"shape": "lead_in", "bytes": 183}`, with `shape` one of `lead_in`, `inner_tag` or
+`truncated_tail` and `bytes` the reader's `lead_in_bytes`, `inner_tag_offset` or
+`truncated_tail_bytes`, in file-name order; `[]` for none. The lists were measured by reading
+every file of each folder (Abdul Basit murattal 14 lead-ins, Abdul Basit mujawwad 4 inner
+tags, Minshawy mujawwad one truncated tail, Minshawy murattal none). `recitation_release.py` reads it strictly and refuses a recitation whose `rights_complete`
 is not true.
 
 | Script | Folder | `quality_kbps` | Pack | Tag |
@@ -267,7 +272,12 @@ folder, `mktemp -d` under `$TMPDIR` outside the repository, is always removed):
    like MP3 (`ID3` or a frame sync), or ends short of its `Content-Length` after every attempt.
    It stops when under 256 MiB of disk would remain, and before the first request when less than
    5 GiB is free. `pack.py recitation` then reads every frame of every file.
-4. `pack.py recitation` and `pack.py verify` (with the P5 counts).
+4. `pack.py recitation`, then `recitation_release.py check-irregular`, then `pack.py verify`
+   (with the P5 counts). The gate parses the irregular-file lines the pack build printed and
+   compares them, file by file, with the folder's `irregular_files`; a file irregular in the
+   folder and not listed, a listed file that is regular, a different shape or a different byte
+   count stops the build, naming each file, before step 6 writes anything to `OUT`. A line it does
+   not know also stops it.
 5. The audio folder is deleted at once, before the output is written.
 6. `recitation_release.py collect` writes the four files; `check-out` refuses anything else,
    in particular any `.mp3`.
@@ -281,6 +291,8 @@ estimate of ten to twenty-five minutes per folder, and the frame walk adds secon
 
 `RECITATION_DRY_BASE=<url>` and `RECITATION_DRY_COUNTS=<file>` (both) replace the download
 address and the counts file, and skip the unit tests, for the script's own test.
+`RECITATION_DRY_IRREGULAR=<file>` then stands in for the committed `irregular_files` list (a JSON
+list of the same items; none when unset), since the synthetic folder is not the real one.
 
 ### `catalogue.sh OUT`
 
