@@ -379,6 +379,7 @@ final class LocalTafsirRepository extends ChangeNotifier
           formatVersion,
         ),
         FileHashMismatch(:final file) => FileHashMismatch(id, file),
+        FontRejected(:final reason) => FontRejected(id, reason),
         SurahHashMismatch(:final surah) => SurahHashMismatch(id, surah),
         TextEncodingRejected(:final surah, :final ayah) => TextEncodingRejected(
           id,

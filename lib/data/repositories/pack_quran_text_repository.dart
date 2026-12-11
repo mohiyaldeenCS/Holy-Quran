@@ -416,8 +416,9 @@ final class PackQuranTextRepository implements QuranTextRepository {
         m++;
       }
     }
-    if (spacesBetween)
+    if (spacesBetween) {
       _expectSpaces(ayah, text, previous?.end ?? 0, text.length);
+    }
   }
 
   /// What lies between [previous] and the span of [kind] at [start]: nothing
@@ -430,7 +431,10 @@ final class PackQuranTextRepository implements QuranTextRepository {
     String kind,
     int start,
   ) {
-    if (previous == null) return _expectSpaces(ayah, text, 0, start);
+    if (previous == null) {
+      _expectSpaces(ayah, text, 0, start);
+      return;
+    }
     if (previous.end == start && !(previous.kind == 'word' && kind == 'mark')) {
       throw PackInconsistent(
         _id,
