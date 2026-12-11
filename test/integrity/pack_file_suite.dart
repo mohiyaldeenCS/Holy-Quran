@@ -2,16 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:holyquran/data/repositories/local_pack_repository.dart';
-import 'package:holyquran/data/services/manifest_signature.dart';
-import 'package:holyquran/data/services/pack_file_service.dart';
 import 'package:holyquran/domain/models/pack_manifest.dart';
 import 'package:holyquran/domain/models/verified_pack.dart';
 import 'package:holyquran/utils/result.dart';
 
 import '../../testing/packs/raw_pack.dart';
 import '../../testing/packs/synthetic_pack.dart' show textFileName;
-import 'pack_integrity_suite.dart' show expectNoProblems;
+import 'pack_integrity_suite.dart' show expectNoProblems, verifyForSuite;
 
 /// A pack of a kind other than text, verified through the production path
 /// and opened by the independent reader, with the text pack its addresses
@@ -31,11 +28,12 @@ final class PackFileUnderTest {
     String directory,
     String fileName, {
     String? textPackDirectory,
+    bool requireSignature = false,
   }) async {
-    final verification = await const LocalPackRepository(
-      files: PackFileService(),
-      signatures: SignatureNotConfigured(),
-    ).verify(directory);
+    final verification = await verifyForSuite(
+      directory,
+      requireSignature: requireSignature,
+    );
     final file = File('$directory/$fileName');
     RawPack? raw;
     Exception? rawError;
@@ -123,6 +121,7 @@ void definePackFileSuite(
   required Map<String, PackFileCheck> checks,
   required Map<String, PackFileCheck> textChecks,
   Future<String?> Function()? textPackDirectory,
+  bool requireSignature = false,
 }) {
   group(description, () {
     PackFileUnderTest? loaded;
@@ -133,6 +132,7 @@ void definePackFileSuite(
         await packDirectory(),
         fileName,
         textPackDirectory: await textPackDirectory?.call(),
+        requireSignature: requireSignature,
       ),
     );
     tearDownAll(() => loaded?.close());
