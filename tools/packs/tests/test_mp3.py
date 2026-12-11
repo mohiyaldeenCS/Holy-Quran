@@ -262,10 +262,6 @@ class RefusalTest(unittest.TestCase):
         self.assert_refused(b"", "no MPEG audio frame", 0)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class MeasureFramesTest(unittest.TestCase):
     """The bit rate of a file is the mean of its audio frames' headers (D-213)."""
 
@@ -311,3 +307,7 @@ class MeasureFramesTest(unittest.TestCase):
         mixed = self.audio(16) + f.frame(version="2", sample_rate=16000, kbps=16, mode="mono")
         with self.assertRaises(PackError):
             measure_frames(mixed)
+
+
+if __name__ == "__main__":
+    unittest.main()
