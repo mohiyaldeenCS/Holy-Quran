@@ -258,6 +258,35 @@ void main() {
     );
   });
 
+  testWidgets('an unlimited repeat has no badge and reads «تكرار بلا نهاية»', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await _pump(
+      tester,
+      _player(
+        _playing(
+          plan: _plan(repeat: const RepeatMode.unlimited(RepeatUnit.ayah)),
+        ),
+      ).viewModel,
+    );
+
+    final button = tester.widget<PlayerButton>(_button(IconName.repeat));
+    expect(button.count, isNull);
+    expect(button.accented, isTrue);
+    expect(button.label, _l10n.playerRepeatUnlimited);
+    expect(find.text(_l10n.playerRepeatUnlimited), findsOneWidget);
+    expect(
+      tester.getSemantics(_button(IconName.repeat)).label,
+      'تكرار بلا نهاية',
+    );
+    expect(
+      tester.widget<PlayerPanel>(find.byType(PlayerPanel)).repeatUnlimited,
+      isTrue,
+    );
+    semantics.dispose();
+  });
+
   testWidgets('hides what the plan does not have', (tester) async {
     await _pump(tester, _player(_playing()).viewModel);
 
@@ -601,6 +630,32 @@ void main() {
         await expectLater(
           find.byType(PlayerScreen),
           matchesGoldenFile('goldens/player_screen_${theme.name}.png'),
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'matches the Screens2 player with an unlimited repeat in the four themes',
+    tags: 'golden',
+    (tester) async {
+      final viewModel = _player(
+        _playing(
+          plan: _plan(
+            repeat: const RepeatMode.unlimited(RepeatUnit.ayah),
+            silence: const Duration(seconds: 2),
+          ),
+          source: _clip,
+          position: const Duration(milliseconds: 3800),
+        ),
+      ).viewModel;
+      for (final theme in ReadingTheme.values) {
+        await _pump(tester, viewModel, theme: theme);
+        await expectLater(
+          find.byType(PlayerScreen),
+          matchesGoldenFile(
+            'goldens/player_screen_unlimited_${theme.name}.png',
+          ),
         );
       }
     },
