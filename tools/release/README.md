@@ -91,8 +91,9 @@ Steps:
    `base_marks.json`). The comparison with Tanzil is a report, not a stop (D-203 (5)).
 4. `flutter test test/integrity --dart-define=HOLYQURAN_PACK_DIR=<work>/packs/hafs-kfgqpc/1`
    on the unsigned pack. It runs **without** `HOLYQURAN_REQUIRE_SIGNATURE`: the
-   signature is made after the script, by the publish job. Run the suite again with
-   that define on the published files when the signature exists.
+   signature is made after the script, by the publish job. The signed check
+   (`--dart-define=HOLYQURAN_REQUIRE_SIGNATURE=true`) is done by the APK script (R2)
+   on the downloaded signed pack before bundling, and nowhere else.
 5. `text_pack.py collect` writes into `OUT` exactly:
 
    | File | What |

@@ -64,6 +64,17 @@ class DescriptionTest(unittest.TestCase):
     def test_the_kfgqpc_url_has_no_query(self):
         self.assertNotIn("?", self.description()["sources"]["text"]["url"])
 
+    def test_every_permission_row_exists_in_the_rights_register(self):
+        register = (TOOLS.parent / "docs" / "content" / "RIGHTS_REGISTER.md").read_text(encoding="utf-8")
+        rows = {line.split("|")[1].strip() for line in register.splitlines() if line.startswith("|")}
+        for source in self.description()["sources"].values():
+            ref = source["licence"]["permission_ref"]
+            name = ref.split("RIGHTS_REGISTER.md: ", 1)[1].split(";")[0]
+            self.assertIn(name, rows, ref)
+
+    def test_a_date_option_without_a_value_prints_usage(self):
+        self.assertEqual(tp.main(["describe", "p", "w", "m", "--date"]), 1)
+
     def test_the_font_is_not_a_source(self):
         self.assertNotIn("uthmanic_hafs_v20.ttf", json.dumps(self.description()))
 

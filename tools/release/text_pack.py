@@ -53,7 +53,7 @@ _TANZIL_LICENCE = {
 }
 _KFGQPC_LICENCE = {
     "text": "Written permission of KFGQPC held by the owner: embedding the text and its font, offline use, copying and sharing ayat, credited as KFGQPC's read.me says (D-203 (6))",
-    "permission_ref": "docs/DECISIONS.md D-203 (6); docs/content/RIGHTS_REGISTER.md: KFGQPC Hafs text and fonts",
+    "permission_ref": "docs/content/RIGHTS_REGISTER.md: Hafs text, riwayat texts, fonts, page fonts; D-203 (6)",
     "allows_export": True,
 }
 
@@ -228,6 +228,8 @@ def collect(packs, out):
 def _option(argv, name, default):
     if name in argv:
         index = argv.index(name)
+        if index + 1 >= len(argv):
+            raise TextPackError("%s needs a value; usage: describe PINS WORK MARKS --date YYYY-MM-DD" % name)
         value = argv[index + 1]
         del argv[index : index + 2]
         return value

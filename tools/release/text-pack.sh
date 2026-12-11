@@ -31,6 +31,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 cd "$ROOT"
 
 [ "$#" -eq 1 ] || fail "usage: bash tools/release/text-pack.sh OUT"
+case "$(cd -- "$(dirname -- "$1")" 2>/dev/null && pwd -P)/$(basename -- "$1")/" in
+  "$ROOT"/*) fail "OUT must be outside the repository" ;;
+esac
 mkdir -p -- "$1"
 OUT="$(cd -- "$1" && pwd -P)"
 case "$OUT/" in "$ROOT"/*) fail "OUT must be outside the repository" ;; esac
@@ -80,7 +83,7 @@ fi
 
 step "3/6 writing build.json from the pins, then building and verifying the pack"
 python3 -I tools/release/text_pack.py describe "$PINS" "$WORK" tools/packs/base_marks.json \
-  --date "$(date -u +%F)" ${DESCRIBE_EXTRA[@]+"${DESCRIBE_EXTRA[@]}"} >/dev/null \
+  --date "$(date -u +%F)" ${DESCRIBE_EXTRA[@]+"${DESCRIBE_EXTRA[@]}"} \
   || fail "cannot write build.json"
 "${PACK[@]}" build --config "$WORK/build.json" \
   --font "$WORK/src/kfgqpc-hafs/font/uthmanic_hafs_v20.ttf" \
@@ -92,8 +95,9 @@ python3 -I tools/release/text_pack.py describe "$PINS" "$WORK" tools/packs/base_
 
 if [ -z "$DRY_RUN" ]; then
   step "4/6 the app's integrity suite on the unsigned pack"
-  # No HOLYQURAN_REQUIRE_SIGNATURE yet: the signature is made after this script
-  # ends, by the publish job. Run the suite again with it on the published files.
+  # No HOLYQURAN_REQUIRE_SIGNATURE here: the pack is unsigned. The signed check
+  # (--dart-define=HOLYQURAN_REQUIRE_SIGNATURE=true) is done by the APK script (R2)
+  # on the downloaded signed pack before bundling, and nowhere else.
   flutter test test/integrity --dart-define=HOLYQURAN_PACK_DIR="$WORK/packs/hafs-kfgqpc/1" \
     || fail "the integrity suite failed on the pack"
 else
