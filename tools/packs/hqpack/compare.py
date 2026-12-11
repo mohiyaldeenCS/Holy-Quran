@@ -22,6 +22,7 @@ from pathlib import Path
 
 from . import digest, kfgqpc, source_checks
 from .errors import PackError, code_point
+from .kfgqpc_divisions import JOZZ_EXCEPTIONS
 from .known_differences import EVERY_AYAH, read_table
 from .tokens import token_spans
 
@@ -140,7 +141,9 @@ def compare(text, metadata, witness, table, trace=None):
             ("page", aya.page, page_of[address], page_differences),
             ("juz", aya.juz, juz_of[address], juz_differences),
         ):
-            if found != expected:
+            if found != expected and not (
+                kind == "juz" and JOZZ_EXCEPTIONS.get(address) == (found, expected)
+            ):
                 problems.append(
                     OrderedDict([("address", label), ("kfgqpc", found), ("tanzil_metadata", expected)])
                 )

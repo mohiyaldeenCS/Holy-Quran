@@ -198,18 +198,20 @@ class KfgqpcDivisionsTest(KfgqpcBuildCase):
             pages = db.execute("SELECT surah, ayah FROM division WHERE kind = 'page' ORDER BY number").fetchall()
         self.assertEqual(pages, [(1, 1), (1, 4), (2, 3), (3, 1)])
 
-    def test_a_juz_number_that_skips(self):
+    def test_a_jozz_that_is_not_the_recorded_juz(self):
         config = self.write_kfgqpc_source(with_field(3, 1, "jozz", lambda juz: juz + 2))
-        self.assert_refused(r"KFGQPC: id 8 \(3:1\) has jozz 4 after jozz 2", config)
+        self.assert_refused(
+            r"KFGQPC: id 8 \(3:1\) has jozz 4, but its juz by the quarter signs is 2", config
+        )
 
     def test_a_count_other_than_the_profile_s(self):
         config = self.write_kfgqpc_source(with_field(3, 1, "page", lambda page: page - 1))
         self.assert_refused("the KFGQPC page values give 3 page units, not 4", config)
 
-    def test_a_juz_that_does_not_start_on_its_quarter_sign(self):
+    def test_a_jozz_that_starts_a_juz_early_outside_d_207(self):
         config = self.write_kfgqpc_source(with_field(1, 4, "jozz", lambda juz: juz + 1))
         self.assert_refused(
-            "KFGQPC: juz 2 starts at 1:4 by the jozz field, but quarter 5 at 2:1 by the quarter signs", config
+            r"KFGQPC: id 4 \(1:4\) has jozz 2, but its juz by the quarter signs is 1", config
         )
 
     def test_a_quarter_sign_that_opens_a_surah(self):

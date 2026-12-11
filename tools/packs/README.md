@@ -196,7 +196,7 @@ it into place, so every verifier check is also a build check.
 | `encoding`, `application_id`, `user_version`, `STRICT`, no WAL, `VACUUM` | `database.py`; verifier: header bytes 18, 19, 36, 56, 60, 68 and the schema through `pragma_table_list` and `pragma_table_xinfo` |
 | Words and marks (D-078, D-083): only U+0020 separates (categories Z and Cc, and the zero-width U+200B and U+2060, are refused); a token with a letter (category L) is a word, any other a mark; UTF-16 offsets; `after_word` | `tokens.py`; the verifier recomputes every span and compares row by row. Format 3 adds presentation spans and joined marks (see "The KFGQPC text path") |
 | P3: a letterless token outside the mark table stops the build | `tokens.spans` with `mark_table.py` |
-| P2: juz, quarters and pages from the metadata; a hizb is every fourth quarter by position | `source_checks.divisions`; refuses a quarter count that is not a multiple of 4. `compare.py` compares the page and the juz of every ayah with the KFGQPC file's `page` and `jozz`, and the metadata's quarter starts with KFGQPC's (the ayat that open with its quarter sign, and the surah openings P-3 accepts); any difference stops |
+| P2: juz, quarters and pages from the metadata; a hizb is every fourth quarter by position | `source_checks.divisions`; refuses a quarter count that is not a multiple of 4. `compare.py` compares the page and the juz of every ayah with the KFGQPC file's `page` and `jozz` (the two reviewed D-207 pairs aside), and the metadata's quarter starts with KFGQPC's (the ayat that open with its quarter sign, and the surah openings P-3 accepts); any difference stops |
 | P4: basmala from the separate field; none for surahs 1 and 9, present elsewhere | `tanzil_text.py` (only on ayah 1); `source_checks.check_structure` with the profile's `without_basmala` |
 | P6: revelation place through a fixed table, others refused; order from the metadata | `source_checks.revelation`: `Meccan` to `makki`, `Medinan` to `madani`; the orders must be 1 to n, each once |
 | D-077: `options` from the source | `options.options_from_url` |
@@ -337,7 +337,399 @@ files must list the same ayat in the same order, and the metadata's juz, quarter
 page lists must be valid points from 1:1, or the command stops before comparing.
 
 The divisions (P2): the page and juz of every ayah (the last metadata start at or
-before it) must equal the KFGQPC `page` and `jozz`. KFGQPC's quarter starts are the
+before it) must equal the KFGQPC `page` and `jozz`, except the two `jozz` pairs of D-207. KFGQPC's quarter starts are the
+ayat that open with U+06DE, and the surah openings P-3 accepts; each ayah that starts
+a quarter in one source only is a quarter difference, reported with both sources'
+quarter starts around it. Without a `quarter_start` rule KFGQPC's quarters are not
+known, and that is a table problem. Tanzil's basmala attribute has no counterpart in
+the KFGQPC table and is not compared.
+
+### The report
+
+JSON, ASCII only: `encode_report` refuses any other byte, so no character of either
+text can be written. Each list has one entry per line. Any one sequence is given as
+at most 8 code points (`compare.SEQUENCE_CAP`), with its full length as a number.
+
+The report still describes the text code point by code point. A `--report` file is
+kept on the owner's machine only: it is never committed, attached to an issue or a
+pull request, or uploaded anywhere. Summaries go elsewhere as counts and addresses.
+The tools never print a Quran character: their output is counts, hashes, paths,
+addresses and `U+XXXX`.
+
+| Key | Holds |
+| --- | --- |
+| `format`, `tanzil`, `kfgqpc`, `table` | `holyquran-kfgqpc-comparison`; the SHA-256 of the Tanzil text and metadata files compared, so an approval made from the report can be tied to the files a pack is built from; the KFGQPC file's registry row, name, version and SHA-256; the table's version and SHA-256 |
+| `ayat`, `rules` | Ayat compared; each rule with how many times it applied |
+| `presentation_problems` | `address`, `rule`, `problem`, and the code points `found`: the two at the ayah's end when P-1 or P-4 fails, the two at its start when P-2 finds the sign without its separator |
+| `table_problems` | Equivalences that did not apply; a table without a `quarter_start` rule |
+| `differences` | Per difference: `address` (`hafs:S:A`), `word` (the D-083 word number in the Tanzil ayah where it begins; 0 before the first word), `in_mark` (it begins in a mark token, after that word), and for `kfgqpc` (after the table) and `tanzil` the `sequence` (capped), its `length`, and up to two code points `before` and `after` |
+| `patterns` | Each distinct KFGQPC-to-Tanzil pair (`kfgqpc`, `tanzil`, capped, with `kfgqpc_length` and `tanzil_length`) with its `count` and its `first` three addresses, by count, then by code points |
+| `page_differences`, `juz_differences` | `address`, the KFGQPC value, the metadata's value |
+| `quarter_differences` | `address`, whether it starts a quarter in KFGQPC (`kfgqpc_quarter_start`) and in the metadata (`tanzil_quarter_start`), and `kfgqpc_quarters` and `tanzil_quarters`: in each source the two quarter starts before the ayah, the one at it if any, and the two after, each as `{"quarter": n, "start": "hafs:S:A"}` |
+| `passed` | True only when every list above is empty |
+
+### In the build, and what stops it
+
+A non-test `hafs` build runs every other check, then the comparison. On any problem
+it refuses with the summary counts and points to `compare` for the report. On a
+pass it still refuses. Manifest format 1 (`docs/CONTENT_PACKS.md`) allows the source
+roles `text` and `edition_map` only and has no field for the table, so neither the
+KFGQPC file nor the table's version can be recorded in the pack. The format is not
+changed here; the lead decides (D-175).
+
+### The P5 counts
+
+`kfgqpc-counts` reads the KFGQPC file alone, against the `hafs` profile (114 surahs,
+6,236 ayat), and writes:
+
+```json
+{
+  "kfgqpc_file": {"registry_row": 2, "name": "hafsData_v2-0.json", "version": "2.0 (update 13.0)", "sha256": "<hex>"},
+  "date": "YYYY-MM-DD",
+  "surahs": {"1": 0, "2": 0},
+  "total": 0
+}
+```
+
+with all 114 surahs. The lead runs it where the KFGQPC file is, and commits the
+result as `testing/reference/kfgqpc-hafs-counts.json`.
+
+## The KFGQPC measurement (B0.2, D-195, D-198)
+
+`kfgqpc-measure` (B0.2, D-195, D-198) reads `hafsData_v2-0.json` through `kfgqpc.py`,
+the font's cmap through `font.py` (the standard-library reader the review page uses,
+not fontTools, D-035), the table for the ayah end, and with `--text` and `--metadata`
+Tanzil's two files. Tokens are the runs between U+0020; empty runs are counted, never
+kept. The Uthmani tokens of an ayah are those of `aya_text` without the ayah-end tail of
+the table's `ayah_end` rule (its separator and the ayah's own number glyph); an ayah
+without that tail is counted under `ayah_end_tail` and tokenised whole. A quarter
+opening (U+06DE U+00A0) that stands before a space is a token of its own.
+
+| Key | Holds |
+| --- | --- |
+| `pause_marks_joined_to_letters` | Tokens holding a mark U+06D6 to U+06DB and a letter (Unicode category L), the ayat that have one, the count per mark, and the tokens that are marks alone |
+| `no_break_spaces` | U+00A0 in `aya_text`: the total, those of the ayah-end tail, those of a quarter opening, and the rest (`elsewhere`) |
+| `missing_from_font` | For `aya_text` and `aya_text_emlaey`, each code point the font's cmap lacks, with its occurrences and ayat |
+| `emlaey_against_uthmani_tokens` | The histogram of emlaey tokens minus Uthmani tokens per ayah, and the ayat that differ |
+| `sajda_sign` | The ayat holding U+06E9, against Tanzil's sajda list when the metadata is given |
+| `tanzil_token_map` | A token-to-token map is not measured: `compare.py` aligns code points and exposes no token map. With `--text`, the histogram of Tanzil tokens minus KFGQPC Uthmani tokens per ayah; where they differ a one-to-one map has a gap |
+
+## The KFGQPC text path (D-195, D-198, D-206)
+
+D-195 makes KFGQPC's Hafs text the base text, and D-198 settles how: the text only
+(Q1), stored as published with its presentation in spans of their own (Q4), and the
+basmala of surah openings taken from 1:1 (Q5). D-203 (5) uses the text as KFGQPC
+publishes it, without a human proofread before release, and makes the comparison
+with Tanzil a report that no longer stops the build (amending Q6); D-203 (6) answers
+Q3: KFGQPC's permission allows embedding the text and its font, offline use, and
+copying and sharing ayat, with the credit of KFGQPC's read.me. Task T2 of that plan
+wrote the path, task T3 made it write the app's text pack format 3 (D-206). The
+divisions come from the KFGQPC file (D-176 (2)); Tanzil's metadata stays the source
+of surah facts and sajdas, and Tanzil's text is the comparison's witness.
+
+### Format 3
+
+`docs/CONTENT_PACKS.md`, "Format version 3", is the app's definition and decides
+(D-206 (3)). The pipeline writes, and its verifier reads:
+
+- `format_version` and `user_version` 3, `kind` `text`: format 2's seven tables,
+  `search_form` among them and left empty (no source of search forms is built yet,
+  task T4), then
+
+  ```sql
+  CREATE TABLE presentation (
+    surah        INTEGER NOT NULL,
+    ayah         INTEGER NOT NULL,
+    number       INTEGER NOT NULL,  -- 1..n per ayah, contiguous, in text order
+    after_word   INTEGER NOT NULL,  -- 0 for the quarter opening; the ayah's last word for its ending
+    start_offset INTEGER NOT NULL,  -- UTF-16 code units into ayah.text, half-open
+    end_offset   INTEGER NOT NULL,
+    PRIMARY KEY (surah, ayah, number),
+    FOREIGN KEY (surah, ayah) REFERENCES ayah(surah, number)
+  ) STRICT, WITHOUT ROWID;
+  ```
+
+- `counts` as format 2's, with `presentations` (the rows of `presentation`) after
+  `marks`, and `search_forms` `{}`.
+- `font`: `family`, `version`, `sha256` and `copyright`, the font's name ID 0
+  (platform 3, encoding 1, language 0x409) copied as the font holds it, or `null`.
+  The font itself is `font.ttf` beside `manifest.json`, the bytes the build was given,
+  outside `files`; `font.sha256` binds it.
+- `sources`: `text` (the KFGQPC file, registry row 2), `edition_map` (Tanzil's
+  metadata, row 4) and, when the build compares, `witness` (Tanzil's text, row 1,
+  build-only: none of its text is stored). The text source's `licence.notice` is the
+  read.me header (below); the witness's is Tanzil's copyright notice, verbatim, and its
+  `options` are those of its URL plus `comparison_sha256`, the SHA-256 of the
+  comparison report's bytes, so that the signed manifest binds the report. A URL that
+  already has that option is refused.
+
+These facts are the pipeline's; `docs/CONTENT_PACKS.md` does not yet say where the
+report's hash is recorded (its format 3 section is on the app's branch, T9).
+
+### What KFGQPC published (`kfgqpc_release.py`)
+
+The build reads the files extracted from `UthmanicHafs_v2-0.zip`, not the zip, so
+the zip's published MD5 and SHA-1 are checked when it is fetched (task R1a's
+`tools/release/sources.json`, not yet on `main`), and the `hafs` build checks each
+file against the SHA-256 of the files of that zip, the values R1a records:
+
+| File | SHA-256 |
+| --- | --- |
+| `hafsData_v2-0.json` | `d2960b3217962e7e4252abdcece67bea3d6b48271e4cd3af45bbbb2dd5c872ca` |
+| `read.me` | `d334f9ad7c70c3a95778509ba7b705b25bcc7a76fea51af135559b93ee60cdb8` |
+| `uthmanic_hafs_v20.ttf` | `d560bbbc7a90a4f4d416d206a5ac48bd8a1ad00273d64d232f16ca54941bd041` |
+
+and the font's family `kfgqpc_hafs_uthmanic _script` (with its space) and version
+`2.0`. A profile's `kfgqpc_as_published` decides this: `hafs` has it, the synthetic
+profile not, so the tests run on synthetic files and one test per pin patches it on.
+
+The read.me is read from the folder of the hafsData file, where the zip publishes it.
+It has no credit sentence, only a header; its first four lines are the credit
+(D-203 (6)), stored as the bytes hold them: from the start of the file to the end of
+the fourth line, the CR LF between the lines kept and the one after the fourth left
+out. Each line must have its form (`-- ` and the data's name; `-- Version: 2.0`;
+`-- Date: YYYY-MM-DD`, a trailing space allowed; `-- Update: 13.0`), or the build
+stops. Nothing is written by the pipeline: the source's name is the description's
+`sources.text.name`, which for a release is row 2's, `KFGQPC developer platform`.
+
+### Spans
+
+- The ayah ends with the `ayah_end` rule's separator, U+00A0 (or, at an address an
+  address-listed rule names, its separator: U+0020 at `hafs:2:286`, P-4), and the
+  glyph of its own number, U+FC00 + n - 1 (P-1). Those two code points are its last
+  presentation span, after its last word. An ayah without them stops the build.
+- An ayah that opens a quarter begins with U+06DE and U+00A0 (P-2); those two are its
+  first presentation span, after word 0. The sign without the separator stops the
+  build.
+- The text between them is split as in format 1, with two differences. U+00A0 is
+  accepted inside a presentation span and nowhere else. And KFGQPC joins a pause mark
+  to the word before it inside one token (the lead's measurement: 4,272 tokens in
+  2,611 ayat, and no pause mark standing alone): a run of `JOINED_MARKS`, the pause
+  marks U+06D6 to U+06DB and the sajda sign U+06E9, that ends a token holding a letter
+  is a mark of its own, cut at its offset with nothing changed or re-spaced; such a
+  mark anywhere else in a word stops the build. Every mark's code points must be in
+  the mark table, as before.
+- So words, marks, presentation spans and the U+0020 between them make up the ayah
+  exactly. A word span may end where a mark span or the ending begins; nothing but
+  U+0020 lies outside the spans.
+- The app shows and copies the text without its presentation spans, and the
+  identity's ayah marker and margin mark stay (D-198 Q4).
+
+### Divisions (`kfgqpc_divisions.py`, D-176 (2))
+
+| Kind | From |
+| --- | --- |
+| `page` | The first ayah of each `page` value of the KFGQPC file; the values run from 1 at 1:1 up by 0 or 1 per ayah |
+| `rub` | Each ayah stored with a quarter-sign opening span, and each first ayah of a surah that Tanzil's metadata lists as a quarter start, since KFGQPC writes no sign there (P-3) |
+| `hizb` | Every fourth quarter (P2) |
+| `juz` | Juz n starts with quarter 8n-7 (every `rub / juz` quarters, which must be a whole number of hizbs), so a juz start is always a hizb start (D-207) |
+
+`jozz` is a checked witness, not a source (D-207): every ayah's `jozz` must equal its
+recorded juz, except at exactly two reviewed addresses, `JOZZ_EXCEPTIONS`: `hafs:3:92`
+(`jozz` 4, recorded 3) and `hafs:9:93` (`jozz` 10, recorded 11). KFGQPC's `jozz` starts
+juz 4 and juz 11 one ayah before its own quarter signs, which put them at 3:93 and 9:93
+(juz 4, hizb 7, quarter 25 and juz 11, hizb 21, quarter 81). The comparison treats the
+same two pairs as no juz difference against Tanzil.
+
+What stops the build: any other `jozz` difference, a page number that skips, a count
+other than the profile's, a quarter sign that opens a surah, and a quarter count that
+is not a whole number of hizbs per juz. The verifier checks the stored side
+independently: every ayah that opens with the quarter sign starts a rub, and every rub
+after a surah's first ayah opens with it.
+
+### The build description
+
+A strict JSON file next to the source files (`config.py`); `synthetic_source.py`
+writes an example. Every key is required and no other is accepted.
+
+| Key | Holds |
+| --- | --- |
+| `id`, `version`, `changelog`, `riwaya`, `edition`, `reviews` | Copied to the manifest. `id` and `version` name the output directories |
+| `sources.text`, `sources.edition_map`, and `sources.witness` for a compared KFGQPC text only | Each: `file` (relative path), `file_sha256` (the SHA-256 the file must have), `registry_row`, `name`, `publisher`, `url`, `version`, `fetched_on`, `trust_grade`, and `licence` with `text`, `permission_ref` and `allows_export`. There is no `notice`: it is taken verbatim from the comment of the source file, and is `null` for a file with none (Tanzil's metadata). `options` come from the query of `url` (every parameter but `agree`), `null` when there is none; they record what the URL holds, so a box left unticked has no key. The edition-map source's `version` must be the `version` attribute of the metadata file's root element. A KFGQPC text's notice is its read.me header (see "The KFGQPC text path") |
+| `mark_table` | Path of the mark table, `{"code_points": ["U+06D6", ...]}`. The real table is B0.4's |
+
+A description whose `sources.text.registry_row` is 2 describes KFGQPC's
+`hafsData_v2-0.json` as the text (see "The KFGQPC text path"): its `file` has that
+published name, its `version` is `2.0 (update 13.0)`, the version `kfgqpc.py` reads,
+and its `url` has no query; KFGQPC's `read.me` lies in the same folder. A `hafs`
+description of it also names the Tanzil text as `sources.witness` (registry row 1,
+its version the one its notice names, its URL Tanzil's download URL).
+`synthetic_source.py --kfgqpc` writes an example (without a witness: the synthetic
+profile does not compare).
+
+The totals a riwaya must reach are in `profiles.py`, not in the description, so a
+description cannot relax them. `riwaya: "synthetic"` is the synthetic source's
+shape and goes with ids that begin with `synthetic-`, and only with them.
+
+## Checks
+
+Every check stops the build with a message naming addresses, numbers and code
+points only. The build then runs the verifier on the finished pack before moving
+it into place, so every verifier check is also a build check.
+
+### PRD §9.4
+
+| §9.4 check | Where |
+| --- | --- |
+| 114 surahs; ayat and words as in the source | `profiles.py`: `hafs` needs 114 surahs and 6,236 ayat (registry row 1), and 30 juz, 60 hizb, 240 rub and 604 pages. `source_checks.check_structure`: the text file's surahs and ayat per surah equal the metadata's `ayas` and `start`. The word and mark rows are counted from the tokens and recounted independently by the verifier |
+| Tanzil compared with KFGQPC character by character under a table of known differences | `compare.py` with `known_differences.json` (B0.2, D-175; see "The KFGQPC comparison"). A `hafs` build of the Tanzil text runs it and refuses on any undocumented difference; it then stops because manifest format 1 cannot record the KFGQPC file. A `hafs` build of the KFGQPC text runs it as a report beside the pack that stops nothing but a presentation problem (D-203 (5), amending D-198 Q6; see "The KFGQPC text path"). The unapproved test copy skips it (below); the synthetic profile does not need it |
+| Displayed text equals pack text | App side (`test/integrity/`). The pipeline's part: every stored text is read back as bytes and compared with the source bytes at its offset |
+| No Unicode normalisation in code | `tests/test_guards.py`: no `normalize` or `casefold` call, no lossy decoding, no tolerant XML parser in the pipeline; every Python file is ASCII, so test data is written as `\u` escapes |
+| Every record points to an existing address | `source_checks.divisions`, `sajdas`, `check_points` (juz, quarter, page, manzil, ruku, sajda, each after the one before); verifier: divisions, sajdas, words and marks, plus `foreign_key_check` |
+| First and last word of each line of the 604 pages | Page packs only; not a text-pack check |
+| Manifest signature and file hash | File size and SHA-256 in the verifier at build time; the source files' SHA-256 against `file_sha256` before reading; the signature through `sign` and `verify-signature` |
+
+### The format and the review (docs/CONTENT_PACKS.md)
+
+| Rule | Where |
+| --- | --- |
+| Values stored byte for byte; no value begins with U+FEFF | `strict_xml.py` keeps each value's offset and length and refuses a leading U+FEFF; `build._read_back` compares the stored bytes with the source bytes; the database and manifest writers refuse a leading U+FEFF again |
+| SQLite 3.37 or later; its version printed | `database.require_sqlite`; `build` prints it |
+| `encoding`, `application_id`, `user_version`, `STRICT`, no WAL, `VACUUM` | `database.py`; verifier: header bytes 18, 19, 36, 56, 60, 68 and the schema through `pragma_table_list` and `pragma_table_xinfo` |
+| Words and marks (D-078, D-083): only U+0020 separates (categories Z and Cc, and the zero-width U+200B and U+2060, are refused); a token with a letter (category L) is a word, any other a mark; UTF-16 offsets; `after_word` | `tokens.py`; the verifier recomputes every span and compares row by row. Format 3 adds presentation spans and joined marks (see "The KFGQPC text path") |
+| P3: a letterless token outside the mark table stops the build | `tokens.spans` with `mark_table.py` |
+| P2: juz, quarters and pages from the metadata; a hizb is every fourth quarter by position | `source_checks.divisions`; refuses a quarter count that is not a multiple of 4. `compare.py` compares the page and the juz of every ayah with the KFGQPC file's `page` and `jozz` (the two reviewed D-207 pairs aside), and the metadata's quarter starts with KFGQPC's (the ayat that open with its quarter sign, and the surah openings P-3 accepts); any difference stops |
+| P4: basmala from the separate field; none for surahs 1 and 9, present elsewhere | `tanzil_text.py` (only on ayah 1); `source_checks.check_structure` with the profile's `without_basmala` |
+| P6: revelation place through a fixed table, others refused; order from the metadata | `source_checks.revelation`: `Meccan` to `makki`, `Medinan` to `madani`; the orders must be 1 to n, each once |
+| D-077: `options` from the source | `options.options_from_url` |
+| D-079: no U+06DE; pause marks and sajda signs present | Whatever the URL says: `source_checks.check_profile_signs` with the profile's `forbidden_code_points` (U+06DE) and `required_code_points` (a pause mark U+06D6 to U+06DB, and U+06E9), over every ayah and basmala. In addition `options.options_from_url` refuses a checkbox option whose value is not `true` before any file is read, and `options.option_problems` checks what the URL says: `sajdah` and `marks` present mean a sign occurs, `rub` absent means U+06DE does not, and `source_checks.check_sajda_signs`, with sajda signs, that the ayat holding U+06E9 are exactly the metadata's sajdas |
+| Notice kept verbatim | The single comment of the text file goes into its `licence.notice` and must name `Version <version>` of the description. The metadata file has no comment: its `licence.notice` is `null`, and a comment, if the file ever has one, is kept verbatim; two are refused. The metadata `version` is the root element's `version` attribute, checked against the description (`source_checks.check_metadata_version`); the text's version is checked in its notice |
+| A code point the font lacks stops the build | `source_checks.check_font_coverage` over every ayah and basmala; the font must be Amiri Quran for the Tanzil text, and KFGQPC's `uthmanic_hafs_v20.ttf`, known by its file name only, for the KFGQPC text (PRD §9.1, text and font are one pair; see "Not done here") |
+| `id` and `version` equal the directory names; strict manifest | Verifier, mirroring `lib/data/models/pack_manifest_json.dart` |
+| A failed build leaves no pack and no partial file | Built in `<out>/.build-*`, moved into place only after the verifier passes; removed on any failure (the output directories it created may stay, empty) |
+
+The font is read once, by `font.py`; the verifier and the build's coverage check
+both use what it read, so font coverage has one implementation. The font's hash,
+family and version are checked independently by the app's integrity suite against
+the pinned font file; the app has no coverage check.
+
+What the verifier adds to the app's checks: it refuses any file in the pack
+directory besides `manifest.json`, `text.sqlite` and `manifest.json.sig`; a
+signature that is not 64 bytes; views, triggers and indexes other than automatic
+ones; and, with `--font`, code points the font lacks.
+
+### Test-copy mode (D-165)
+
+`build --unapproved-test-copy` builds a Hafs pack for the owner's own phone before B0.2
+to B0.4 exist (D-162 (13)). It skips the KFGQPC comparison, and nothing else. It
+refuses `--kfgqpc` and `--table`, so a test copy cannot appear compared: the totals, the Tanzil notice and version, the options, the font
+coverage, the mark check, the read-back, the digests and the independent verifier all
+run as for any pack. It has its own refusals, each a `PackError` (exit 65) before
+anything is written, and each proved by a test:
+
+| Refusal | Where | Test |
+| --- | --- | --- |
+| The flag with an id that does not begin with `unapproved-` | `profiles.profile_for` | `test_profiles.py`, `test_build.py` (`test_the_flag_without_the_prefix`) |
+| The prefix without the flag, for any riwaya | `profiles.profile_for` | `test_profiles.py`, `test_build.py`, `test_cli.py` |
+| The flag for a riwaya other than `hafs` | `profiles.profile_for` | `test_profiles.py`, `test_build.py` (`test_the_flag_for_a_riwaya_other_than_hafs`) |
+| A non-empty `reviews`: a review would present the copy as approved | `build._check_test_copy` | `test_build.py`, `test_cli.py` |
+| An output folder inside a Git working tree: itself or any parent holds `.git` (a folder, or a file in a worktree or a submodule), links followed, so no `git` program is needed | `git_tree.git_tree` | `test_build.py` (folder, file, symbolic link), `test_cli.py` |
+| A plain `hafs` build, and any build without the flag | `build.build_pack` | `test_build.py`, `test_cli.py`: as before |
+
+The totals of the real `hafs` profile are not relaxed: the mode on a source of another
+shape stops at the surah count (`test_every_other_check_still_runs_on_the_real_hafs_profile`).
+The pack carries no marker field, since the manifest accepts none: the `unapproved-`
+id is the marker, and the app will refuse it unless it is told to read a test copy
+(D-163, T1 of `docs/plans/TEST_COPY.md`: not built yet). The mark table comes from the build description, as always; the test copy
+uses `tools/test_copy/provisional_marks.json`. `tools/test_copy/` holds the owner's
+script and steps (`tools/test_copy/README.md`). `sign` and `verify-signature` take PEM
+keys through OpenSSL and need no change for it.
+
+The tests cannot build a real Hafs pack: they patch the `hafs` profile with the
+synthetic source's totals (`tests/build_support.hafs_shaped_profiles`) and use the
+synthetic source. No real Quran text or metadata is in the repository or fetched by
+any test.
+
+## The KFGQPC comparison (B0.2, B0.3, D-175, D-177)
+
+PRD 9.4: a `hafs` pack is approved only if the Tanzil text equals the KFGQPC Hafs
+text character by character, except for differences listed in a documented table;
+P2: the page of every ayah agrees between the two sources. The comparison also
+reports the juz of every ayah and the quarter starts. The owner decided (D-176) that
+pages, juz and quarters will come from the KFGQPC file; the build still takes them
+from Tanzil's metadata until a manifest change after his reciter's review, and a
+disagreement still fails the comparison either way. The KFGQPC file is a
+witness. Nothing of it reaches a pack.
+
+### Inputs
+
+- The Tanzil text XML and `quran-data.xml`, read by the same readers as `build`.
+- `hafsData_v2-0.json` from `UthmanicHafs_v2-0.zip`, KFGQPC Hafs update 2.0 (read.me:
+  "Version: 2.0, Date: 2022-09-07, Update: 13.0"), under that name, exactly as
+  published: UTF-8 without a BOM (its first bytes are `5B 0A 09`; the CSV of the same
+  zip is the file with the BOM). A file that begins with a BOM is not the published
+  form and is refused. `kfgqpc.py` reads
+  `id`, `jozz`, `page`, `sura_no`, `aya_no` and `aya_text`. It type-checks
+  `sura_name_en`, `sura_name_ar`, `line_start`, `line_end` and `aya_text_emlaey`
+  but does not compare them. The report records the file's SHA-256, registry
+  row 2 and version "2.0 (update 13.0)". The published MD5 and SHA-1 are of the
+  zip; whoever extracts the JSON checks them first. A file whose first bytes are not
+  `[`, a line feed and a tab is not the published form and is refused.
+- `known_differences.json`, the table.
+
+### The table
+
+ASCII only, strict JSON: `{"format": "holyquran-known-differences", "version": n,
+"rules": [...]}`. Every rule has `id`, `kind`, `code_points` (each written `U+XXXX`),
+`applies_to`, `reason`, `approved_by` and `date`; nothing else.
+
+| Kind | `applies_to` | `code_points` | What the comparison does |
+| --- | --- | --- | --- |
+| `presentation` | `ayah_end` | `separator`, `first_number_glyph` | Checks that the KFGQPC ayah n ends with the separator and the code point `first_number_glyph + n - 1`, then removes both. Any other ending is a problem, and the ending is then left in place, so it also shows as a difference |
+| `presentation` | a sorted list of `hafs:S:A`, each listed by one such rule at most | `separator`, a space character (Unicode category Zs; anything else is refused when the table is read) | At the listed ayat only, the `ayah_end` rule's separator is this one instead; the number glyph is checked as `ayah_end` checks it. A listed ayah that ends otherwise, including with the usual separator, is a problem. Needs the `ayah_end` rule and a separator other than its own |
+| `presentation` | `quarter_start` | `sign`, `separator` | Removes the sign and the separator where both open an ayah. An ayah that opens with the sign is a KFGQPC quarter start; the sign without the separator after it is a problem and is left in place. The sign and separator anywhere else in an ayah are not removed, so they show as a difference |
+| `presentation` | `surah_opening_quarter_start` | `sign` (the `quarter_start` rule's) | At the first ayah of a surah that the metadata lists as a quarter start, accepts that KFGQPC carries no sign and counts the ayah as a KFGQPC quarter start. A first ayah of a surah that opens with the sign is a problem. Applies nowhere else. Needs the `quarter_start` rule |
+| `equivalence` | `every_ayah`, or a sorted list of `hafs:S:A` | `kfgqpc` (a non-empty sequence), `tanzil` (a sequence, possibly empty) | On the KFGQPC side, after presentation, rewrites each occurrence of the KFGQPC sequence as the Tanzil sequence, in one pass from left to right. At each position the first listed rule that matches wins, and rewritten code points are not matched again. A rule that applies in no ayah, or not in one of its listed ayat, is a problem |
+
+Version 2 ships four presentation rules and no equivalence rule:
+
+- P-1 (`ayah_end`) and P-2 (`quarter_start`), approved by `lead (presentation,
+  D-175)`, from KFGQPC's read.me ("Adding non-breaking space before aya mark",
+  "Adding Aya mark as Symbol", "Adding non-breaking space after jozz/hizb symbol")
+  and from D-079, which keeps U+06DE out of the base text.
+- P-3 (`surah_opening_quarter_start`) and P-4 (`["hafs:2:286"]`, separator U+0020),
+  approved by `lead (presentation, D-177)`, from the lead's run on the real files:
+  42 quarter starts that open a surah carry no U+06DE in KFGQPC, and 2:286 ends with
+  U+0020 before its number glyph U+FD1D (the read.me lists "Fixing the Aya Mark in
+  Sura number 2 (Al-Baqarah) Aya 286"). P-4 names that one address.
+
+P-3 takes Tanzil's word for the 42 surah-opening quarter starts: KFGQPC marks none
+of them, so the comparison cannot confirm or refute them, and a quarter that opens a
+surah in KFGQPC's mushaf but not in Tanzil's metadata is not seen either. The
+reciter's review of the divisions (D-176) has to check those 42 itself.
+
+The tests use the shipped table without P-4, which names an ayah the synthetic text
+does not have; a listed address outside the text stops the comparison.
+
+**Adding an equivalence rule.** The orthographic differences between the two files
+(for example KFGQPC's U+06E1 where Tanzil has another sukun form, or Tanzil's U+06DF)
+are not for the pipeline or the lead to decide. The lead runs `compare`. The owner
+and his proofreader read the `patterns` of the report, in the mushaf where needed,
+and approve each one. Then, for each approved pattern:
+
+1. Add a rule with a new `id`, `kind: "equivalence"`, the two sequences exactly as
+   the report gives them, `applies_to` as narrow as the approval (the listed
+   addresses, or `every_ayah` only if the approval covers every ayah), the
+   `reason`, `approved_by` naming the people who approved it, and the `date`.
+2. Raise `version` by one.
+3. Run `compare` again: the pattern must be gone and the rule must be applied. Record
+   the new version and SHA-256 with the approval (D-175).
+
+The reader refuses an equivalence whose `approved_by` begins with "lead". That only
+catches a slip; the safeguard is the review of the table's change and the approval
+recorded with D-175.
+
+### Comparing
+
+Per ayah: P-1 (P-4 at its address), then P-2 and P-3, then the equivalences, then
+`difflib.SequenceMatcher` (no junk heuristic) over the code points of the two sides.
+Nothing is normalised or trimmed: white space before or after `aya_text`, U+00A0
+included, is a difference. Canonically equivalent orders are a difference. The two
+files must list the same ayat in the same order, and the metadata's juz, quarter and
+page lists must be valid points from 1:1, or the command stops before comparing.
+
+The divisions (P2): the page and juz of every ayah (the last metadata start at or
+before it) must equal the KFGQPC `page` and `jozz`, except the two `jozz` pairs of D-207. KFGQPC's quarter starts are the
 ayat that open with U+06DE, and the surah openings P-3 accepts; each ayah that starts
 a quarter in one source only is a quarter difference, reported with both sources'
 quarter starts around it. Without a `quarter_start` rule KFGQPC's quarters are not

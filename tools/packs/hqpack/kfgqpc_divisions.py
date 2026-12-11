@@ -1,13 +1,18 @@
 """The divisions of a KFGQPC text from the KFGQPC file (D-176 (2)).
 
-Juz and page start at the first ayah of each `jozz` and `page` value. A
-quarter starts at each ayah the file opens with the quarter sign, which the
-build stores as a presentation span, and at each first ayah of a surah that
-Tanzil's metadata lists as a quarter start: KFGQPC writes no sign there (P-3).
-A hizb is every fourth quarter (P2). The juz starts must fall on the quarter
-starts every `rub / juz` quarters, so quarter 1 starts at 1:1 with juz 1; any
-disagreement stops the build, as does a number that skips, a count other
-than the profile's, or a quarter sign that opens a surah.
+Page starts at the first ayah of each `page` value. A quarter starts at each
+ayah the file opens with the quarter sign, which the build stores as a
+presentation span, and at each first ayah of a surah that Tanzil's metadata
+lists as a quarter start: KFGQPC writes no sign there (P-3). A hizb is every
+fourth quarter (P2), and juz n starts with quarter 8n-7, i.e. every
+`rub / juz` quarters (D-207); that number must be a whole number of hizbs, so a
+juz start is always a hizb start.
+
+The file's `jozz` is a witness, not a source: every ayah's `jozz` must equal
+its recorded juz, except at the two reviewed addresses of D-207, where KFGQPC
+starts juz 4 and juz 11 one ayah earlier than its own quarter signs do. Any
+other difference stops the build, as does a page number that skips, a count
+other than the profile's, or a quarter sign that opens a surah.
 """
 
 from __future__ import annotations
@@ -17,8 +22,10 @@ from .profiles import DIVISION_KINDS
 
 _QUARTERS_PER_HIZB = 4
 _SIGNS_AND_OPENINGS = "the KFGQPC quarter signs and the metadata's surah-opening quarters"
+# D-207: address -> (the file's jozz, the recorded juz), reviewed one by one.
+JOZZ_EXCEPTIONS = {(3, 92): (4, 3), (9, 93): (10, 11)}
 _ORIGIN = {
-    "juz": "the KFGQPC jozz values",
+    "juz": _SIGNS_AND_OPENINGS,
     "hizb": _SIGNS_AND_OPENINGS,
     "rub": _SIGNS_AND_OPENINGS,
     "page": "the KFGQPC page values",
@@ -38,7 +45,7 @@ def kfgqpc_divisions(profile, ayat, quarter_signed, metadata):
             )
     quarters = sorted(set(quarter_signed) | set(surah_openings))
     starts = {
-        "juz": _starts(ayat, "jozz", lambda aya: aya.juz),
+        "juz": quarters[:: _quarters_per_juz(profile)],
         "hizb": quarters[::_QUARTERS_PER_HIZB],
         "rub": quarters,
         "page": _starts(ayat, "page", lambda aya: aya.page),
@@ -49,7 +56,7 @@ def kfgqpc_divisions(profile, ayat, quarter_signed, metadata):
                 "%s give %d %s units, not %d"
                 % (_ORIGIN[kind], len(starts[kind]), kind, profile.divisions[kind])
             )
-    _check_juz_on_quarters(profile, starts["juz"], quarters)
+    _check_jozz(ayat, starts["juz"])
     return [
         (kind, number, surah, ayah)
         for kind in DIVISION_KINDS
@@ -72,11 +79,25 @@ def _starts(ayat, field, value):
     return starts
 
 
-def _check_juz_on_quarters(profile, juz_starts, quarters):
+def _quarters_per_juz(profile):
     per_juz = profile.divisions["rub"] // profile.divisions["juz"]
-    for number, (juz, quarter) in enumerate(zip(juz_starts, quarters[::per_juz]), 1):
-        if juz != quarter:
+    if per_juz % _QUARTERS_PER_HIZB or per_juz * profile.divisions["juz"] != profile.divisions["rub"]:
+        raise PackError(
+            "the profile's %d quarters do not make %d juz of whole hizbs"
+            % (profile.divisions["rub"], profile.divisions["juz"])
+        )
+    return per_juz
+
+
+def _check_jozz(ayat, juz_starts):
+    """Every ayah's `jozz` against its recorded juz, D-207's two exceptions aside."""
+    recorded = 0
+    for aya in ayat:
+        address = (aya.surah, aya.number)
+        while recorded < len(juz_starts) and juz_starts[recorded] <= address:
+            recorded += 1
+        if aya.juz != recorded and JOZZ_EXCEPTIONS.get(address) != (aya.juz, recorded):
             raise PackError(
-                "KFGQPC: juz %d starts at %d:%d by the jozz field, but quarter %d at %d:%d by the quarter signs"
-                % ((number,) + juz + ((number - 1) * per_juz + 1,) + quarter)
+                "KFGQPC: id %d (%d:%d) has jozz %d, but its juz by the quarter signs is %d"
+                % (aya.id, aya.surah, aya.number, aya.juz, recorded)
             )
