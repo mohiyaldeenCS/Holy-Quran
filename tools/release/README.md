@@ -118,3 +118,85 @@ allow-list including a `.ttf`, a zip, a link and a changed file) and
 `tests/test_text_pack_script.py` (the whole script on the synthetic sources: exactly
 the five files, same bytes twice, the work folder gone, a source that fails stops it
 and leaves `OUT` empty).
+
+## `apk.sh`: the first APK with the signed base pack (R2, D-206)
+
+```
+bash tools/release/apk.sh OUT
+```
+
+Builds the pre-release APK with the pack `hafs-kfgqpc` 1 bundled. `OUT` must be
+missing or empty and outside the repository. The lead runs it with
+`dispatch_release`: script `apk.sh`, tag `apk-0.1.0`, pre-release. It writes into
+`OUT` exactly `holyquran-0.1.0.apk` and `holyquran-0.1.0.apk.sha256` (no
+`to-sign.txt`: nothing in it is signed by the publish job). The pack, its font
+and the KFGQPC zip are never written to `OUT`; the script refuses them.
+
+**The APK is signed with the debug key.** `android/app/build.gradle.kts` has no
+release signing config, so `flutter build apk --release` uses the debug key. That
+is acceptable for this pre-release, installed on the owner's phone; store signing
+keys are the owner's (O-11) and are not added here. This signature is Android's
+and has nothing to do with the pack key. The build passes `--build-name=0.1.0
+--build-number=1` so the APK's version matches its file name.
+
+### The K1 dependency
+
+The script needs two things that K1 provides, and stops without them:
+
+1. `tools/release/base_pack.json`, the pin: `tag` (`text-hafs-kfgqpc-1`), `id`,
+   `version` and `manifest_sha256`, the SHA-256 of the signed manifest published in
+   that Release. It holds a placeholder until K1 pins the hash; the script then stops
+   at once with "K1 not done".
+2. The Release's public key (`pack-signing-public-key.b64`) in `manifestPublicKeys`
+   of `lib/config/signing_keys.dart`. Until then step 7 (the integrity suite with the
+   signature required) fails, which is correct.
+
+### Steps
+
+1. The unit tests of `tools/release`; any failure stops.
+2. `apk_pack.py pin` reads the pin file and refuses a placeholder or malformed hash.
+3. `apk_pack.py download` fetches the pack's assets and their `.sig`, `SHA256SUMS`
+   and the key from `https://github.com/mohiyaldeenCS/Holy-Quran/releases/download/<tag>/<name>`
+   (public addresses, no token). `apk_pack.py verify` then checks: the manifest's
+   SHA-256 against the pin; format 3 text pack for the pinned id and version; the text
+   sqlite against `files[0]` of the manifest; `SHA256SUMS` against the three files it
+   lists; the comparison report against the hash the manifest binds; both signatures
+   are 64 bytes and verify (with `openssl`) under the Release's key. That last check
+   only shows the Release is consistent: the trust anchor is the app's embedded key,
+   checked in step 7.
+4. `fetch_sources.py` re-fetches the KFGQPC zip; the font member's SHA-256 is checked
+   against the manifest's `font.sha256` (D-206 (2): the font is never committed or a
+   loose Release asset).
+5. `apk_pack.py assemble` builds a pack folder in the work folder with exactly the
+   four files the app reads: `manifest.json`, `manifest.json.sig`, `text.sqlite`,
+   `font.ttf`.
+6. The folder is copied to `assets/packs/hafs-kfgqpc/1/` and one line,
+   `- assets/packs/hafs-kfgqpc/1/`, is added to `flutter: assets:` of `pubspec.yaml`
+   (`apk_pack.py pubspec-add`). It refuses unless that is exactly one insertion: the
+   line already present, no `flutter:` or `assets:` (or more than one), or no entries
+   in the list. `assets/packs/` is ignored by Git. Both changes are in the runner's
+   checkout only: a trap puts `pubspec.yaml` back byte for byte and removes the folder
+   on success and on failure, and the script checks that nothing it touched is staged.
+7. `flutter test test/integrity --dart-define=HOLYQURAN_PACK_DIR=<abs pack folder>
+   --dart-define=HOLYQURAN_REQUIRE_SIGNATURE=true`.
+8. `flutter build apk --release --dart-define=HOLYQURAN_BASE_PACK=hafs-kfgqpc/1`.
+9. `apk_pack.py check-apk`: the APK holds the four pack files, byte for byte, and no
+   other pack asset. Then the checkout is restored.
+10. `apk_pack.py collect` writes the two files into `OUT`; `check-out` refuses
+    anything else, any `.ttf`, `.zip`, `.sqlite` or `manifest.json`.
+
+The script stops at the first failure with its reason and empties `OUT`; the work
+folder (`mktemp -d`, never inside the repository) is always removed.
+
+`APK_DRY_RUN=<folder>` runs steps 2, 3 (from `release/`), 4 (from `src/`), 5, 6, 9
+and 10 on synthetic files, skipping the unit tests, the network, the integrity suite
+and the build. The folder holds `base_pack.json`, `release/`, `src/`,
+`app/pubspec.yaml` and `app.apk`; the dry run edits `app/`, never the repository's
+`pubspec.yaml` or `assets/`. `tests/apk_support.py` makes such a folder with a
+throwaway Ed25519 key (`openssl`).
+
+Tests (no network beyond a local HTTP server): `tests/test_apk_pack.py` (the pin, the
+pubspec helper, the Release checks, the download, the assembled pack, the APK and the
+`OUT` allow-list) and `tests/test_apk_script.py` (the whole script on the synthetic
+folder: exactly the two files, same bytes twice, `pubspec.yaml` and the pack folder
+back as before, each refusal leaves `OUT` empty).

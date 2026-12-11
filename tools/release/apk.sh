@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+# Builds the first APK, with the signed KFGQPC base text pack bundled (R2, D-206).
+#
+#   bash tools/release/apk.sh OUT
+#
+# Called by .github/workflows/release.yml from the repository root, without
+# secrets. OUT is missing or empty and ends up holding exactly
+# holyquran-0.1.0.apk and holyquran-0.1.0.apk.sha256. The APK is signed with the
+# debug key (android/app/build.gradle.kts): store signing keys are the owner's.
+# The pack and the KFGQPC font are never written to OUT. See tools/release/README.md.
+#
+# APK_DRY_RUN=<folder> runs the same steps with the network, the integrity suite
+# and the Flutter build replaced by files in the folder, for the script's own test
+# (tools/release/tests/test_apk_script.py): base_pack.json, release/ (the
+# Release's files), src/ (as fetch_sources.py writes it), app/pubspec.yaml and
+# app.apk. The dry run touches app/, never the repository's pubspec.yaml or assets.
+
+set -euo pipefail
+export PYTHONDONTWRITEBYTECODE=1
+
+fail() {
+  echo "apk: $*" >&2
+  exit 1
+}
+
+step() {
+  echo "apk: $*"
+}
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+
+[ "$#" -eq 1 ] || fail "usage: bash tools/release/apk.sh OUT"
+# Resolved from the caller's folder, before any cd, and without creating anything.
+OUT="$(realpath -m -- "$1")"
+case "$OUT/" in "$ROOT"/*) fail "OUT must be outside the repository" ;; esac
+cd "$ROOT"
+mkdir -p -- "$OUT"
+OUT="$(cd -- "$OUT" && pwd -P)"
+case "$OUT/" in "$ROOT"/*) fail "OUT must be outside the repository" ;; esac
+[ -z "$(ls -A -- "$OUT")" ] || fail "OUT is not empty: $OUT"
+
+DRY_RUN="${APK_DRY_RUN:-}"
+PIN=tools/release/base_pack.json
+PUBSPEC="$ROOT/pubspec.yaml"
+PACKS_ASSETS="$ROOT/assets/packs"
+HELPER=(python3 -I tools/release/apk_pack.py)
+if [ -n "$DRY_RUN" ]; then
+  DRY_RUN="$(cd -- "$DRY_RUN" && pwd -P)" || fail "APK_DRY_RUN is not a folder"
+  PIN="$DRY_RUN/base_pack.json"
+  PUBSPEC="$DRY_RUN/app/pubspec.yaml"
+  PACKS_ASSETS="$DRY_RUN/app/assets/packs"
+fi
+
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/apk.XXXXXX")"
+case "$WORK/" in "$ROOT"/*) rm -rf -- "$WORK"; fail "the work folder would be inside the repository" ;; esac
+
+PUBSPEC_SAVED=""
+PACKS_ROOT_MADE=0
+PACK_FOLDER=""
+
+# Puts the checkout back as it was: pubspec.yaml byte for byte, the bundled pack
+# gone. Safe to run twice; it never removes anything it did not make.
+restore() {
+  if [ -n "$PUBSPEC_SAVED" ] && [ -f "$PUBSPEC_SAVED" ]; then
+    cp -p -- "$PUBSPEC_SAVED" "$PUBSPEC"
+  fi
+  if [ -n "$PACK_FOLDER" ]; then
+    rm -rf -- "${PACKS_ASSETS:?}/${PACK_FOLDER:?}"
+    rmdir -- "$PACKS_ASSETS/${PACK_FOLDER%%/*}" 2>/dev/null || true
+    PACK_FOLDER=""
+  fi
+  if [ "$PACKS_ROOT_MADE" -eq 1 ]; then
+    rmdir -- "$PACKS_ASSETS" 2>/dev/null || true
+    PACKS_ROOT_MADE=0
+  fi
+}
+
+finish() {
+  status=$?
+  restore
+  rm -rf -- "$WORK"
+  if [ "$status" -ne 0 ]; then
+    # A half-written OUT must never be published.
+    find "$OUT" -mindepth 1 -delete 2>/dev/null || true
+    echo "apk: stopped; nothing was left in OUT" >&2
+  fi
+}
+trap finish EXIT
+
+if [ -z "$DRY_RUN" ]; then
+  step "1/10 unit tests of tools/release"
+  python3 -m unittest discover -s tools/release/tests -t tools/release || fail "tools/release tests failed"
+else
+  step "1/10 unit tests skipped (dry run)"
+fi
+
+step "2/10 reading the pin of the signed base pack"
+PIN_TEXT="$("${HELPER[@]}" pin "$PIN")" || fail "the pin file is not usable: $PIN"
+{
+  read -r PIN_TAG
+  read -r PIN_ID
+  read -r PIN_VERSION
+  read -r _
+} <<<"$PIN_TEXT"
+PACK_FOLDER_NAME="$PIN_ID/$PIN_VERSION"
+[ ! -e "$PACKS_ASSETS/$PIN_ID" ] || fail "$PACKS_ASSETS/$PIN_ID already exists; nothing of it would be removed safely"
+
+mkdir -p -- "$WORK/release"
+if [ -z "$DRY_RUN" ]; then
+  step "3/10 downloading release $PIN_TAG and checking it against the pin"
+  "${HELPER[@]}" download "$PIN" "$WORK/release" || fail "the release files could not be downloaded"
+else
+  step "3/10 copying the synthetic release (dry run)"
+  cp -R -- "$DRY_RUN/release/." "$WORK/release/" || fail "cannot copy the synthetic release"
+fi
+"${HELPER[@]}" verify "$PIN" "$WORK/release" || fail "the downloaded release is not the pinned, signed pack"
+
+if [ -z "$DRY_RUN" ]; then
+  step "4/10 fetching the KFGQPC zip for the font"
+  python3 -I tools/release/fetch_sources.py "$WORK/src" || fail "a pinned source did not match; nothing was built"
+else
+  step "4/10 copying the synthetic font source (dry run)"
+  cp -R -- "$DRY_RUN/src" "$WORK/src" || fail "cannot copy the synthetic sources"
+fi
+
+step "5/10 assembling the pack folder: manifest, signature, text, font"
+"${HELPER[@]}" assemble "$PIN" "$WORK/release" "$WORK/src" "$WORK/pack" \
+  || fail "the pack could not be assembled"
+
+step "6/10 placing it under assets/packs and listing it in pubspec.yaml (this checkout only)"
+[ -f "$PUBSPEC" ] || fail "no pubspec.yaml at $PUBSPEC"
+PUBSPEC_SAVED="$WORK/pubspec.saved"
+cp -p -- "$PUBSPEC" "$PUBSPEC_SAVED"
+"${HELPER[@]}" pubspec-add "$PIN" "$PUBSPEC" || fail "pubspec.yaml was not changed"
+[ -d "$PACKS_ASSETS" ] || PACKS_ROOT_MADE=1
+PACK_FOLDER="$PACK_FOLDER_NAME"
+mkdir -p -- "$PACKS_ASSETS/$PIN_ID"
+cp -R -- "$WORK/pack" "$PACKS_ASSETS/$PACK_FOLDER_NAME" || fail "cannot place the pack"
+"${HELPER[@]}" check-bundled "$PIN" "$PUBSPEC" "$PACKS_ASSETS/$PACK_FOLDER_NAME" \
+  || fail "the bundle is not in place"
+
+if [ -z "$DRY_RUN" ]; then
+  step "7/10 the app's integrity suite on the bundled pack, signature required"
+  flutter test test/integrity \
+    --dart-define=HOLYQURAN_PACK_DIR="$PACKS_ASSETS/$PACK_FOLDER_NAME" \
+    --dart-define=HOLYQURAN_REQUIRE_SIGNATURE=true \
+    || fail "the integrity suite failed on the signed pack; is the Release's public key in manifestPublicKeys (K1)?"
+
+  step "8/10 flutter build apk --release"
+  APK_BUILT="$ROOT/build/app/outputs/flutter-apk/app-release.apk"
+  rm -f -- "$APK_BUILT"
+  # The release build is signed with the debug key (android/app/build.gradle.kts).
+  flutter build apk --release --dart-define=HOLYQURAN_BASE_PACK="$PACK_FOLDER_NAME" \
+    --build-name=0.1.0 --build-number=1 \
+    || fail "the Flutter build failed"
+else
+  step "7/10 integrity suite skipped (dry run)"
+  step "8/10 flutter build skipped (dry run)"
+  APK_BUILT="$DRY_RUN/app.apk"
+fi
+
+step "9/10 checking that the APK holds the verified pack, then putting the checkout back"
+"${HELPER[@]}" check-apk "$PIN" "$APK_BUILT" "$PACKS_ASSETS/$PACK_FOLDER_NAME" \
+  || fail "the APK does not hold exactly the verified pack"
+restore
+cmp -s -- "$PUBSPEC_SAVED" "$PUBSPEC" || fail "pubspec.yaml was not restored"
+[ ! -e "$PACKS_ASSETS/$PIN_ID" ] || fail "the bundled pack was not removed"
+if [ -n "$(git diff --cached --name-only -- pubspec.yaml assets/packs)" ]; then
+  fail "a file this script touched is staged; nothing of it may be committed"
+fi
+
+step "10/10 writing the APK and its checksum into OUT"
+"${HELPER[@]}" collect "$APK_BUILT" "$OUT" || fail "cannot collect the output"
+
+step "done: $(ls "$OUT" | tr '\n' ' ')"
