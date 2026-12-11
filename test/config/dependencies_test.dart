@@ -19,6 +19,7 @@ import 'package:holyquran/config/providers/user_data_providers.dart';
 import 'package:holyquran/config/providers/user_database_providers.dart';
 import 'package:holyquran/data/repositories/app_settings_repository.dart';
 import 'package:holyquran/data/repositories/bookmark_repository.dart';
+import 'package:holyquran/data/repositories/catalogue_repository.dart';
 import 'package:holyquran/data/repositories/category_repository.dart';
 import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/data/repositories/integrity_log_repository.dart';
@@ -81,9 +82,9 @@ void main() {
     ]);
   });
 
-  test('builds without a base pack or a catalogue, providing the user '
+  test('builds without a base pack, providing the user '
       'database, the settings, the user data and the services that need '
-      'none of them', () async {
+      'none of it', () async {
     final support = useTemporaryApplicationSupport();
     late Dependencies provided;
     final providers = await buildDependencies(
@@ -104,6 +105,7 @@ void main() {
       Provider<FreeSpaceService>,
       Provider<DownloadService>,
       ListenableProvider<PackInstallRepository>,
+      ListenableProvider<CatalogueRepository>,
       ListenableProvider<BookmarkRepository>,
       ListenableProvider<NoteRepository>,
       ListenableProvider<TagRepository>,

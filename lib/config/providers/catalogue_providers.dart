@@ -16,15 +16,12 @@ import 'package:holyquran/data/services/manifest_signature.dart';
 import 'package:holyquran/data/services/pack_file_service.dart';
 import 'package:holyquran/data/services/recitation_file_store.dart';
 
-/// Provides the [CatalogueRepository] once the catalogue is configured;
-/// until then there is nothing to fetch and the area provides nothing. The
-/// recitations it lists follow.
+/// Provides the [CatalogueRepository] over the catalogue address, and the
+/// recitations it lists.
 Future<void> catalogueProviders(Dependencies dependencies) async {
-  if (catalogueUrl case final url?) {
-    dependencies.provideListenable<CatalogueRepository>(
-      catalogueRepository(url),
-    );
-  }
+  dependencies.provideListenable<CatalogueRepository>(
+    catalogueRepository(catalogueUrl),
+  );
   provideRecitations(dependencies);
 }
 
