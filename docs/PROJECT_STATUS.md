@@ -8,7 +8,7 @@ corrected first.
 
 | | |
 | --- | --- |
-| Updated | 2026-12-11 (lead cycle 3) |
+| Updated | 2026-12-11 (lead cycle 4) |
 | Phase | 1 — opened before Gate 0's content items by the owner (D-099). Phase 0's engineering is merged |
 | Stream A — app | Phase 1 runs as the 40 tasks of `docs/plans/PHASE1.md`. **All 40 merged** (P1-35 as #91, 2026-11-09), of which 20 are partial (P1-12, P1-14, P1-15, P1-17, P1-22 to P1-34, P1-36, P1-37, P1-40). The composition root is wired (#72, D-151). **A local test copy with real text runs on the owner's phone (`HANDOFF.md` section 0); no real content is in `main` or any APK built from it** |
 | Stream B — content | In progress, by the planning session and the owner |
@@ -432,6 +432,14 @@ Stream B: the owner is extracting book 466. B0.11 (the pack pipeline) is on `mai
 (D-098).
 
 ## Next actions — stream A (the implementing account)
+
+**Lead cycle 4, 2026-12-11 (autonomous lead, D-203).** Ledger at the start: $113.86 of $199 spent. The lead's own cycle cap ($15) is reserved apart from the agents' runs.
+- **Records:** #154 (cycle 3's records) was behind `main` and was closed; its commits are in this cycle's records branch `lead/records-48772023150`. **Rule from now on:** the lead's last step in a cycle is `git fetch origin && git merge origin/main` into its records branch, so the records pull request opens level with `main`; the next cycle merges it before any other merge.
+- Merged: #153 (`22a1a4b`, R2 `tools/release/apk.sh` + K1; review READY run 48770304439, which ran the real script: integrity suite with the signature required, release APK 71.2 MB, the four pack files inside byte for byte), #152 (`584c1df`, A1 `pack.py recitation` and `pack.py catalogue` with D-213's measured rate; final review READY run 48774440855 measured seven real Minshawi mujawwad files: 1:1 and 2:255 at 128, 4:8 VBR 182, 42:27 129, the rest 192).
+- **Run 2 done:** Release `apk-0.1.0` (release run 48774560849; the first try, 48772347710, failed in under two minutes, most likely because it started before the merge reached `main`): `holyquran-0.1.0.apk` (71,246,448 bytes, SHA-256 `e1e8c5d9…27a5`) and its `.sha256`. Debug-signed (D-214). The Arabic phone check list is in #130. Phone checks pending: KFGQPC sizes and line heights, the ayah marker's 0.5em placement, « » in the copy preview, the sources screen.
+- Decided: D-214 (R2 and K1: debug-signed pre-releases until O-11; the release manifest fixture as an exception to D-030). D-213 (3) applied to `docs/CONTENT_PACKS.md` and `docs/PACK_CATALOGUE.md`.
+- In flight: A3 (`agent/a3-recitation-streaming`: no production change was needed; a loopback end-to-end test of catalogue, pack install, ayah resolution, downloads and engine events; review READY run 48777023562, its test findings being fixed), A2 (`agent/a2-recitation-release`: `recitation-*.sh`, `catalogue.sh`), T4 (`agent/t4-search-forms`: emlaey search forms, pack version 2), `agent/pack-read-followups` (the read-time token rule as strict as the suite; a font failure type; `supportedPackFormatVersion`; the font cache by pack).
+- UI gaps found by A3 (no task yet): the player shows nothing for `fileMissing` and `playbackFailed` (`player_view_model.dart:61`, `player_screen.dart:119-129`); the `RecitationFileRejected` alert has no message (`scope_row.dart:177`); «توقيت كلمات» follows the catalogue's `word_timing` alone (`recitation_picker_screen.dart:75`), so the catalogue says `false` until W1. Device checks: the downloader plugin's redirects and real streaming.
 
 **Lead cycle 3, 2026-12-11 (autonomous lead, D-203).** Ledger at the start: $82.49 of $199 spent.
 - **Records first:** the records of cycles 1 and 2 never reached `main` (#150 fell behind `main` and was closed; its commits are in `lead/records-48750433274`). `docs/plans/FIRST_RELEASE.md` and D-206 to D-213 exist only in the records branch, and reviewers keep reporting them missing. **The next cycle merges the records pull request before any other merge**, since any merge makes it fall behind.
