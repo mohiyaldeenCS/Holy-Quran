@@ -23,12 +23,19 @@ typedef WordRow = ({int number, int start, int end});
 /// it follows, not yet checked against the ayah or its words.
 typedef MarkRow = ({int number, int afterWord, int start, int end});
 
-/// The number of rows of each table of a text pack.
+/// A presentation span of an ayah, as stored (format 3): offsets in UTF-16
+/// code units and the number of words before it, not yet checked against the
+/// ayah.
+typedef PresentationRow = ({int number, int afterWord, int start, int end});
+
+/// The number of rows of each table of a text pack; [presentations] is null
+/// for a format with no `presentation` table.
 typedef PackRowCounts = ({
   int surahs,
   int ayat,
   int words,
   int marks,
+  int? presentations,
   Map<Division, int> divisions,
   int sajdas,
 });
@@ -234,7 +241,7 @@ final class PackRow {
 }
 
 /// A text pack's `text.sqlite` (docs/CONTENT_PACKS.md, "Text pack"), format
-/// 1 or 2, opened through [PackSqliteFile]. It runs only queries.
+/// 1, 2 or 3, opened through [PackSqliteFile]. It runs only queries.
 ///
 /// Failures are thrown as [PackFailure]s naming the file:
 /// [FileHashMismatch] when there is no readable file, [UnsupportedPackFormat]
@@ -317,19 +324,36 @@ final class PackDatabase {
     ),
   };
 
-  /// The schema of each format version: version 2 adds `search_form`.
+  static const _v2 = {
+    ..._v1,
+    'search_form': (
+      true,
+      [
+        ('surah', 'INTEGER', true, 1),
+        ('ayah', 'INTEGER', true, 2),
+        ('word', 'INTEGER', true, 3),
+        ('kind', 'TEXT', true, 4),
+        ('form', 'TEXT', true, 0),
+      ],
+    ),
+  };
+
+  /// The schema of each format version: version 2 adds `search_form`,
+  /// version 3 adds `presentation`.
   static const _schemas = {
     1: _v1,
-    2: {
-      ..._v1,
-      'search_form': (
+    2: _v2,
+    3: {
+      ..._v2,
+      'presentation': (
         true,
         [
           ('surah', 'INTEGER', true, 1),
           ('ayah', 'INTEGER', true, 2),
-          ('word', 'INTEGER', true, 3),
-          ('kind', 'TEXT', true, 4),
-          ('form', 'TEXT', true, 0),
+          ('number', 'INTEGER', true, 3),
+          ('after_word', 'INTEGER', true, 0),
+          ('start_offset', 'INTEGER', true, 0),
+          ('end_offset', 'INTEGER', true, 0),
         ],
       ),
     },
@@ -340,6 +364,11 @@ final class PackDatabase {
   String get _path => _file.path;
 
   bool get _hasSearchForms => _file.formatVersion >= 2;
+
+  bool get _hasPresentation => _file.formatVersion >= 3;
+
+  /// Whether the format has a `presentation` table (format 3).
+  bool get hasPresentation => _hasPresentation;
 
   Never _unsupported() => _file.unsupported();
 
@@ -423,6 +452,26 @@ final class PackDatabase {
       ),
   ];
 
+  /// The presentation spans of an ayah, by number: the parts of its stored
+  /// text that are not shown, copied or searched (format 3). Empty for a
+  /// format with no presentation, and when there is no such ayah.
+  List<PresentationRow> presentation(int surah, int ayah) {
+    if (!_hasPresentation) return const [];
+    return [
+      for (final row in _file.select(
+        'SELECT number, after_word, start_offset, end_offset FROM presentation '
+        'WHERE surah = ? AND ayah = ? ORDER BY number',
+        [surah, ayah],
+      ))
+        (
+          number: row.integer(0),
+          afterWord: row.integer(1),
+          start: row.integer(2),
+          end: row.integer(3),
+        ),
+    ];
+  }
+
   /// The search forms of the words of [surah] in [riwaya], by ayah, word and
   /// kind, as the source gives them; empty for a format 1 pack, which has
   /// none, and for a surah that is not stored. A kind not of the form of
@@ -495,6 +544,9 @@ final class PackDatabase {
     ayat: _file.integer('SELECT count(*) FROM ayah'),
     words: _file.integer('SELECT count(*) FROM word'),
     marks: _file.integer('SELECT count(*) FROM mark'),
+    presentations: _hasPresentation
+        ? _file.integer('SELECT count(*) FROM presentation')
+        : null,
     divisions: {
       for (final division in Division.values)
         division: _file.integer(
