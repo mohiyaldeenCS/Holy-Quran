@@ -15,6 +15,13 @@ import 'quran_text_repository.dart';
 /// Reads a verified text pack through its [PackDatabase]. Failures name the
 /// pack by its id.
 ///
+/// What a read returns for an ayah is the ayah's own span of the stored text
+/// (format 3): from the end of its opening presentation span to the start of
+/// its ending one, cut at the offsets the pack stores and nothing else. Word
+/// and mark offsets are returned relative to that span. A pack with no
+/// presentation spans, formats 1 and 2, returns the stored text and offsets
+/// as they are.
+///
 /// Before the first read, the database's rows are compared with the
 /// manifest's counts. Before the first read of a surah, its digest is
 /// compared with the manifest, each of its texts is decoded and the word
@@ -86,6 +93,10 @@ final class PackQuranTextRepository implements QuranTextRepository {
   EditionMap? _editionMap;
   final _verifiedSurahs = <int>{};
 
+  /// Where the own span of each ayah that has presentation spans starts and
+  /// ends in its stored text, by (surah, ayah), as checked with its surah.
+  final _edges = <(int, int), ({int start, int end})>{};
+
   String get _id => _manifest.id;
 
   /// Closes the pack file. No call may follow.
@@ -101,8 +112,13 @@ final class PackQuranTextRepository implements QuranTextRepository {
   Future<Result<PackText>> ayahText(QuranAddress address) async => _read(() {
     _expectAyah(address);
     _verifySurah(address.surah);
-    return _database.ayahText(address.surah, address.ayah) ??
+    final stored =
+        _database.ayahText(address.surah, address.ayah) ??
         (throw _missingAyah(address.surah, address.ayah));
+    return switch (_edges[(address.surah, address.ayah)]) {
+      (:final start, :final end) => stored.slice(start, end),
+      null => stored,
+    };
   });
 
   /// Completes with an [ArgumentError] when [surah] is below 1, as
@@ -128,9 +144,14 @@ final class PackQuranTextRepository implements QuranTextRepository {
   Future<Result<List<WordSpan>>> words(QuranAddress address) async => _read(() {
     _expectAyah(address);
     _verifySurah(address.surah);
+    final shift = _edges[(address.surah, address.ayah)]?.start ?? 0;
     return [
       for (final word in _database.words(address.surah, address.ayah))
-        WordSpan(number: word.number, start: word.start, end: word.end),
+        WordSpan(
+          number: word.number,
+          start: word.start - shift,
+          end: word.end - shift,
+        ),
     ];
   });
 
@@ -138,13 +159,14 @@ final class PackQuranTextRepository implements QuranTextRepository {
   Future<Result<List<MarkSpan>>> marks(QuranAddress address) async => _read(() {
     _expectAyah(address);
     _verifySurah(address.surah);
+    final shift = _edges[(address.surah, address.ayah)]?.start ?? 0;
     return [
       for (final mark in _database.marks(address.surah, address.ayah))
         MarkSpan(
           number: mark.number,
           afterWord: mark.afterWord,
-          start: mark.start,
-          end: mark.end,
+          start: mark.start - shift,
+          end: mark.end - shift,
         ),
     ];
   });
@@ -218,6 +240,14 @@ final class PackQuranTextRepository implements QuranTextRepository {
     );
     expect('words', counts.words, rows.words);
     expect('marks', counts.marks, rows.marks);
+    if (rows.presentations case final stored?) {
+      expect(
+        'presentations',
+        counts.presentations ??
+            (throw PackInconsistent(_id, 'no presentations')),
+        stored,
+      );
+    }
     for (final division in Division.values) {
       expect(
         'divisions.${division.name}',
@@ -253,26 +283,103 @@ final class PackQuranTextRepository implements QuranTextRepository {
     }
     _database.basmala(surah);
     for (var ayah = 1; ayah <= _surahList()[surah - 1].ayahCount; ayah++) {
+      final address = QuranAddress(riwaya, surah, ayah);
+      final stored =
+          _database.ayahText(surah, ayah) ?? (throw _missingAyah(surah, ayah));
+      final words = _database.words(surah, ayah);
+      final edges = _ownSpan(address, stored, words.length);
+      final start = edges?.start ?? 0;
+      if (edges != null) _edges[(surah, ayah)] = edges;
       _checkSpans(
-        QuranAddress(riwaya, surah, ayah),
-        _database.ayahText(surah, ayah) ?? (throw _missingAyah(surah, ayah)),
-        _database.words(surah, ayah),
-        _database.marks(surah, ayah),
+        address,
+        edges == null ? stored : stored.slice(edges.start, edges.end),
+        [
+          for (final word in words)
+            (
+              number: word.number,
+              start: word.start - start,
+              end: word.end - start,
+            ),
+        ],
+        [
+          for (final mark in _database.marks(surah, ayah))
+            (
+              number: mark.number,
+              afterWord: mark.afterWord,
+              start: mark.start - start,
+              end: mark.end - start,
+            ),
+        ],
+        spacesBetween: _database.hasPresentation,
       );
     }
     _verifiedSurahs.add(surah);
   }
 
+  /// The ayah's own span of its [stored] text, or null when the ayah has no
+  /// presentation span. Every presentation span must lie at an edge of the
+  /// ayah, numbered from 1 in text order: an opening one that starts at 0 and
+  /// follows no word, and an ending one that ends where the text does and
+  /// follows all [words] words; the span between them must not be empty.
+  ({int start, int end})? _ownSpan(
+    QuranAddress at,
+    PackText stored,
+    int words,
+  ) {
+    final spans = _database.presentation(at.surah, at.ayah);
+    if (spans.isEmpty) return null;
+    PackInconsistent bad(int number, String problem) =>
+        PackInconsistent(_id, '$at: presentation span $number $problem');
+    var start = 0;
+    var end = stored.length;
+    for (final (index, span) in spans.indexed) {
+      final number = index + 1;
+      if (span.number != number) {
+        throw bad(number, 'is numbered ${span.number}');
+      }
+      if (span.start >= span.end ||
+          !stored.isSliceBoundary(span.start) ||
+          !stored.isSliceBoundary(span.end)) {
+        throw bad(
+          number,
+          'is empty, outside the ayah or splits a character: '
+          '[${span.start}, ${span.end})',
+        );
+      }
+      if (index == 0 && span.start == 0) {
+        if (span.afterWord != 0) throw bad(number, 'opens after a word');
+        start = span.end;
+      } else if (index == spans.length - 1 && span.end == stored.length) {
+        if (span.start < start) throw bad(number, 'overlaps the span before');
+        if (span.afterWord != words) {
+          throw bad(number, 'has after_word ${span.afterWord}, not $words');
+        }
+        end = span.start;
+      } else {
+        throw bad(number, 'is not at an edge of the ayah');
+      }
+    }
+    if (start >= end) {
+      throw PackInconsistent(_id, '$at holds nothing but its presentation');
+    }
+    return (start: start, end: end);
+  }
+
   /// The words and marks of an ayah, merged in text order: each kind
   /// numbered from 1, every span non-empty, on character boundaries within
   /// the ayah and after the span before it, and every mark after the word
-  /// its after_word names (D-078).
+  /// its after_word names (D-078). With [spacesBetween], nothing but U+0020
+  /// lies outside them, at the edges included: for a format 3 pack, whose
+  /// presentation spans are the one place another character may stand, so
+  /// that an offset of a presentation span moved into the ayah's own span
+  /// shows at once.
   void _checkSpans(
     QuranAddress ayah,
     PackText text,
     List<WordRow> words,
-    List<MarkRow> marks,
-  ) {
+    List<MarkRow> marks, {
+    bool spacesBetween = false,
+  }) {
     var previous = (kind: 'word', end: 0);
     var w = 0;
     var m = 0;
@@ -291,12 +398,24 @@ final class PackQuranTextRepository implements QuranTextRepository {
       if (problem != null) {
         throw PackInconsistent(_id, '$ayah: $problem: [$start, $end)');
       }
+      if (spacesBetween) _expectSpaces(ayah, text, previous.end, start);
       previous = (kind: kind, end: end);
       if (isWord) {
         w++;
       } else {
         m++;
       }
+    }
+    if (spacesBetween) _expectSpaces(ayah, text, previous.end, text.length);
+  }
+
+  void _expectSpaces(QuranAddress ayah, PackText text, int start, int end) {
+    if (!text.isSpaces(start, end)) {
+      throw PackInconsistent(
+        _id,
+        '$ayah: text other than U+0020 outside every word and mark: '
+        '[$start, $end)',
+      );
     }
   }
 
