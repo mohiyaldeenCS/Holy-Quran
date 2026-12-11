@@ -438,6 +438,9 @@ CREATE TABLE file (
   fragment. Moving the files to another host is a new pack version.
 - Whether a quality must cover the whole mushaf is not fixed by the format; the
   listing rules decide it (P1-13).
+- `quality_kbps` is the lowest average bit rate of the quality's files in whole
+  kbit/s, measured from the MP3 frames (an encoder's Xing, Info or VBRI first frame
+  left out); a folder may mix rates above it (D-213).
 - Ayah and word timing wait for registry row 6 and come as their own kind.
 
 ### Verification by kind

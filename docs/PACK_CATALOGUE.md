@@ -127,7 +127,8 @@ refused at every level, so a field is added only with a new format version.
   of the riwaya of an address (`QuranAddress.riwayaPattern`). `unit` is `ayah` or
   `surah`.
 - `qualities` lists the bit rates in kbit/s the recitation pack offers, at least one,
-  each at least 1, rising, without repeats.
+  each at least 1, rising, without repeats. Each is the pack's `quality_kbps`: the
+  lowest average bit rate of that quality's files (D-213).
 - `pack` is the id of a `recitation` pack in `packs`; no two recitations share one.
 - `rights_complete` says whether the recitation's rights record is complete
   (`docs/content/RIGHTS_REGISTER.md`). **A recitation whose record is not complete is

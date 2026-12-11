@@ -54,7 +54,7 @@ Library). The other fields are `To confirm` until he has read them from the pape
 
 | Item | Rights holder | Scope as stated | Bundle | Host | Offline | Convert | Export | Credit | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Hafs text, riwayat texts, fonts, page fonts | KFGQPC | Text, fonts, riwayat and whatever else is needed | To confirm | To confirm | To confirm | To confirm | To confirm | To confirm | Open |
+| Hafs text, riwayat texts, fonts, page fonts | KFGQPC | Text, fonts, riwayat and whatever else is needed | Yes: the text and its font embedded in the app (D-203 (6)) | The signed text pack in a GitHub Release (D-203 (7)); the font never a loose file (D-206 (2)) | Yes (D-203 (6)) | The text into a signed pack as published, nothing edited; the font unmodified (D-198 Q2, D-206) | Copying and sharing ayat (D-203 (6)), which covers a user's export of them (D-210) | The header of KFGQPC's `read.me`, stored byte for byte as the text source's notice (D-203 (6)) | Confirmed for the Hafs text and its font (D-203 (6)); riwayat and page fonts still to confirm |
 | Al-Tafsir al-Muyassar | KFGQPC | Covered by the same permission | To confirm | To confirm | To confirm | To confirm | To confirm | To confirm | Open |
 | Appendix of the Madinah mushaf (waqf-mark meanings) | KFGQPC | To confirm that the permission covers it | | | | | | | Open |
 | Al-Mukhtasar fi al-Tafsir, al-Siraj fi Gharib al-Quran | Tafsir Center | Permission held | To confirm | To confirm | To confirm | Unmodified, with source, version and update date | To confirm | To confirm | Open |
