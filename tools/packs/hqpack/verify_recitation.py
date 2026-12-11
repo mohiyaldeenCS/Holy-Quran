@@ -234,7 +234,7 @@ def _decoded(data, where, problems):
         return None
     if not text:
         problems.append("%s is empty" % where)
-    if "﻿" in text:
+    if "\ufeff" in text:
         problems.append("%s holds U+FEFF" % where)
     return text
 
