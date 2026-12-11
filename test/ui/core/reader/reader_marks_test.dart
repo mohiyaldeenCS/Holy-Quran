@@ -15,6 +15,7 @@ import 'package:holyquran/ui/core/reader/reader_text_scale.dart';
 import 'package:holyquran/ui/core/reader/surah_layout.dart';
 import 'package:holyquran/ui/core/reader/surah_text.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
+import 'package:holyquran/ui/core/widgets/quran_font.dart';
 import 'package:holyquran/ui/core/widgets/star_outline.dart';
 
 import '../../../../testing/golden.dart';
@@ -58,6 +59,7 @@ void main() {
         surah,
         ReaderStyle(
           ReaderTextScaler(TextScaler.linear(size.system), size.step),
+          QuranFont.app,
         ),
         size.width,
       );
@@ -101,6 +103,7 @@ void main() {
           surah,
           ReaderStyle(
             ReaderTextScaler(TextScaler.linear(size.system), size.step),
+            QuranFont.app,
           ),
           size.width,
         );
@@ -132,7 +135,9 @@ void main() {
     // S1 finding 1. If this fails, the engine was fixed and the slot
     // reassignment in BlockLayout may be removed.
     final builder =
-        ui.ParagraphBuilder(ReaderStyle(TextScaler.noScaling).paragraphStyle())
+        ui.ParagraphBuilder(
+            ReaderStyle(TextScaler.noScaling, QuranFont.app).paragraphStyle(),
+          )
           ..addPlaceholder(20, 20, ui.PlaceholderAlignment.middle)
           ..addPlaceholder(20, 20, ui.PlaceholderAlignment.middle);
     final paragraph = builder.build()
@@ -164,7 +169,10 @@ void main() {
     );
     final plan = SurahLayout.plan(
       surah,
-      ReaderStyle(const ReaderTextScaler(TextScaler.noScaling, 1)),
+      ReaderStyle(
+        const ReaderTextScaler(TextScaler.noScaling, 1),
+        QuranFont.app,
+      ),
       360,
       marginRow: rows.heightOf,
     );
