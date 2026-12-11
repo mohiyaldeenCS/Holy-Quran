@@ -223,7 +223,7 @@ void main() {
     test('is refused when malformed or of another format', () async {
       await publish(json()..['extra'] = true);
       expect(await repository().refresh(), failsWith<CatalogueRejected>());
-      await publish(json()..['format_version'] = 2);
+      await publish(json()..['format_version'] = 3);
       expect(await repository().refresh(), failsWith<CatalogueUnsupported>());
     });
 

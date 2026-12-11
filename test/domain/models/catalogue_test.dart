@@ -11,24 +11,30 @@ RemoteFile _remote(String name) => RemoteFile(
   bytes: 10,
 );
 
-CatalogueEntry _pack(String id, PackKind kind, {CatalogueRole? role}) =>
-    CatalogueEntry(
-      id: id,
-      kind: kind,
-      version: 1,
-      title: 'Synthetic title',
-      manifest: _remote('manifest.json'),
-      signature: null,
-      files: {'data.sqlite': _remote('data.sqlite')},
-      source: 'Synthetic source',
-      changes: 'Synthetic changes',
-      role: role,
-    );
+CatalogueEntry _pack(
+  String id,
+  PackKind kind, {
+  CatalogueRole? role,
+  String? times,
+}) => CatalogueEntry(
+  id: id,
+  kind: kind,
+  version: 1,
+  title: 'Synthetic title',
+  manifest: _remote('manifest.json'),
+  signature: null,
+  files: {'data.sqlite': _remote('data.sqlite')},
+  source: 'Synthetic source',
+  changes: 'Synthetic changes',
+  role: role,
+  timesRecitationPack: times,
+);
 
 CatalogueRecitation _recitation(
   String id,
   String packId, {
   bool rightsComplete = true,
+  String? timingPackId,
 }) => CatalogueRecitation(
   recitation: Recitation(
     id: id,
@@ -41,6 +47,7 @@ CatalogueRecitation _recitation(
   ),
   qualities: [64],
   packId: packId,
+  timingPackId: timingPackId,
 );
 
 void main() {
@@ -164,5 +171,110 @@ void main() {
       '${const CatalogueSignatureNotChecked()}',
       'CatalogueSignatureNotChecked',
     );
+  });
+
+  group('timing packs', () {
+    final timing = _pack(
+      'synthetic-audio-a-timing',
+      PackKind.timing,
+      times: 'synthetic-audio-a',
+    );
+
+    Catalogue build({
+      List<CatalogueEntry>? packs,
+      List<CatalogueRecitation>? recitations,
+    }) => Catalogue(
+      date: '2026-12-11',
+      packs: packs ?? [audioA, timing],
+      recitations:
+          recitations ??
+          [_recitation('a', 'synthetic-audio-a', timingPackId: timing.id)],
+    );
+
+    test('are listed with the recitation that names them', () {
+      final catalogue = build();
+      expect(catalogue.pack(timing.id), same(timing));
+      expect(catalogue.recitations.single.timingPackId, timing.id);
+    });
+
+    test('are offered only with a listed recitation', () {
+      expect(build().offeredPacks, [audioA, timing]);
+      final hidden = build(
+        recitations: [
+          _recitation(
+            'a',
+            'synthetic-audio-a',
+            rightsComplete: false,
+            timingPackId: timing.id,
+          ),
+        ],
+      );
+      expect(hidden.offeredPacks, isEmpty);
+    });
+
+    test('must be a timing pack of the catalogue', () {
+      expect(
+        () => build(
+          packs: [audioA, audioB, timing],
+          recitations: [
+            _recitation('a', 'synthetic-audio-a', timingPackId: audioB.id),
+          ],
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => build(
+          recitations: [
+            _recitation('a', 'synthetic-audio-a', timingPackId: 'missing'),
+          ],
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('must time the recitation pack of the recitation that names them', () {
+      expect(
+        () => build(
+          packs: [audioA, audioB, timing],
+          recitations: [
+            _recitation('a', 'synthetic-audio-b', timingPackId: timing.id),
+          ],
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('are named by one recitation only', () {
+      expect(
+        () => build(
+          packs: [audioA, audioB, timing],
+          recitations: [
+            _recitation('a', 'synthetic-audio-a', timingPackId: timing.id),
+            _recitation('b', 'synthetic-audio-b', timingPackId: timing.id),
+          ],
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('are named by a recitation', () {
+      expect(
+        () => build(recitations: [_recitation('a', 'synthetic-audio-a')]),
+        throwsArgumentError,
+      );
+    });
+
+    test('are the only entries that time a recitation pack', () {
+      expect(() => _pack('x', PackKind.text, times: 'y'), throwsArgumentError);
+      expect(() => _pack('x', PackKind.timing), throwsArgumentError);
+    });
+
+    test('give an install request that names the recitation pack', () {
+      expect(
+        timing.installRequest(wifiOnly: true).recitationPack,
+        'synthetic-audio-a',
+      );
+      expect(audioA.installRequest(wifiOnly: true).recitationPack, isNull);
+    });
   });
 }

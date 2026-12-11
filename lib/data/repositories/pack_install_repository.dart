@@ -366,6 +366,28 @@ final class LocalPackInstallRepository extends ChangeNotifier
       case Failure(:final error):
         return Failure(StoreFailed(id, '$error'));
     }
+    if (manifest.kind == PackKind.timing) {
+      final times = manifest.recitationPack.id;
+      if (times != request.recitationPack) {
+        return Failure(
+          VerificationFailed(
+            id,
+            PackInconsistent(
+              id,
+              'times the recitation pack $times, the catalogue has '
+              '${request.recitationPack ?? 'none'} for it',
+            ),
+          ),
+        );
+      }
+    } else if (request.recitationPack != null) {
+      return Failure(
+        VerificationFailed(
+          id,
+          PackInconsistent(id, 'is not a timing pack, as the catalogue says'),
+        ),
+      );
+    }
     for (final file in manifest.files) {
       if (!request.files.containsKey(file.name)) {
         return Failure(FileUrlMissing(id, file.name));
