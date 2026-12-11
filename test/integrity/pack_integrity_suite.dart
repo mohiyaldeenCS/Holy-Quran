@@ -1046,9 +1046,9 @@ List<String> gapProblems(
 /// or the start of the ayah, or end before it or the end of the ayah. With
 /// [gapProblems] this proves that the spans are exactly the tokens between
 /// separators. With [joinedMarks], as in format 3, where a pause mark the
-/// source joins to its letter is a mark of its own, a span may also start where
-/// another ends, or end where another starts. Spans out of bounds are left to
-/// [spanProblems].
+/// source joins to its letter is a mark of its own, a word and a mark may
+/// touch, in either order; two words, or two marks, still need the separator.
+/// Spans out of bounds are left to [spanProblems].
 List<String> tokenProblems(
   String where,
   String text,
@@ -1061,8 +1061,11 @@ List<String> tokenProblems(
     for (final (number, start, end) in words) ('word', number, start, end),
     for (final (number, _, start, end) in marks) ('mark', number, start, end),
   ];
-  bool joinsAt(int offset, {required bool before}) =>
-      joinedMarks && spans.any((s) => before ? s.$4 == offset : s.$3 == offset);
+  bool joinsAt(String kind, int offset, {required bool before}) =>
+      joinedMarks &&
+      spans.any(
+        (s) => s.$1 != kind && (before ? s.$4 == offset : s.$3 == offset),
+      );
   for (final (kind, number, start, end) in spans) {
     if (start < 0 || start >= end || end > text.length) continue;
     final span = '$where: $kind $number [$start, $end)';
@@ -1072,12 +1075,12 @@ List<String> tokenProblems(
     }
     if (start > 0 &&
         text.codeUnitAt(start - 1) != separator &&
-        !joinsAt(start, before: true)) {
+        !joinsAt(kind, start, before: true)) {
       problems.add('$span does not start a token');
     }
     if (end < text.length &&
         text.codeUnitAt(end) != separator &&
-        !joinsAt(end, before: false)) {
+        !joinsAt(kind, end, before: false)) {
       problems.add('$span does not end a token');
     }
   }
