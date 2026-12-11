@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:holyquran/config/base_pack.dart';
 import 'package:holyquran/config/dependencies.dart';
 import 'package:holyquran/config/providers/base_pack_guard.dart';
 import 'package:holyquran/config/signing_keys.dart';
 import 'package:holyquran/config/test_copy.dart';
 import 'package:holyquran/data/repositories/local_pack_repository.dart';
+import 'package:holyquran/data/repositories/pack_font_repository.dart';
 import 'package:holyquran/data/repositories/pack_integrity_repository.dart';
 import 'package:holyquran/data/repositories/pack_quran_text_repository.dart';
 import 'package:holyquran/data/repositories/quran_index_repository.dart';
@@ -15,6 +17,7 @@ import 'package:holyquran/data/services/base_pack_service.dart';
 import 'package:holyquran/data/services/device_pack_bundle.dart';
 import 'package:holyquran/data/services/manifest_signature.dart';
 import 'package:holyquran/data/services/pack_file_service.dart';
+import 'package:holyquran/data/services/pack_font_service.dart';
 import 'package:holyquran/domain/models/edition_map.dart';
 import 'package:holyquran/domain/models/pack_failure.dart';
 import 'package:holyquran/domain/models/pack_integrity.dart';
@@ -25,18 +28,34 @@ import 'package:holyquran/domain/models/verified_pack.dart';
 import 'package:holyquran/utils/result.dart';
 
 Future<void> quranProviders(Dependencies dependencies) async {
+  // Read first: a build given the defines of a test copy and of a base pack
+  // throws here, and the start fails.
+  final bundled = bundledBasePack;
   if (testCopy case final copy?) {
     await provideTestCopy(dependencies, copy);
     return;
   }
-  // Before B0.2 the app bundles no base pack, and there is nothing to read.
-  if (bundledBasePack case final pack?) {
+  // A build without the define bundles no base pack: nothing is read, and the
+  // app shows the missing-pack alert (D-180).
+  if (bundled != null) {
     await provideQuran(
       dependencies,
-      basePack: BasePackService(id: pack.id, version: pack.version),
-      signatures: Ed25519ManifestVerifier(manifestPublicKeys),
+      basePack: BasePackService(id: bundled.id, version: bundled.version),
+      signatures: bundledBasePackSignatures(release: kReleaseMode),
     );
   }
+}
+
+/// How the signature of a bundled base pack is judged (D-108): in a release
+/// build only a signature that is valid for one of [keys] passes, so that a
+/// pack with none, or with no key to check it, is refused as a failed pack;
+/// debug and profile builds accept a pack whose signature was not checked.
+ManifestSignatureVerifier bundledBasePackSignatures({
+  required bool release,
+  List<List<int>> keys = manifestPublicKeys,
+}) {
+  final verifier = Ed25519ManifestVerifier(keys);
+  return release ? SignatureRequired(verifier) : verifier;
 }
 
 /// [provideQuran] over the unapproved test copy's pack, read from the phone's
@@ -64,12 +83,14 @@ Future<void> provideTestCopy(
 /// names the sources the app credits, the [BasePackGuard] that readers of it
 /// use, then its [QuranTextRepository] and its
 /// [QuranIndexRepository], also as the [QuranStructure], and the
-/// [PlaybackPlanBuilder] over the same edition. A base pack that is
-/// missing or failed provides only its integrity.
+/// [PlaybackPlanBuilder] over the same edition, and, for a pack that carries
+/// its font (format 3), the [PackFontRepository] whose font is loaded first.
+/// A base pack that is missing or failed provides only its integrity.
 Future<void> provideQuran(
   Dependencies dependencies, {
   required BasePackService basePack,
   required ManifestSignatureVerifier signatures,
+  PackFontService fontService = const PackFontService(),
 }) async {
   final packs = LocalPackRepository(
     files: const PackFileService(),
@@ -115,6 +136,17 @@ Future<void> provideQuran(
     case Failure(:final error):
       failed(error);
       return;
+  }
+  if (text.font.file != null) {
+    // The text is drawn only in the font it is paired with (PRD 9.1): a pack
+    // whose font is missing or differs from the manifest is a failed pack.
+    final fonts = LocalPackFontRepository(service: fontService);
+    dependencies.provideListenable<PackFontRepository>(fonts);
+    if (await fonts.load(verified) case Failure(:final error)) {
+      failed(error);
+      text.close();
+      return;
+    }
   }
   final built = switch ((
     await text.surahs(),

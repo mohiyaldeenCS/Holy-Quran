@@ -8,6 +8,31 @@ final class PackText {
 
   String get verbatim => _value;
 
+  /// The number of UTF-16 code units, the unit of every offset of a pack. A
+  /// count, not the text.
+  int get length => _value.length;
+
+  /// The text between two stored offsets, unchanged: the one way a part of a
+  /// pack text is taken, at offsets the pack stores. Throws a [RangeError]
+  /// unless both are slice boundaries and [start] is not after [end].
+  PackText slice(int start, int end) {
+    if (start > end || !isSliceBoundary(start) || !isSliceBoundary(end)) {
+      throw RangeError.range(start, 0, end, 'start', 'not a slice of the text');
+    }
+    return PackText.fromPack(_value.substring(start, end));
+  }
+
+  /// Whether every code unit from [start] to [end] is U+0020: a predicate on
+  /// the text that gives none of it. False when the range is not within the
+  /// text; an empty range within it is true.
+  bool isSpaces(int start, int end) {
+    if (start < 0 || start > end || end > _value.length) return false;
+    for (var offset = start; offset < end; offset++) {
+      if (_value.codeUnitAt(offset) != 0x20) return false;
+    }
+    return true;
+  }
+
   /// Whether a slice may start or end at [offset], in UTF-16 code units:
   /// within the text and not between the two halves of a surrogate pair. The
   /// text itself is not exposed.

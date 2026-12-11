@@ -12,12 +12,15 @@ const hqpkApplicationId = 1213288523;
 /// asked for.
 const packFormatVersion = 1;
 
-/// The newest pack format version this tooling knows; tafsir and recitation
-/// packs have it.
+/// The format version of tafsir and recitation packs, the newest they have.
 const newestPackFormatVersion = 2;
 
+/// The format version of a text pack stored with its presentation spans, the
+/// newest of any kind.
+const presentedPackFormatVersion = 3;
+
 /// A format version that no app reads yet.
-const unsupportedPackFormatVersion = newestPackFormatVersion + 1;
+const unsupportedPackFormatVersion = presentedPackFormatVersion + 1;
 
 /// SHA-256 over `u32be(number) ‖ u32be(byte_length) ‖ bytes` for each field,
 /// in the order given (docs/CONTENT_PACKS.md, "Surah digest").
@@ -255,6 +258,22 @@ final class RawPack {
   List<(int, int, int, int)> marks(int surah, int ayah) => [
     for (final row in _db.select(
       'SELECT number, after_word, start_offset, end_offset FROM mark '
+      'WHERE surah = ? AND ayah = ? ORDER BY number',
+      [surah, ayah],
+    ))
+      (
+        row.columnAt(0) as int,
+        row.columnAt(1) as int,
+        row.columnAt(2) as int,
+        row.columnAt(3) as int,
+      ),
+  ];
+
+  /// `(number, after_word, start, end)` of each presentation span of an ayah
+  /// of a format 3 pack, in order.
+  List<(int, int, int, int)> presentation(int surah, int ayah) => [
+    for (final row in _db.select(
+      'SELECT number, after_word, start_offset, end_offset FROM presentation '
       'WHERE surah = ? AND ayah = ? ORDER BY number',
       [surah, ayah],
     ))

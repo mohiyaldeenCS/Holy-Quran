@@ -1,0 +1,67 @@
+import 'package:flutter/foundation.dart';
+
+import '../../domain/models/pack_failure.dart';
+import '../../domain/models/pack_font_state.dart';
+import '../../domain/models/pack_manifest.dart';
+import '../../domain/models/verified_pack.dart';
+import '../../utils/result.dart';
+import '../services/pack_font_service.dart';
+
+/// The font a text pack carries (format 3). Text of the pack is drawn only
+/// once [state] is [PackFontLoaded]; before that, and when loading failed,
+/// the text is not shown, so that it never paints in a fallback font.
+abstract interface class PackFontRepository implements Listenable {
+  PackFontState get state;
+}
+
+/// Loads the font of a verified pack once, through a [PackFontService].
+final class LocalPackFontRepository extends ChangeNotifier
+    implements PackFontRepository {
+  LocalPackFontRepository({required this._service});
+
+  final PackFontService _service;
+
+  @override
+  PackFontState get state => _state;
+
+  PackFontState _state = const PackFontLoading();
+  Future<Result<PackFont>>? _loading;
+
+  /// Reads, checks and registers the font of [pack], and returns its manifest
+  /// entry. A second call returns the first call's result. Fails with
+  /// [UnsupportedPackFormat] when the pack carries no font file, with
+  /// [FileHashMismatch] when the file is missing or is not the one the
+  /// manifest names by hash, and with [ManifestUnreadable] when the engine
+  /// refuses the font; the state is then [PackFontFailed].
+  Future<Result<PackFont>> load(VerifiedPack pack) => _loading ??= _load(pack);
+
+  Future<Result<PackFont>> _load(VerifiedPack pack) async {
+    final manifest = pack.manifest;
+    final font = manifest.kind == PackKind.text ? manifest.font : null;
+    final file = font?.file;
+    if (font == null || file == null) {
+      return _fail(UnsupportedPackFormat(manifest.id, manifest.formatVersion));
+    }
+    try {
+      await _service.load(
+        directory: pack.directory,
+        file: file,
+        family: font.family,
+        sha256: font.sha256,
+      );
+    } on FileHashMismatch catch (failure) {
+      return _fail(FileHashMismatch(manifest.id, failure.file));
+    } on Exception catch (error) {
+      return _fail(ManifestUnreadable(manifest.id, 'font not loaded: $error'));
+    }
+    _state = PackFontLoaded(font.family);
+    notifyListeners();
+    return Ok(font);
+  }
+
+  Result<PackFont> _fail(PackFailure failure) {
+    _state = PackFontFailed(failure);
+    notifyListeners();
+    return Failure(failure);
+  }
+}

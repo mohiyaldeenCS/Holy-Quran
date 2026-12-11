@@ -716,7 +716,7 @@ void main() {
     );
 
     test('a format version no text pack has is refused', () {
-      for (final version in [0, 3]) {
+      for (final version in [0, 4]) {
         expect(
           () => PackDatabase.open(pack.textFile.path, formatVersion: version),
           throwsFailure<UnsupportedPackFormat>((f) => f.formatVersion, version),
