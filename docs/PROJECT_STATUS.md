@@ -8,7 +8,7 @@ corrected first.
 
 | | |
 | --- | --- |
-| Updated | 2026-12-11 |
+| Updated | 2026-12-11 (lead cycle 3) |
 | Phase | 1 — opened before Gate 0's content items by the owner (D-099). Phase 0's engineering is merged |
 | Stream A — app | Phase 1 runs as the 40 tasks of `docs/plans/PHASE1.md`. **All 40 merged** (P1-35 as #91, 2026-11-09), of which 20 are partial (P1-12, P1-14, P1-15, P1-17, P1-22 to P1-34, P1-36, P1-37, P1-40). The composition root is wired (#72, D-151). **A local test copy with real text runs on the owner's phone (`HANDOFF.md` section 0); no real content is in `main` or any APK built from it** |
 | Stream B — content | In progress, by the planning session and the owner |
@@ -432,6 +432,14 @@ Stream B: the owner is extracting book 466. B0.11 (the pack pipeline) is on `mai
 (D-098).
 
 ## Next actions — stream A (the implementing account)
+
+**Lead cycle 3, 2026-12-11 (autonomous lead, D-203).** Ledger at the start: $82.49 of $199 spent.
+- **Records first:** the records of cycles 1 and 2 never reached `main` (#150 fell behind `main` and was closed; its commits are in `lead/records-48750433274`). `docs/plans/FIRST_RELEASE.md` and D-206 to D-213 exist only in the records branch, and reviewers keep reporting them missing. **The next cycle merges the records pull request before any other merge**, since any merge makes it fall behind.
+- Merged: #149 (`572717c`, R1b `tools/release/text-pack.sh`; reviews READY runs 48752917090, 48756311985; manifest strings per D-210), #151 (`0d65fd0`, the integrity suite's format-3 token rule: only a mark after its word may touch it; review READY run 48760634043). Closed: #150.
+- **Run 1 done (D-212):** Release `text-hafs-kfgqpc-1` (release run 48758198362) holds the signed manifest (SHA-256 `2db4dc69…9188`), text sqlite, comparison report, `SHA256SUMS` and `pack-signing-public-key.b64` (`Fui5AAbj…npQ=`); the lead verified the signature with OpenSSL. Never dispatch that tag again (D-210 (4)).
+- Decided: D-210 (the manifest's user-facing licence text and KFGQPC link; sharing covers export), D-211 (recitation pack choices of A1), D-212 (Run 1), D-213 (expert: Minshawi mujawwad ships at its lowest measured rate, 128 kbit/s; the folder mixes 192 and 128 and has VBR files).
+- Open at the time of writing (see the end of the cycle below for their final state): #148 T11 (fixes of the re-review applied in `2f6c350`: case-insensitive bundled-family refusal, synthetic-only font exception, `bundled_font_service.dart`; final review and identity audit running); #152 A1 (READY; D-213's measure being applied, then a final review); `agent/r2-apk-script` R2 + K1 (key and pin committed; review running); #146 AU-09 display (last, images).
+- Follow-ups: the app's own read-time check is looser than the suite (`pack_quran_text_repository.dart:403, 411-418`: `_expectSpaces` accepts two touching words); #141's (font failure type, unused `supportedPackFormatVersion`, `load` cache, installer and `font.ttf`); T10's guard exemption by shape (`font_family_guard_test.dart:34`); `tools/release` tests are not run by CI (`ci.yml:71`, only changeable from outside Actions); A2 must state `quality_kbps` 128 for Minshawi mujawwad (D-213) and list A3's encodings in its integration test; risk: everyayah replaces files over time (LAME 3.100 files), a replaced file is refused by its hash.
 
 **Lead cycle 2, 2026-12-11 (autonomous lead, D-203).** Ledger at the start: $36.13 of $199 spent.
 - Merged: #141 (`446018d`, T9: the app reads text pack format 3, `PackText.slice`, the pack font repository, `HOLYQURAN_BASE_PACK`; review READY run 48724216842), #139 (`d43f122`, SH-01 three copy forms, re-applied from #133/#115 with goldens remade; reviews READY, identity audits CONFORMS). Closed: #128 and #140 (their commits are in this records branch), #136, #133, #115.
