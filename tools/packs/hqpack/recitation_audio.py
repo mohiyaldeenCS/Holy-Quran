@@ -8,7 +8,9 @@ the build stops.
 
 The quality is measured, not trusted (D-213): a file's rate is the mean of its audio
 frames' header bit rates, rounded down to whole kbit/s, and the declared quality must equal
-the lowest file rate in the folder. Constant, variable and changing rates are all accepted. Messages name file names and numbers only.
+the lowest file rate in the folder. Constant, variable and changing rates are all accepted. A file may hold one of the
+three irregularities of D-217 and D-218, never more than one (leading bytes that are the tail of a cut frame, one
+mid-file `TAG` block, a truncated last frame); the file is indexed whole and unchanged and the build lists it. Messages name file names and numbers only.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ import re
 import stat
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 from . import digest
 from .errors import PackError
@@ -37,6 +40,9 @@ class AudioFile:
     sha256: str
     kbps: int  # the mean header bit rate of the audio frames, rounded down
     variable: bool  # whether the frames' header bit rates differ
+    lead_in_bytes: int  # leading bytes that are not audio (D-217); 0 for none
+    inner_tag_offset: Optional[int]  # the byte offset of the one mid-file TAG block (D-217), or None
+    truncated_tail_bytes: int  # the bytes of a truncated last frame, not audio (D-218); 0 for none
 
 
 @dataclass(frozen=True)
@@ -53,6 +59,12 @@ class AudioFolder:
 
     def variable_files(self):
         return [f for f in self.files if f.variable]
+
+    def irregular_files(self):
+        """The files that used a rule of D-217 or D-218, in mushaf order."""
+        return [
+            f for f in self.files if f.lead_in_bytes or f.inner_tag_offset is not None or f.truncated_tail_bytes
+        ]
 
 
 def audio_name(surah: int, ayah: int) -> str:
@@ -118,7 +130,18 @@ def _read(path, name, surah, ayah):
         measure = measure_frames(data)
     except PackError as error:
         raise PackError("%s is not an MP3 file: %s" % (name, error)) from None
-    return AudioFile(surah, ayah, name, len(data), digest.sha256_bytes(data), measure.kbps, measure.variable)
+    return AudioFile(
+        surah,
+        ayah,
+        name,
+        len(data),
+        digest.sha256_bytes(data),
+        measure.kbps,
+        measure.variable,
+        measure.lead_in_bytes,
+        measure.inner_tag_offset,
+        measure.truncated_tail_bytes,
+    )
 
 
 def _report(headline, names):
