@@ -61,9 +61,10 @@ final TextStyle _countStyle = _subStyle.copyWith(
 /// [reciter] is hidden. [progress] runs from 0 to 1; null hides the track,
 /// for a position whose length is not known. [repeat] above zero shows its
 /// count on the repeat button; [repeatUnlimited] strokes the icon in
-/// `player-accent` instead, with no count (D-204). A button whose callback is null is disabled;
-/// it keeps its place and look, as the reference draws all five and defines
-/// no disabled look. Without [showSleepTimer] the sleep timer's place is left
+/// `player-accent` instead, with no count (D-204). A button whose callback is
+/// null is disabled; it
+/// keeps its place and look, as the reference draws all five and defines no
+/// disabled look. Without [showSleepTimer] the sleep timer's place is left
 /// empty, so the other four keep theirs.
 class MiniPlayer extends StatelessWidget {
   const MiniPlayer({
