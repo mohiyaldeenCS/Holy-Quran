@@ -16,10 +16,10 @@ void main() {
     );
   });
 
-  group('the key of Release text-hafs-kfgqpc-1', () {
-    const folder = 'testing/packs/release_text_hafs_kfgqpc_1';
-    final manifest = File('$folder/hafs-kfgqpc-1-manifest.json');
-    final signature = File('$folder/hafs-kfgqpc-1-manifest.json.sig');
+  group('the key of Release text-hafs-kfgqpc-2', () {
+    const folder = 'testing/packs/release_text_hafs_kfgqpc_2';
+    final manifest = File('$folder/hafs-kfgqpc-2-manifest.json');
+    final signature = File('$folder/hafs-kfgqpc-2-manifest.json.sig');
 
     test('is the published 32-byte key', () {
       expect(manifestPublicKeys, hasLength(1));

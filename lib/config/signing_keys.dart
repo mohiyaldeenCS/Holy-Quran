@@ -1,7 +1,7 @@
 /// The Ed25519 public keys a manifest may be signed with, each the raw 32
 /// bytes: the key in use and a spare (D-108). Only public keys belong here.
 const List<List<int>> manifestPublicKeys = [
-  // Pack-signing key published with Release text-hafs-kfgqpc-1 (K1, D-212).
+  // Pack-signing key that signed both text-hafs-kfgqpc-1 and text-hafs-kfgqpc-2 (K1, D-212); the test fixture is the v2 manifest.
   [
     22,
     232,
