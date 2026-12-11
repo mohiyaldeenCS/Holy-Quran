@@ -374,6 +374,7 @@ void main() {
 
     final row = _scope('64/surah-3');
     expect(_in(row, find.byType(IntegrityAlert)), findsOneWidget);
+    expect(_in(row, find.text(_l10n.resourceFileRejected)), findsOneWidget);
     await tester.tap(_in(row, find.text(_l10n.resourceRedownload)));
     expect(
       _downloads.calls.where((c) => c.$1 == 'download').single.$2,

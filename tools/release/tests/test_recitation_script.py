@@ -144,8 +144,42 @@ class ScriptTest(unittest.TestCase):
 
     def test_a_file_that_is_not_whole_mp3_is_stopped_by_the_pack_build(self):
         (self.audio / "audio" / "001001.mp3").write_bytes(
-            (self.audio / "audio" / "001001.mp3").read_bytes()[:-5]
+            (self.audio / "audio" / "001001.mp3").read_bytes()[:-5] + b"TAG" + bytes(125)
         )
+        done = self.run_shared()
+        self.assert_nothing_left(done)
+        self.assertIn("the pack build stopped", done.stderr)
+
+    def test_a_file_of_each_irregular_kind_is_built_and_listed(self):
+        """D-217: leading bytes of a cut frame and one mid-file TAG block, each indexed whole and named in the output."""
+        audio = self.audio / "audio"
+        lead, mid = audio / "001001.mp3", audio / "001002.mp3"
+        regular = lead.read_bytes()
+        cut = len(regular) // 3
+        tag = b"TAG" + bytes(125)
+        lead.write_bytes(b"\xff\xff\x90\x00" + bytes(180) + regular + tag)
+        mid.write_bytes(mid.read_bytes()[:cut] + tag + mid.read_bytes()[cut:])
+        done = self.run_shared()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("irregular file 001001.mp3: 184 leading bytes skipped", done.stdout)
+        self.assertIn("irregular file 001002.mp3: TAG block at byte %d skipped" % cut, done.stdout)
+        self.assertEqual(done.stdout.count("irregular file"), 2)
+
+    def test_a_truncated_last_frame_is_built_and_listed(self):
+        """D-218: the cut last frame is indexed with the file, whole and unchanged."""
+        path = self.audio / "audio" / "001003.mp3"
+        regular = path.read_bytes()
+        path.write_bytes(regular + regular[:20])
+        done = self.run_shared()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("irregular file 001003.mp3: truncated last frame of 20 bytes skipped", done.stdout)
+        self.assertEqual(done.stdout.count("irregular file"), 1)
+
+    def test_a_file_with_both_irregularities_stops_the_build(self):
+        audio = self.audio / "audio" / "001001.mp3"
+        data = audio.read_bytes()
+        cut = len(data) // 3
+        audio.write_bytes(b"\xff\xff\x90\x00" + bytes(180) + data[:cut] + b"TAG" + bytes(125) + data[cut:])
         done = self.run_shared()
         self.assert_nothing_left(done)
         self.assertIn("the pack build stopped", done.stderr)

@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart' hide Icon;
 import 'package:go_router/go_router.dart';
 
 import 'package:holyquran/domain/models/playback_range.dart';
+import 'package:holyquran/domain/models/player_state.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/route_table.dart';
 import 'package:holyquran/routing/routes.dart';
@@ -117,12 +118,17 @@ class PlayerScreen extends StatelessWidget {
                           ),
                       ],
                     ),
-                  if (player != null && player.connectionFailed)
+                  if (player?.error case final error?)
                     // The word is the state; the colour only adds to it.
                     Semantics(
                       liveRegion: true,
                       child: Text(
-                        l10n.connectionFailed,
+                        switch (error) {
+                          PlayerError.connectionFailed => l10n.connectionFailed,
+                          PlayerError.fileMissing => l10n.playerFileMissing,
+                          PlayerError.playbackFailed =>
+                            l10n.playerPlaybackFailed,
+                        },
                         style: AppTextStyles.body.copyWith(color: colors.error),
                       ),
                     ),

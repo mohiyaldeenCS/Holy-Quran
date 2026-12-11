@@ -353,30 +353,59 @@ void main() {
     await tester.pump();
     expect(find.text(_l10n.connectionFailed), findsOneWidget);
 
-    // The other errors have no wording yet.
-    player.state = player.state.copyWith(error: () => PlayerError.fileMissing);
-    await tester.pump();
-    expect(find.text(_l10n.connectionFailed), findsNothing);
-
     player.state = player.state.copyWith(error: () => null);
     await tester.pump();
     expect(find.text(_l10n.connectionFailed), findsNothing);
   });
 
-  testWidgets('the connection failure is announced and readable in every '
+  testWidgets('says when the file is missing or playback failed, and clears '
+      'it', (tester) async {
+    final (:player, :viewModel) = _player(_playing());
+    await _pump(tester, viewModel);
+    expect(find.text(_l10n.playerFileMissing), findsNothing);
+    expect(find.text(_l10n.playerPlaybackFailed), findsNothing);
+
+    player.state = player.state.copyWith(
+      playing: false,
+      error: () => PlayerError.fileMissing,
+    );
+    await tester.pump();
+    expect(find.text(_l10n.playerFileMissing), findsOneWidget);
+    expect(find.text(_l10n.playerPlaybackFailed), findsNothing);
+    expect(find.text(_l10n.connectionFailed), findsNothing);
+
+    player.state = player.state.copyWith(
+      error: () => PlayerError.playbackFailed,
+    );
+    await tester.pump();
+    expect(find.text(_l10n.playerPlaybackFailed), findsOneWidget);
+    expect(find.text(_l10n.playerFileMissing), findsNothing);
+
+    player.state = player.state.copyWith(playing: true, error: () => null);
+    await tester.pump();
+    expect(find.text(_l10n.playerPlaybackFailed), findsNothing);
+  });
+
+  testWidgets('every error is announced and readable in every '
       'theme', (tester) async {
     final semantics = tester.ensureSemantics();
     try {
-      final (:player, :viewModel) = _player(
-        _playing().copyWith(error: () => PlayerError.connectionFailed),
-      );
-      for (final theme in ReadingTheme.values) {
-        await _pump(tester, viewModel, theme: theme, textScale: 2);
-        expect(tester.takeException(), isNull);
-        expect(
-          tester.getSemantics(find.text(_l10n.connectionFailed)),
-          matchesSemantics(label: _l10n.connectionFailed, isLiveRegion: true),
+      for (final (error, message) in [
+        (PlayerError.connectionFailed, _l10n.connectionFailed),
+        (PlayerError.fileMissing, _l10n.playerFileMissing),
+        (PlayerError.playbackFailed, _l10n.playerPlaybackFailed),
+      ]) {
+        final (:player, :viewModel) = _player(
+          _playing().copyWith(error: () => error),
         );
+        for (final theme in ReadingTheme.values) {
+          await _pump(tester, viewModel, theme: theme, textScale: 2);
+          expect(tester.takeException(), isNull);
+          expect(
+            tester.getSemantics(find.text(message)),
+            matchesSemantics(label: message, isLiveRegion: true),
+          );
+        }
       }
     } finally {
       semantics.dispose();

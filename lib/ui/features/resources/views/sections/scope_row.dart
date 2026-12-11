@@ -175,6 +175,7 @@ Widget _failureAlert(
   RecitationNoSpace() => IntegrityAlert(title: l10n.lowSpace),
   RecitationStoreFailed() => IntegrityAlert(title: l10n.downloadNotSaved),
   RecitationFileRejected() => IntegrityAlert(
+    title: l10n.resourceFileRejected,
     action: (label: l10n.resourceRedownload, onPressed: onRetry),
   ),
   _ => IntegrityAlert(title: l10n.connectionFailed),
