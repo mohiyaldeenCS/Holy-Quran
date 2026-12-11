@@ -28,14 +28,14 @@ step() {
 }
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
-cd "$ROOT"
 
 [ "$#" -eq 1 ] || fail "usage: bash tools/release/text-pack.sh OUT"
-case "$(cd -- "$(dirname -- "$1")" 2>/dev/null && pwd -P)/$(basename -- "$1")/" in
-  "$ROOT"/*) fail "OUT must be outside the repository" ;;
-esac
-mkdir -p -- "$1"
-OUT="$(cd -- "$1" && pwd -P)"
+# Resolved from the caller's folder, before any cd, and without creating anything.
+OUT="$(realpath -m -- "$1")"
+case "$OUT/" in "$ROOT"/*) fail "OUT must be outside the repository" ;; esac
+cd "$ROOT"
+mkdir -p -- "$OUT"
+OUT="$(cd -- "$OUT" && pwd -P)"
 case "$OUT/" in "$ROOT"/*) fail "OUT must be outside the repository" ;; esac
 [ -z "$(ls -A -- "$OUT")" ] || fail "OUT is not empty: $OUT"
 

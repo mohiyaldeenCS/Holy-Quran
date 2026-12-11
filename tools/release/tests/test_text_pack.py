@@ -55,7 +55,7 @@ class DescriptionTest(unittest.TestCase):
         hafs = [m for m in by_id["kfgqpc-hafs"]["members"] if m["out"] == "data/hafsData_v2-0.json"][0]
         self.assertEqual(d["text"]["file_sha256"], hafs["sha256"])
         self.assertEqual(d["text"]["file"], "src/kfgqpc-hafs/data/hafsData_v2-0.json")
-        self.assertEqual(d["text"]["url"], by_id["kfgqpc-hafs"]["url"])
+        self.assertEqual(d["text"]["url"], tp.KFGQPC_PAGE)
         self.assertEqual(d["edition_map"]["file_sha256"], by_id["tanzil-metadata"]["sha256"])
         self.assertEqual(d["edition_map"]["file"], "src/tanzil-metadata/quran-data.xml")
         self.assertEqual(d["witness"]["file_sha256"], by_id["tanzil-text"]["sha256"])
@@ -63,6 +63,14 @@ class DescriptionTest(unittest.TestCase):
 
     def test_the_kfgqpc_url_has_no_query(self):
         self.assertNotIn("?", self.description()["sources"]["text"]["url"])
+
+    def test_the_kfgqpc_source_shows_users_its_own_page_and_plain_licence(self):
+        text = self.description()["sources"]["text"]
+        self.assertEqual(text["url"], "https://qurancomplex.gov.sa/techquran/dev")
+        self.assertEqual(
+            text["licence"]["text"],
+            "Written permission of KFGQPC: embedding the text and its font, offline use, copying and sharing ayat",
+        )
 
     def test_every_permission_row_exists_in_the_rights_register(self):
         register = (TOOLS.parent / "docs" / "content" / "RIGHTS_REGISTER.md").read_text(encoding="utf-8")

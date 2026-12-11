@@ -97,6 +97,22 @@ class ScriptTest(unittest.TestCase):
         if inside.exists():
             inside.rmdir()
 
+    def test_out_inside_the_repository_with_a_missing_parent_creates_nothing(self):
+        top = ROOT / "never-made-parent"
+        done = self.run_script(str(top / "child"))
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("outside the repository", done.stderr)
+        self.assertFalse(top.exists())
+
+    def test_a_relative_out_is_resolved_from_the_callers_folder(self):
+        env = {"PATH": os.environ["PATH"], "HOME": str(self.root), "TMPDIR": str(self.tmp)}
+        env["TEXT_PACK_DRY_RUN"] = str(self.dry)
+        done = subprocess.run(
+            ["bash", str(SCRIPT), "rel-out"], cwd=self.root, env=env, capture_output=True, text=True, timeout=300
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(sorted(p.name for p in (self.root / "rel-out").iterdir()), FIVE)
+
     def test_a_source_that_does_not_match_its_pin_stops_the_build_and_empties_out(self):
         broken = self.root / "broken"
         subprocess.run([sys.executable, str(HERE / "dry_run_support.py"), "sources", str(broken)], check=True)

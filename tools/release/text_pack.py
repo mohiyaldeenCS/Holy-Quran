@@ -6,7 +6,7 @@ it with `python3 -I`. Nothing here reads, writes or prints Quran text: the build
 description is made from the pins of sources.json and from constants below, and
 the output check looks at file names and bytes only.
 
-    text_pack.py describe PINS WORK MARKS --date YYYY-MM-DD [--tanzil-text-version V] [--metadata-version V]
+    text_pack.py describe PINS WORK MARKS --date YYYY-MM-DD [--tanzil-text-version V]
     text_pack.py collect WORK/packs OUT
     text_pack.py check-out OUT
 """
@@ -22,7 +22,7 @@ PACK_ID = "hafs-kfgqpc"
 PACK_VERSION = 1
 # D-198 Q2: the font is the one KFGQPC publishes with the text. It never goes to
 # OUT: its licence forbids a loose copy (D-206 (2)).
-FONT_NAME = "font.ttf"
+KFGQPC_PAGE = "https://qurancomplex.gov.sa/techquran/dev"
 
 # What the published files say about themselves. The build checks each against the
 # file, so a wrong value here stops it; none is guessed from the file.
@@ -52,7 +52,7 @@ _TANZIL_LICENCE = {
     "allows_export": True,
 }
 _KFGQPC_LICENCE = {
-    "text": "Written permission of KFGQPC held by the owner: embedding the text and its font, offline use, copying and sharing ayat, credited as KFGQPC's read.me says (D-203 (6))",
+    "text": "Written permission of KFGQPC: embedding the text and its font, offline use, copying and sharing ayat",
     "permission_ref": "docs/content/RIGHTS_REGISTER.md: Hafs text, riwayat texts, fonts, page fonts; D-203 (6)",
     "allows_export": True,
 }
@@ -127,7 +127,7 @@ def build_description(
         "sources": {
             "text": _entry(
                 "kfgqpc-hafs", hafs["out"], hafs["sha256"], 2, "KFGQPC developer platform",
-                "King Fahd Glorious Quran Printing Complex", kfgqpc["url"], KFGQPC_VERSION,
+                "King Fahd Glorious Quran Printing Complex", KFGQPC_PAGE, KFGQPC_VERSION,
                 fetched_on, _KFGQPC_LICENCE,
             ),
             "edition_map": _entry(
@@ -181,7 +181,7 @@ def check_out(out):
         raise TextPackError("OUT %s is not a folder" % out)
     names = set(os.listdir(out))
     for name in sorted(names):
-        if name.lower().endswith((".ttf", ".zip")) or name == FONT_NAME:
+        if name.lower().endswith((".ttf", ".zip")):
             raise TextPackError(
                 "OUT holds %s: the KFGQPC font and zip are never published loose (D-206 (2))" % name
             )
@@ -243,11 +243,8 @@ def main(argv):
             date = _option(argv, "--date", None)
             versions = {}
             text_version = _option(argv, "--tanzil-text-version", None)
-            metadata_version = _option(argv, "--metadata-version", None)
             if text_version is not None:
                 versions["tanzil_text_version"] = text_version
-            if metadata_version is not None:
-                versions["metadata_version"] = metadata_version
             if date is None or len(argv) != 4:
                 raise TextPackError("usage: describe PINS WORK MARKS --date YYYY-MM-DD")
             _, pins, work, marks = argv
