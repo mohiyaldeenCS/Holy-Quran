@@ -189,7 +189,7 @@ Guard tests in `test/guards/` enforce these.
 | `PackManifest`, `VerifiedPack` | The fields of PRD §9.2 (`docs/CONTENT_PACKS.md`); a pack whose signature, files and hashes passed (D-065). |
 | `SurahInfo`, `WordSpan`, `MarkSpan` | Surah metadata from the pack; a word's, or a mark's, half-open UTF-16 offsets into its ayah. A mark (a pause or sajda sign standing as its own token) is not a word and lies outside every word span; it records the word it follows (D-078, D-083). |
 | `PackFailure` | Sealed: every way a pack is refused or disabled. Returned in a `Result` (D-066). |
-| `PackText` | **Decided** (D-062). An opaque wrapper for any string read from a text pack. It has no method that transforms it. See "Keeping pack text untouched". |
+| `PackText` | **Decided** (D-062). An opaque wrapper for any string read from a text pack. Its one transforming method is `slice`, which cuts it at stored offsets on code-point boundaries and returns another `PackText` (D-208); nothing trims, normalises or rejoins it. See "Keeping pack text untouched". |
 | `PlaybackPlan` | Ordered timed segments with repeats and silences (PRD §8.3). Pure Dart, tested without audio. |
 
 Surah names, ayah counts and every other fact about the Quran come from the pack.
@@ -203,7 +203,7 @@ A pack is a manifest plus one or more data files.
 | --- | --- | --- | --- |
 | Base | Hafs text (Tanzil Uthmani 1.1), indexes, source-provided search forms. The PRD counts the fonts with it; in the build they are Flutter font assets in `assets/fonts/`, and the manifest names the Quran font and its hash | Bundled | 1 |
 | Mushaf pages | KFGQPC page fonts and line layout for 604 pages (1421H) | Downloaded on first use of page mode | 1 |
-| KFGQPC Hafs script | KFGQPC Hafs text and its font, the second script in surah mode (`RD-19`) | Optional | 1 |
+| KFGQPC Hafs script | KFGQPC Hafs text and its font, the base text and the only surah-mode script in Phase 1 (D-195, D-205) | Built in | 1 |
 | Tafsir | One book per pack | Optional; one short tafsir on first use | 1 |
 | Recitation | Audio files and timing | Optional; by surah, juz or whole | 1 |
 | Tajweed, riwaya, gharib | | Optional | 2 |
