@@ -123,6 +123,8 @@ void main() {
     ('empty', ''),
     ('blank', '  '),
     ('a bundled family', _bundled),
+    ('a bundled family in another case', 'bUNDLED family'),
+    ('a bundled family with spaces around it', ' Another Bundled '),
   ]) {
     test('a $name font family fails the pack before registering', () async {
       final fonts = repository();

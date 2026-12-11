@@ -636,11 +636,13 @@ way round. A format 3 pack is, field by field:
 
 The app refuses any other key in `font` and in `counts`.
 
-The pack font has no consumer in the app yet: the reader's text widget
-(`quran_text.dart`) still draws with the font the app holds (`AppFonts.quran`).
-`PackFontRepository` loads and checks the font and exposes its state, and task T11
-connects that font and state to the drawing of text. Until then a format 3 pack's text
-is drawn in the app's font.
+The reader draws a format 3 pack's text only in the pack's font. `QuranFontScope`,
+provided above the navigator, carries the state of `PackFontRepository`, and
+`QuranText` takes its font from it; with no scope Quran text is not drawn, so that it
+never paints in a fallback font. Before registration the app checks the font file
+against `font.sha256`, and it refuses a pack whose `font.family` is empty or equals a
+family the app bundles, compared ASCII-case-insensitively as the engine matches
+families. Either refusal is a failed pack.
 
 ### The font file
 

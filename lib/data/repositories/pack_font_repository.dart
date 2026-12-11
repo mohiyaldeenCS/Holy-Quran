@@ -20,17 +20,27 @@ final class LocalPackFontRepository extends ChangeNotifier
     implements PackFontRepository {
   LocalPackFontRepository({
     required this._service,
-    required this._reservedFamilies,
-  });
+    required Set<String> reservedFamilies,
+  }) : _reservedFamilies = {for (final f in reservedFamilies) _key(f)};
 
   final PackFontService _service;
 
-  /// The families the app bundles. A pack's font may not take one: it would
-  /// replace the bundled font for every text drawn in it.
+  /// The families the app bundles, as [_key] writes them. A pack's font may
+  /// not take one: it would replace the bundled font for every text drawn in
+  /// it. The engine matches families ASCII-case-insensitively, so this does.
   final Set<String> _reservedFamilies;
 
   @override
   PackFontState get state => _state;
+
+  static String _key(String family) {
+    final trimmed = family.trim();
+    final buffer = StringBuffer();
+    for (final unit in trimmed.codeUnits) {
+      buffer.writeCharCode(unit >= 0x41 && unit <= 0x5A ? unit + 0x20 : unit);
+    }
+    return buffer.toString();
+  }
 
   PackFontState _state = const PackFontLoading();
   Future<Result<PackFont>>? _loading;
@@ -51,7 +61,8 @@ final class LocalPackFontRepository extends ChangeNotifier
     if (font == null || file == null) {
       return _fail(UnsupportedPackFormat(manifest.id, manifest.formatVersion));
     }
-    if (font.family.trim().isEmpty || _reservedFamilies.contains(font.family)) {
+    final key = _key(font.family);
+    if (key.isEmpty || _reservedFamilies.contains(key)) {
       return _fail(ManifestUnreadable(manifest.id, 'font family not allowed'));
     }
     try {

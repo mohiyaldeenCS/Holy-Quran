@@ -67,12 +67,15 @@ bool get requireSignatureDefined =>
 /// Defines the integrity tests for the pack in the directory [packDirectory]
 /// completes with, under [description]. With [requireSignature] the pack must
 /// have a manifest signature that is `valid` for one of [publicKeys]; a test
-/// gives both to prove the failure, with a key of its own.
+/// gives both to prove the failure, with a key of its own. A run over a
+/// [synthetic] pack, which only the synthetic tests ask for, lets the pack's
+/// font carry the synthetic family name.
 void definePackIntegritySuite(
   String description,
   Future<String> Function() packDirectory, {
   bool requireSignature = false,
   List<List<int>> publicKeys = manifestPublicKeys,
+  bool synthetic = false,
 }) {
   group(description, () {
     PackUnderTest? loaded;
@@ -83,6 +86,7 @@ void definePackIntegritySuite(
         await packDirectory(),
         requireSignature: requireSignature,
         publicKeys: publicKeys,
+        synthetic: synthetic,
       ),
     );
     tearDownAll(() => loaded?.close());
@@ -194,15 +198,23 @@ final packChecks = <String, PackCheck>{
 /// A pack directory, verified through the production path and opened by the
 /// independent reader.
 final class PackUnderTest {
-  PackUnderTest._(this.directory, this.verification, this._raw, this._rawError);
+  PackUnderTest._(
+    this.directory,
+    this.verification,
+    this._raw,
+    this._rawError,
+    this.synthetic,
+  );
 
   /// With [requireSignature] the pack is verified against [publicKeys] and is
   /// a failure unless its signature is `valid`; without it the signature is
-  /// not checked.
+  /// not checked. A [synthetic] pack is one a test built: its font may carry
+  /// the synthetic family name, which no real pack's may.
   static Future<PackUnderTest> load(
     String directory, {
     bool requireSignature = false,
     List<List<int>> publicKeys = manifestPublicKeys,
+    bool synthetic = false,
   }) async {
     final verification = await verifyForSuite(
       directory,
@@ -216,10 +228,11 @@ final class PackUnderTest {
     } on Exception catch (error) {
       rawError = error;
     }
-    return PackUnderTest._(directory, verification, raw, rawError);
+    return PackUnderTest._(directory, verification, raw, rawError, synthetic);
   }
 
   final String directory;
+  final bool synthetic;
   final Result<VerifiedPack> verification;
   final RawPack? _raw;
   final Exception? _rawError;
@@ -1351,7 +1364,8 @@ Future<List<String>> _packFontProblems(PackUnderTest pack) async {
       'font.sha256 is not the SHA-256 of $fontFileName',
     if (font.family.isEmpty) 'font.family is empty',
     // The synthetic pack's font is a copy of Amiri under a synthetic name.
-    if (font.family != family && font.family != syntheticPackFontFamily)
+    if (font.family != family &&
+        !(pack.synthetic && font.family == syntheticPackFontFamily))
       'font.family is ${font.family}; $fontFileName is $family',
     if (font.version.isEmpty) 'font.version is empty',
   ];

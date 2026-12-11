@@ -124,7 +124,7 @@ void main() {
     });
   });
 
-  testWidgets('with no scope, as for a format 1 or 2 pack, it is the app '
+  testWidgets('under the app scope, as for a format 1 or 2 pack, it is the app '
       'font', (tester) async {
     await tester.pumpWidget(
       goldenApp(ReadingTheme.paper, const QuranText(_sample)),

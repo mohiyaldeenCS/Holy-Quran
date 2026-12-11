@@ -224,7 +224,7 @@ it. Quran text itself is drawn in the font paired with the text's pack:
   as before.
 
 `QuranFontScope` (`lib/ui/core/widgets/quran_font.dart`) gives `QuranText` and the
-surah-mode engine the font. The four Quran styles keep their sizes, line heights and
+surah-mode engine the font. Every Quran style keeps its sizes, line heights and
 weight in either font. Amiri's measured x-height, which places the ayah marker, applies
 only to Amiri. For the pack font the reader uses the 0.5em that CSS assumes for an
 unmeasured font. Sizes, line heights and the marker's placement in the KFGQPC font are
