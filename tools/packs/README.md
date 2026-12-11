@@ -68,14 +68,15 @@ All under `hqpack/`. Each raises `errors.PackError` with a message as above.
 | `mp3.py` | A strict MPEG audio Layer III reader that decodes no sample (B0.5, D-179): skips one ID3v2 tag at the start (its footer only for ID3v2.4) and an ID3v1 and an APEv2 tag at the end (128 bytes from `TAG` are audio when the frame walk ends exactly at the end of the file), walks every frame header (MPEG 1, 2, 2.5; free bitrate and Layers I and II refused), reads a Xing, Info or VBRI info frame, whose frame count must equal the audio frames or exceed them by one (`xing_count`: `equal` or `includes_info_frame`, else refused), and a LAME tag, whose delay and padding are used only when its CRC-16 holds (`lame_tag`: `none`, `valid` or `crc_mismatch`); refuses a lost sync, a truncated frame, or a change of MPEG version, sample rate or channel count, naming the byte offset, except the three irregularities of D-217 and D-218, at most one in a file: leading bytes (no ID3v2 tag; the smallest offset, shorter than the frame found there, from which the walk reaches the end tags exactly; the bytes before it do not begin with a container or tag signature, nor with a whole Layer III frame of the stream's own MPEG version and sample rate, nor with a whole frame of another version or rate that another frame header follows; one whole frame of another version or rate followed by bytes that are no frame header is accepted, D-220, and the release gate names every such file) and one 128-byte `TAG` block between frames (valid frames follow to the end), and a truncated last frame (the file's final bytes, no end tag after it, its header matching the walk's, at least one whole frame before it; not audio), reported as `lead_in_bytes`, `inner_tag_offset` and `truncated_tail_bytes` (also on `measure_frames`' `FrameMeasure`) | `read_mp3(data) -> Mp3Audio(version, sample_rate, channel_mode, channels, frames, samples_per_frame, frame_ms, granule_ms, duration_ms, delay_known, encoder_delay, padding, lame_tag, xing_count, granules: [Granule(start_ms, channels: ((part2_3_length, global_gain), ...))], lead_in_bytes, inner_tag_offset, truncated_tail_bytes)` |
 | `quran_align.py` | quran-align word timing (registry row 6), strictly: every ayah of the profile once, integer fields, word indices increasing; a segment whose times cannot be right is kept and marked defective, and an entry without segments is an ayah without timing (D-179) | `read_timing(data, profile, metadata=None) -> {(surah, ayah): Timing(surah, ayah, segments: [Segment(word_start, word_end, start_ms, end_ms, defects)], segments_field)}`, `Timing.sound()` |
 | `drift.py` | The drift measurement between a timing file and a folder of per-ayah MP3 files, and its verdict (see "Recitation drift") | `run_drift(timing, audio_dir, edition, profile, text_path=None, metadata_path=None) -> report`, `encode_report(report) -> bytes`, `lines(report)`, `verdict(summary)` |
-| `word_map.py` | Tanzil's U+0020 tokens, which quran-align counts, to KFGQPC's words per ayah, read off `compare.Aligner`, and quran-align segments re-indexed onto those words; every problem is collected and stops (see "Timing on KFGQPC words") | `map_words(text, witness, table) -> (maps, problems, counts)`, `reindex(timings, maps) -> (timings, problems, counts)`, `run_word_map(text, metadata, kfgqpc, table, timing_paths, profile) -> report`, `lines(report)` |
+| `word_map.py` | Tanzil's U+0020 tokens, which quran-align counts, to KFGQPC's words per ayah, read off `compare.Aligner`, and quran-align segments re-indexed onto those words; every problem is collected and stops (see "Timing on KFGQPC words") | `map_words(text, witness, table, boundaries=None) -> (maps, problems, counts)`, `reindex(timings, maps, unmapped=(), dropped=()) -> (timings, problems, counts)`, `run_word_map(text, metadata, kfgqpc, table, timing_paths, profile, boundaries_path=None, dropped_path=None) -> report`, `lines(report)` |
+| `word_boundaries.py` | `tools/packs/word_boundaries.json` (D-221): the approved joins and unmapped ayat, ASCII strict JSON with no text and no code point, and the dropped list of `timing-map --dropped`; refuses anything else | `read_boundaries(data) -> Boundaries(joins: [Join(id, address, word, tokens)], unmapped: [Unmapped(id, address, problems)], sha256)`, `read_dropped(data) -> {folder: frozenset of (address, kind)}` |
 
 `pack.py` (next to this file) runs the CLI; `synthetic_source.py` writes the synthetic
 source files, mark table and build description into a directory.
 
 ### Tests
 
-`tests/test_<module>.py` for each module (`test_drift.py` covers `drift.py` and `quran_align.py`; `test_word_map.py` also runs `timing-map`), plus `tests/test_build.py` (end to end on
+`tests/test_<module>.py` for each module (`test_drift.py` covers `drift.py` and `quran_align.py`; `test_word_map.py` also runs `timing-map`; `test_word_boundaries.py` covers `word_boundaries.py`), plus `tests/test_build.py` (end to end on
 the synthetic source, and one refusal per build check) and `tests/test_cli.py`.
 
 
@@ -115,7 +116,7 @@ python3 tools/packs/pack.py kfgqpc-measure --kfgqpc <hafsData_v2-0.json> --font 
 python3 tools/packs/pack.py build --config <KFGQPC build.json> --font <uthmanic_hafs_v20.ttf> --out <folder outside every Git tree> --table tools/packs/known_differences.json
 python3 tools/packs/pack.py verify <out>/<id>/<version> --table tools/packs/known_differences.json --mark-table tools/packs/base_marks.json [--font <uthmanic_hafs_v20.ttf>]
 python3 tools/packs/pack.py drift --timing <quran-align json> --audio <folder of SSSAAA.mp3> --edition <folder name> [--text <tanzil xml> --metadata <quran-data.xml>] [--report <out.json outside every Git tree>]
-python3 tools/packs/pack.py timing-map --text <tanzil xml> --metadata <quran-data.xml> --kfgqpc <hafsData_v2-0.json> --table tools/packs/known_differences.json [--timing <quran-align json> ...]
+python3 tools/packs/pack.py timing-map --text <tanzil xml> --metadata <quran-data.xml> --kfgqpc <hafsData_v2-0.json> --table tools/packs/known_differences.json [--boundaries tools/packs/word_boundaries.json] [--dropped <dropped.json>] [--timing <quran-align json> ...]
 ```
 
 | Command | Does |
@@ -130,7 +131,7 @@ python3 tools/packs/pack.py timing-map --text <tanzil xml> --metadata <quran-dat
 | `kfgqpc-counts` | Writes the P5 reference counts of the KFGQPC file; `--date` is the day they are taken, so the same file and date give the same bytes |
 | `kfgqpc-measure` | Measures the KFGQPC Hafs text before the pipeline changes for D-195 and writes a report of counts, addresses (`hafs:s:a`; the `first` lists hold at most ten, the sajda lists every address) and `U+XXXX` only, outside every Git working tree; prints one summary line per measurement; exits 0 when the report is written (see "The KFGQPC measurement") |
 | `drift` | Measures drift between a recitation's quran-align timing and a sample of its everyayah files, prints one line per file, the summary and the verdict, and writes the report if `--report` is given (see "Recitation drift"); exits 0 on PASS and 65 on FAIL, whatever the word index problems |
-| `timing-map` | Maps Tanzil's tokens to KFGQPC's words for the `hafs` profile and re-indexes each `--timing` file onto them (see "Timing on KFGQPC words"); prints the inputs' SHA-256, counts, and each problem kind with its count and first ten addresses; exits 0 when there is no problem, 65 when there is any |
+| `timing-map` | Maps Tanzil's tokens to KFGQPC's words for the `hafs` profile and re-indexes each `--timing` file onto them (see "Timing on KFGQPC words"); with `--boundaries` the approved joins and unmapped ayat, with `--dropped` the ayat left without word timing per recitation (D-221); prints the inputs' SHA-256, counts, and each problem kind with its count and first ten addresses, never a text; exits 0 when there is no problem, 65 when there is any (an unlisted problem, an entry that matches nothing, counts that differ) |
 
 To try it on the synthetic source:
 
@@ -1060,27 +1061,56 @@ in two KFGQPC tokens or more), `word_in_mark` (a Tanzil word in a KFGQPC mark),
 (one that receives none) and `presentation` (an ayah the table's presentation rules do
 not fit, so its words cannot be told).
 
-**Re-indexing.** A segment's KFGQPC words are those of the Tanzil words it covers,
-written `first_word` to `last_word`, both included. A segment that covers marks only
-belongs to the word they are joined to (`merged_joined_mark_segments`) or, when they go
-to no word because KFGQPC lacks the mark or writes another, to the word before them,
-where D-078 places a mark (`merged_wordless_mark_segments`, D-201). It is merged into
-the segment just before it, which must cover that word: the merged segment keeps that
-segment's words and start, ends where the mark's segment ends, and carries the defects
-of both (D-179's kinds, in the reader's order). Problems: `lone_mark` (no segment just
-before covers that word), `no_word_before` (marks that go to no word with no word before
-them), `ambiguous_segment` (marks joined to two words), `past_the_ayah` (the segment
-ends past the ayah's tokens, as D-182 found at `hafs:10:1` and `hafs:14:1`) and
-`unmapped_ayah` (a timed ayah without a map). An ayah without timing stays without
-timing. Nothing is guessed: a problem is reported with its address, kind and numbers,
-and the run fails.
+**Re-indexing.** A quran-align segment with a D-179 defect (`end_before_start`,
+`zero_length`, `overlap`) is left out first (`dropped_defective_segments`): its words
+have no timing from it. A kept segment's KFGQPC words are those of the Tanzil words it
+covers, written `first_word` to `last_word`, both included. A segment that covers marks
+only belongs to the word they are joined to (`merged_joined_mark_segments`) or, when
+they go to no word because KFGQPC lacks the mark or writes another, to the word before
+them, where D-078 places a mark (`merged_wordless_mark_segments`, D-201). It is merged
+into the segment just before it, which must cover that word: the merged segment keeps
+that segment's words and start and ends where the mark's segment ends. Two consecutive
+kept segments that overlap only on joined words (see below) merge into one over the
+union of words and time (`merged_joined_word_segments`). Nothing else is clamped or
+merged into another word's segment.
 
-**Word boundaries (D-201).** Where two Tanzil words are one KFGQPC word (`shared_word`,
-and the cases of `hafs:24:21`), the map stops until the reviewer the owner names
-approves each place as an entry of the table of known differences (D-198 Q6). The
-table has no kind for such an entry yet: an equivalence cannot have an empty KFGQPC
-sequence, so a Tanzil U+0020 that KFGQPC lacks cannot be written as one. The entry's
-shape is the lead's to fix, with the map's use of it.
+Re-indexing problems: `lone_mark` (no segment just before covers that word, also when
+that segment was a defective one), `no_word_before` (marks that go to no word with no
+word before them), `ambiguous_segment` (marks joined to two words), `past_the_ayah`
+(the segment ends past the ayah's tokens, as D-182 found at `hafs:10:1` and
+`hafs:14:1`), `word_overlap` (kept segments overlap on a word that is not joined) and
+`out_of_order` (a kept segment's words end before the previous one's begin, or it
+starts before the previous kept segment ends: a defective segment left out can leave
+this where D-179's `overlap`, which compares with the segment just before, did not).
+`unmapped_ayah` (a timed ayah without a map) is a problem too. An ayah without timing
+stays without timing.
+
+**Word boundaries and dropped timing (D-221).** The cases that are no mapping error
+are approved in advance in `word_boundaries.json`, and the run still stops on
+anything not listed. The file's format, shape and refusals are those of
+`word_boundaries.py`; it holds addresses, numbers and plain reasons, no character.
+
+- A *join* (`J-n`) says that KFGQPC's word `kfgqpc_word` of `address` is the Tanzil
+  tokens `tanzil_tokens` (two or more consecutive, from 0). The map accepts the
+  `shared_word` problem only when it has exactly that address, word and tokens, every
+  token holds a letter and goes to that word alone, and the word has as many letters as
+  the tokens together (the D-216 rule: category L except Lm and U+0621, U+0622,
+  U+0623, U+0625, U+0627, U+0671). The tokens then go to that word. Otherwise:
+  `join_unmatched` (no such problem), `join_not_a_word`, `join_letters`; the
+  `shared_word` problem then stands.
+- An *unmapped* entry (`U-n`) gives the exact count of each map-problem kind of an
+  ayah. When the ayah's problems equal it, the ayah has no map and no word timing
+  (`unmapped_ayat`), and its timing is not a problem. Counts that differ, or an entry
+  for an ayah without those problems, are `unmapped_differs`, and the ayah's problems
+  stand.
+- `--dropped <json>`, `{"<timing file name without .json>": [{"address": "hafs:S:A",
+  "kind": "..."}]}`, lists per recitation the ayat whose word timing is left out
+  because of a re-indexing problem, each with every kind the ayah has (`lone_mark`,
+  `past_the_ayah`, `no_word_before`, `ambiguous_segment`, `word_overlap`,
+  `out_of_order`). A listed ayah has no word timing for that recitation
+  (`ayat_dropped`); an ayah with a kind that is not listed stops; an entry whose ayah
+  does not have that problem is `dropped_not_found`; a name that matches no `--timing`
+  file stops the command. The measured lists live with the release scripts, not here.
 
 `timing-map` runs both on the real files and prints counts and addresses only; no
 character of either text is printed (`lines` refuses any line outside ASCII). The
@@ -1092,11 +1122,20 @@ timing files and the texts stay on the owner's machine.
 writes inside the word before it, a mark KFGQPC lacks, a letter encoded otherwise, two
 Tanzil words in one KFGQPC word, a Tanzil word KFGQPC splits, a word either side lacks,
 a Tanzil word in a KFGQPC mark, an equivalence that joins two words, a presentation the
-table does not fit, texts naming other ayat; and for the timing, the merge of a mark's
-segment, the merge of a segment on a mark with no word into the word before, the defects
-it carries, and each timing problem. Three runs of `timing-map`
-check its counts, that a map problem and a timing problem each exit 65, and that it
-prints no text.
+table does not fit, texts naming other ayat; a join that holds and each way it fails, an
+unmapped entry that matches and each way it does not; and for the timing, the merge of a
+mark's segment, the merge of a segment on a mark with no word into the word before, the
+defective segments left out, the merge over a joined word, each timing problem, and the
+dropped list in each case. Runs of `timing-map` check its counts, that a map problem, a
+timing problem and an unmatched entry each exit 65, that the boundaries and the dropped
+list let a run pass, and that it prints no text. `test_word_boundaries.py` has one
+refusal for each rule of the reader.
+
+On the real files (W1a, D-221; the pins are in `tools/release/sources.json`, and quran-align
+release 2016-11-24, `quran-align-data-2016-11-24.zip`), the text and the KFGQPC file
+give 3 joins and 1 unmapped ayah, and `timing-map` with the committed boundaries file and
+the measured dropped lists exits 0 for `Minshawy_Murattal_128kbps` and
+`Abdul_Basit_Mujawwad_128kbps`.
 
 ## Tafsir packs (B0.7, D-184 to D-190)
 

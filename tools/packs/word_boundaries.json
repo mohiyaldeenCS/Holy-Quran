@@ -1,0 +1,48 @@
+{
+  "format": "holyquran-word-boundaries",
+  "version": 1,
+  "joins": [
+    {
+      "id": "J-1",
+      "address": "hafs:15:7",
+      "kfgqpc_word": 1,
+      "tanzil_tokens": [0, 1],
+      "reason": "KFGQPC writes one word where Tanzil writes two tokens; the letters of the two tokens together equal the word's (D-221 B).",
+      "approved_by": "D-221 automatic checks and code review",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "J-2",
+      "address": "hafs:27:20",
+      "kfgqpc_word": 4,
+      "tanzil_tokens": [3, 4],
+      "reason": "KFGQPC writes one word where Tanzil writes two tokens; the letters of the two tokens together equal the word's (D-221 B).",
+      "approved_by": "D-221 automatic checks and code review",
+      "date": "2026-12-11"
+    },
+    {
+      "id": "J-3",
+      "address": "hafs:36:22",
+      "kfgqpc_word": 1,
+      "tanzil_tokens": [0, 1],
+      "reason": "KFGQPC writes one word where Tanzil writes two tokens; the letters of the two tokens together equal the word's (D-221 B).",
+      "approved_by": "D-221 automatic checks and code review",
+      "date": "2026-12-11"
+    }
+  ],
+  "unmapped": [
+    {
+      "id": "U-1",
+      "address": "hafs:24:21",
+      "problems": {
+        "ambiguous": 1,
+        "shared_word": 1,
+        "unmapped_word": 5,
+        "unmatched_word": 3
+      },
+      "reason": "The two texts divide this ayah into words in ways that no token-to-word map settles; it gets no word map and no word timing (D-221 B).",
+      "approved_by": "D-221 automatic checks and code review",
+      "date": "2026-12-11"
+    }
+  ]
+}

@@ -53,7 +53,7 @@ class ReadBoundariesTest(unittest.TestCase):
         self.refused(None, b'{"format": "holyquran-word-boundaries", "version": NaN, "joins": [], "unmapped": []}')
 
     def test_refuses_a_text_or_a_code_point_in_a_string(self):
-        for reason in ("ا", "see U+0627", "u+06d6 is U+06D6"):
+        for reason in ("\u0627", "see U+0627", "u+06d6 is U+06D6"):
             entry = dict(JOIN, reason=reason)
             self.refused(None, json.dumps(document(joins=[entry]), ensure_ascii=False).encode("utf-8"))
 
