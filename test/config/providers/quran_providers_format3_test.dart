@@ -11,16 +11,19 @@ import 'package:holyquran/data/repositories/pack_integrity_repository.dart';
 import 'package:holyquran/data/repositories/pack_quran_text_repository.dart';
 import 'package:holyquran/data/repositories/quran_text_repository.dart';
 import 'package:holyquran/data/services/base_pack_service.dart';
+import 'package:holyquran/data/services/bundled_font_service.dart';
 import 'package:holyquran/data/services/manifest_signature.dart';
 import 'package:holyquran/data/services/pack_font_service.dart';
 import 'package:holyquran/domain/models/pack_failure.dart';
 import 'package:holyquran/domain/models/pack_font_state.dart';
 import 'package:holyquran/domain/models/pack_integrity.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/ui/core/theme/tokens.g.dart';
 import 'package:holyquran/utils/result.dart';
 import 'package:provider/provider.dart';
 
 import '../../../testing/packs/synthetic_pack.dart';
+import '../../../testing/packs/synthetic_pack_font.dart';
 
 const _id = 'synthetic-text';
 
@@ -39,6 +42,14 @@ final class _DirectoryBundle extends CachingAssetBundle {
     }
     return ByteData.sublistView(await file.readAsBytes());
   }
+}
+
+final class _NoFontManifest extends CachingAssetBundle {
+  _NoFontManifest();
+
+  @override
+  Future<ByteData> load(String key) async =>
+      throw FlutterError('Unable to load asset: "$key".');
 }
 
 void main() {
@@ -62,6 +73,8 @@ void main() {
     SyntheticFormat3Fault? format3Fault,
     ManifestSignatureVerifier signatures = const SignatureNotConfigured(),
     SimpleKeyPair? signWith,
+    String? fontFamily,
+    BundledFontService bundledFonts = const BundledFontService(),
     required List<(String, Uint8List)> registered,
   }) async {
     final basePack = await tester.runAsync(() async {
@@ -70,6 +83,7 @@ void main() {
         surahs: presentedSyntheticSurahs,
         formatVersion: 3,
         format3Fault: format3Fault,
+        fontFamily: fontFamily,
       );
       if (signWith != null) await sign(pack.directory, signWith);
       return BasePackService(
@@ -87,6 +101,7 @@ void main() {
             dependencies,
             basePack: basePack!,
             signatures: signatures,
+            bundledFonts: bundledFonts,
             fontService: PackFontService(
               register: (family, bytes) async =>
                   registered.add((family, bytes)),
@@ -126,8 +141,8 @@ void main() {
       );
       final font = context.read<PackFontRepository>();
       expect(font.state, isA<PackFontLoaded>());
-      expect((font.state as PackFontLoaded).family, 'Amiri Quran');
-      expect(registered.map((r) => r.$1), ['Amiri Quran']);
+      expect((font.state as PackFontLoaded).family, syntheticPackFontFamily);
+      expect(registered.map((r) => r.$1), [syntheticPackFontFamily]);
       final fontBytes = File('${root.path}/support/packs/$_id/1/$fontFileName')
           .readAsBytesSync();
       expect(registered.single.$2, fontBytes);
@@ -159,6 +174,65 @@ void main() {
       );
       expect(registered, isEmpty);
       expect(context.read<PackFontRepository>().state, isA<PackFontFailed>());
+      expect(
+        () => context.read<QuranTextRepository>(),
+        throwsA(isA<ProviderNotFoundException>()),
+      );
+    });
+
+    testWidgets('is a failed pack when its font takes a family the app '
+        'bundles', (tester) async {
+      final registered = <(String, Uint8List)>[];
+      final context = await setUpArea(
+        tester,
+        fontFamily: AppFonts.quran,
+        registered: registered,
+      );
+      expect(
+        context.read<PackIntegrityRepository>().stateOf(_id),
+        isA<IntegrityFailed>(),
+      );
+      expect(registered, isEmpty);
+      expect(context.read<PackFontRepository>().state, isA<PackFontFailed>());
+      expect(
+        () => context.read<QuranTextRepository>(),
+        throwsA(isA<ProviderNotFoundException>()),
+      );
+    });
+
+    testWidgets('is a failed pack when its font family differs from a bundled '
+        'one only in case', (tester) async {
+      final registered = <(String, Uint8List)>[];
+      final context = await setUpArea(
+        tester,
+        fontFamily: AppFonts.quran.toLowerCase(),
+        registered: registered,
+      );
+      expect(
+        context.read<PackIntegrityRepository>().stateOf(_id),
+        isA<IntegrityFailed>(),
+      );
+      expect(registered, isEmpty);
+      expect(
+        () => context.read<QuranTextRepository>(),
+        throwsA(isA<ProviderNotFoundException>()),
+      );
+    });
+
+    testWidgets('is a failed pack, not a crash, when the font manifest of the '
+        'app is unreadable', (tester) async {
+      final registered = <(String, Uint8List)>[];
+      final context = await setUpArea(
+        tester,
+        bundledFonts: BundledFontService(bundle: _NoFontManifest()),
+        registered: registered,
+      );
+      final state = context.read<PackIntegrityRepository>().stateOf(_id);
+      expect(
+        (state as IntegrityFailed).reason,
+        isA<ManifestUnreadable>().having((f) => f.pack, 'pack', _id),
+      );
+      expect(registered, isEmpty);
       expect(
         () => context.read<QuranTextRepository>(),
         throwsA(isA<ProviderNotFoundException>()),

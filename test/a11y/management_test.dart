@@ -93,6 +93,7 @@ void main() {
         tester,
         SourcesList(
           sources: const [_source],
+          fontCopyrights: const [],
           fontLicences: const ['Synthetic OFL one'],
           linkFailed: false,
           onOpen: (_) {},
@@ -113,6 +114,7 @@ void main() {
       tester,
       SourcesList(
         sources: const [_source],
+        fontCopyrights: const [],
         fontLicences: const [],
         linkFailed: false,
         onOpen: (_) {},

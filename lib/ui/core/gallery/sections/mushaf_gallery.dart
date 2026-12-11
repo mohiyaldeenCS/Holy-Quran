@@ -15,6 +15,7 @@ import 'package:holyquran/ui/core/theme/tokens.g.dart';
 import 'package:holyquran/ui/core/widgets/ayah_row.dart';
 import 'package:holyquran/ui/core/widgets/ayah_toolbar.dart';
 import 'package:holyquran/ui/core/widgets/bookmark_ribbon.dart';
+import 'package:holyquran/ui/core/widgets/quran_font.dart';
 import 'package:holyquran/ui/core/widgets/small_button.dart';
 import 'package:holyquran/ui/core/widgets/surah_list_item.dart';
 import 'package:holyquran/ui/core/widgets/tag.dart';
@@ -205,12 +206,16 @@ final class _Highlights extends StatelessWidget {
   }
 }
 
-// The sliver needs a bounded viewport: the height its text takes at [width].
-double _heightOf(BuildContext context, SurahText text, double width) =>
-    SurahLayout.plan(
-      text,
-      ReaderStyle(ReaderTextScaler(MediaQuery.textScalerOf(context), 1)),
-      width,
-    ).height;
+// The sliver needs a bounded viewport: the height its text takes at [width],
+// none while it is not drawn.
+double _heightOf(BuildContext context, SurahText text, double width) {
+  final font = QuranFontScope.of(context);
+  if (font == null) return 0;
+  return SurahLayout.plan(
+    text,
+    ReaderStyle(ReaderTextScaler(MediaQuery.textScalerOf(context), 1), font),
+    width,
+  ).height;
+}
 
 void _none() {}
