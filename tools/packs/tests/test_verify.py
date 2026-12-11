@@ -5,6 +5,7 @@ import shutil
 import tempfile
 import unittest
 from collections import namedtuple
+from dataclasses import replace
 from pathlib import Path
 
 from hqpack.known_differences import Presentation
@@ -304,6 +305,17 @@ class PresentedVerifyTest(unittest.TestCase):
                     self.assertTrue(problem.isascii(), problem)
                     for value in values:
                         self.assertNotIn(value, problem)
+
+    def test_a_basmala_that_keeps_the_ending_of_1_1_fails_verification(self):
+        first = factory.PRESENTED_SURAHS[0]
+        surahs = (replace(first, basmala=first.ayat[0]),) + factory.PRESENTED_SURAHS[1:]
+        directory = factory.write_pack(self.root / "ending", surahs=surahs, presented=True)
+        problems = verify_pack(directory, presentation=PRESENTATION).problems
+        self.assertIn("surah 1 basmala holds U+00A0 at offset 19", problems)
+        self.assertIn(
+            "surah 1 basmala differs from the bytes of ayah 1:1 outside its presentation rows", problems
+        )
+        self.assertNotIn("surah 3 basmala differs from the bytes of ayah 1:1 outside its presentation rows", problems)
 
     def test_its_spans_need_the_presentation_rules(self):
         self.assertEqual(

@@ -406,7 +406,12 @@ class _KfgqpcText:
         self.bodies = {}
         self.spans = {}
         self.source = {}
-        for aya, (offset, length) in zip(ayat, kfgqpc_file.text_offsets(data, ayat)):
+        offsets = kfgqpc_file.text_offsets(data, ayat)
+        if len(offsets) != len(ayat):
+            raise PackError(
+                "KFGQPC: %d aya_text literals were located for %d ayat" % (len(offsets), len(ayat))
+            )
+        for aya, (offset, length) in zip(ayat, offsets):
             address = (aya.surah, aya.number)
             self.spans[address] = presented_spans(aya.text, marks, rules, address, "ayah %d:%d" % address)
             start, end = _body(aya.text, self.spans[address].presentation)

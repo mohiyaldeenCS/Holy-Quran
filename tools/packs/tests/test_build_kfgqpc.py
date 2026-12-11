@@ -249,6 +249,12 @@ class KfgqpcRefusalTest(KfgqpcBuildCase):
             self.assert_refused("surah 3 basmala: the stored bytes differ from the source bytes")
 
 
+class KfgqpcOffsetsTest(KfgqpcBuildCase):
+    def test_a_count_of_located_texts_that_differs_from_the_ayat(self):
+        with mock.patch.object(build.kfgqpc_file, "text_offsets", return_value=[]):
+            self.assert_refused("KFGQPC: 0 aya_text literals were located for [0-9]+ ayat")
+
+
 class KfgqpcComparisonTest(KfgqpcBuildCase):
     """A hafs build of the KFGQPC text is compared with its Tanzil witness; the
     report is written beside the pack and does not stop the build (D-203 (5))."""
@@ -375,6 +381,22 @@ class KfgqpcComparisonTest(KfgqpcBuildCase):
         with hafs_shaped_profiles(), mock.patch.object(build.compare, "run_comparison", changed):
             self.assert_refused(
                 "the comparison read a KFGQPC file with SHA-256 0{64}, the build [0-9a-f]{64}; a file changed",
+                config,
+                tanzil_text=self.source / synthetic.TEXT_FILE,
+            )
+
+    def test_a_table_that_changes_during_the_build_stops_it(self):
+        run = build.compare.run_comparison
+
+        def changed(*args, **kwargs):
+            report = run(*args, **kwargs)
+            report["table"]["sha256"] = "0" * 64
+            return report
+
+        config = self.hafs_source(kfgqpc_entries())
+        with hafs_shaped_profiles(), mock.patch.object(build.compare, "run_comparison", changed):
+            self.assert_refused(
+                "the comparison read a table with SHA-256 0{64}, the build [0-9a-f]{64}; a file changed",
                 config,
                 tanzil_text=self.source / synthetic.TEXT_FILE,
             )

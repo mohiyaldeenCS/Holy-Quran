@@ -168,6 +168,33 @@ def all_span_problems(pack, texts, mark_code_points, problems,
         problems.append(
             "%s is in a mark but not in the mark table; first at %s"
             % (code_point(cp), outside[cp]))
+    if presented:
+        _basmala_problems(pack, texts, problems)
+
+
+def _basmala_problems(pack, texts, problems):
+    """D-198 Q5: every stored basmala is the bytes of ayah 1:1 outside its
+    presentation rows, so none holds the no-break space of an ayah ending."""
+    first = texts.get("ayah 1:1")
+    if first is None:
+        return
+    rows = pack.presentation.get((1, 1), [])
+    units = _code_units(first)
+    body = [unit for offset, unit in enumerate(units)
+            if not _inside(rows, offset)]
+    for surah, *_ in pack.surahs:
+        where = "surah %d basmala" % surah
+        basmala = texts.get(where)
+        if basmala is None:
+            continue
+        if "\u00a0" in basmala:
+            problems.append(
+                "%s holds U+00A0 at offset %d"
+                % (where, basmala.index("\u00a0")))
+        if list(_code_units(basmala)) != body:
+            problems.append(
+                "%s differs from the bytes of ayah 1:1 outside its "
+                "presentation rows" % where)
 
 
 def _inside(rows, offset):

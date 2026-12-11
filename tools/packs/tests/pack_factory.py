@@ -126,6 +126,9 @@ def presented_text(body, number, quarter=False):
     return opening + body + NBSP + chr(FIRST_NUMBER_GLYPH + number - 1)
 
 
+# The body of 1:1 below, between its presentation (D-198 Q5).
+PRESENTED_BASMALA = "Synthetic ayah\u06d6 one"
+
 PRESENTED_SURAHS = (
     Surah(
         "Synthetic surah one",
@@ -135,7 +138,7 @@ PRESENTED_SURAHS = (
             presented_text("\u06da Synthetic e\u0301 three", 3),
             presented_text(" %s  " % PHRASE, 4, quarter=True),
         ),
-        basmala="Synthetic opening line",
+        basmala=PRESENTED_BASMALA,
         place="makki",
         order=2,
     ),
@@ -152,7 +155,7 @@ PRESENTED_SURAHS = (
     Surah(
         "Synthetic surah three",
         (presented_text("Synthetic last ayah", 1),),
-        basmala="Synthetic opening line",
+        basmala=PRESENTED_BASMALA,
     ),
 )
 
