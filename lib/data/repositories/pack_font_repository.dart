@@ -18,9 +18,16 @@ abstract interface class PackFontRepository implements Listenable {
 /// Loads the font of a verified pack once, through a [PackFontService].
 final class LocalPackFontRepository extends ChangeNotifier
     implements PackFontRepository {
-  LocalPackFontRepository({required this._service});
+  LocalPackFontRepository({
+    required this._service,
+    required this._reservedFamilies,
+  });
 
   final PackFontService _service;
+
+  /// The families the app bundles. A pack's font may not take one: it would
+  /// replace the bundled font for every text drawn in it.
+  final Set<String> _reservedFamilies;
 
   @override
   PackFontState get state => _state;
@@ -32,8 +39,9 @@ final class LocalPackFontRepository extends ChangeNotifier
   /// entry. A second call returns the first call's result. Fails with
   /// [UnsupportedPackFormat] when the pack carries no font file, with
   /// [FileHashMismatch] when the file is missing or is not the one the
-  /// manifest names by hash, and with [ManifestUnreadable] when the engine
-  /// refuses the font by throwing anything; the state is then [PackFontFailed].
+  /// manifest names by hash, and with [ManifestUnreadable] when the family is
+  /// empty or a reserved one, or when the engine refuses the font by throwing
+  /// anything; the state is then [PackFontFailed].
   Future<Result<PackFont>> load(VerifiedPack pack) => _loading ??= _load(pack);
 
   Future<Result<PackFont>> _load(VerifiedPack pack) async {
@@ -42,6 +50,9 @@ final class LocalPackFontRepository extends ChangeNotifier
     final file = font?.file;
     if (font == null || file == null) {
       return _fail(UnsupportedPackFormat(manifest.id, manifest.formatVersion));
+    }
+    if (font.family.trim().isEmpty || _reservedFamilies.contains(font.family)) {
+      return _fail(ManifestUnreadable(manifest.id, 'font family not allowed'));
     }
     try {
       await _service.load(

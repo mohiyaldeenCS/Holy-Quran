@@ -26,6 +26,20 @@ TextStyle _style(WidgetTester tester) =>
     tester.renderObject<RenderParagraph>(find.byType(RichText)).text.style!;
 
 void main() {
+  testWidgets('without a scope above it there is no font: the text is not '
+      'drawn in another', (tester) async {
+    QuranFont? found = QuranFont.app;
+    await tester.pumpWidget(
+      Builder(
+        builder: (context) {
+          found = QuranFontScope.of(context);
+          return const SizedBox();
+        },
+      ),
+    );
+    expect(found, isNull);
+  });
+
   group('quranFontOf', () {
     test('is the app font for a pack that carries none', () {
       expect(quranFontOf(null), QuranFont.app);

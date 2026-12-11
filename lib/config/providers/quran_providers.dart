@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:holyquran/config/base_pack.dart';
 import 'package:holyquran/config/dependencies.dart';
 import 'package:holyquran/config/providers/base_pack_guard.dart';
@@ -26,6 +28,16 @@ import 'package:holyquran/domain/models/quran_structure.dart';
 import 'package:holyquran/domain/models/surah_info.dart';
 import 'package:holyquran/domain/models/verified_pack.dart';
 import 'package:holyquran/utils/result.dart';
+
+/// The families `pubspec.yaml` declares, as the build lists them in its font
+/// manifest: the ones a pack's font may not take.
+Future<Set<String>> _declaredFontFamilies() async {
+  final manifest = jsonDecode(await rootBundle.loadString('FontManifest.json'));
+  return {
+    for (final entry in manifest as List<Object?>)
+      (entry! as Map<String, Object?>)['family']! as String,
+  };
+}
 
 Future<void> quranProviders(Dependencies dependencies) async {
   // Read first: a build given the defines of a test copy and of a base pack
@@ -91,6 +103,7 @@ Future<void> provideQuran(
   required BasePackService basePack,
   required ManifestSignatureVerifier signatures,
   PackFontService fontService = const PackFontService(),
+  Set<String>? bundledFontFamilies,
 }) async {
   final packs = LocalPackRepository(
     files: const PackFileService(),
@@ -140,7 +153,10 @@ Future<void> provideQuran(
   if (text.font.file != null) {
     // The text is drawn only in the font it is paired with (PRD 9.1): a pack
     // whose font is missing or differs from the manifest is a failed pack.
-    final fonts = LocalPackFontRepository(service: fontService);
+    final fonts = LocalPackFontRepository(
+      service: fontService,
+      reservedFamilies: bundledFontFamilies ?? await _declaredFontFamilies(),
+    );
     dependencies.provideListenable<PackFontRepository>(fonts);
     if (await fonts.load(verified) case Failure(:final error)) {
       failed(error);

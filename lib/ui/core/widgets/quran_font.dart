@@ -53,12 +53,11 @@ final class QuranFontScope extends InheritedTheme {
   /// Null while no font may draw the text: Quran text is then not painted.
   final QuranFont? font;
 
-  /// The font of the nearest scope; [QuranFont.app] where there is none, as
-  /// for a format 1 or 2 pack.
-  static QuranFont? of(BuildContext context) {
-    final scope = context.dependOnInheritedWidgetOfExactType<QuranFontScope>();
-    return scope == null ? QuranFont.app : scope.font;
-  }
+  /// The font of the nearest scope, null where there is no scope: a text and
+  /// its font are one pair, so Quran text is not drawn in a font nobody chose.
+  /// The app's scope holds [QuranFont.app] for a pack that carries no font.
+  static QuranFont? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<QuranFontScope>()?.font;
 
   @override
   Widget wrap(BuildContext context, Widget child) =>

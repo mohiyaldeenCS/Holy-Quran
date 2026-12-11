@@ -1,3 +1,6 @@
+// The sheet's block painter is private: its layout is read dynamically.
+// ignore_for_file: avoid_dynamic_calls
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show Tristate;
@@ -16,11 +19,19 @@ import 'package:holyquran/ui/core/widgets/ayah_marker.dart';
 import 'package:holyquran/ui/core/widgets/button.dart';
 import 'package:holyquran/ui/core/widgets/context_sheet.dart';
 import 'package:holyquran/ui/core/widgets/level_switch.dart';
+import 'package:holyquran/ui/core/widgets/quran_font.dart';
 import 'package:holyquran/ui/core/widgets/surah_name.dart';
 import 'package:holyquran/utils/result.dart';
 
 import '../../../../testing/golden.dart';
+import '../../../../testing/packs/synthetic_pack_font.dart';
 import '../../features/index/index_fixture.dart';
+
+Finder _blockPainters() => find.byWidgetPredicate(
+  (widget) =>
+      widget is CustomPaint &&
+      '${widget.painter.runtimeType}' == '_BlockPainter',
+);
 
 final _l10n = lookupAppLocalizations(const Locale('ar'));
 
@@ -80,6 +91,7 @@ void main() {
     ReadingTheme theme = ReadingTheme.paper,
     double textScale = 1,
     Size size = const Size(390, 844),
+    QuranFont? font = QuranFont.app,
   }) async {
     tester.view
       ..physicalSize = size
@@ -88,26 +100,29 @@ void main() {
     await tester.pumpWidget(
       goldenApp(
         theme,
-        Builder(
-          builder: (context) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(textScale)),
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: ContextSheet(
-                surahName: fixture.surahs[1].name,
-                ayahNumber: 5,
-                amounts: [
-                  _l10n.contextOneAyah,
-                  _l10n.ayahCount(3, arabicDigits(3)),
-                  _l10n.ayahCount(5, arabicDigits(5)),
-                  _l10n.contextSurah,
-                ],
-                amount: amount,
-                onAmountSelected: onAmountSelected ?? (_) {},
-                passage: passage,
-                onOpen: onOpen ?? () {},
-                onPlay: onPlay,
+        QuranFontScope(
+          font: font,
+          child: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(textScale)),
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: ContextSheet(
+                  surahName: fixture.surahs[1].name,
+                  ayahNumber: 5,
+                  amounts: [
+                    _l10n.contextOneAyah,
+                    _l10n.ayahCount(3, arabicDigits(3)),
+                    _l10n.ayahCount(5, arabicDigits(5)),
+                    _l10n.contextSurah,
+                  ],
+                  amount: amount,
+                  onAmountSelected: onAmountSelected ?? (_) {},
+                  passage: passage,
+                  onOpen: onOpen ?? () {},
+                  onPlay: onPlay,
+                ),
               ),
             ),
           ),
@@ -230,6 +245,34 @@ void main() {
     await pump(tester, passage: null);
     expect(find.byType(CustomScrollView), findsNothing);
     expect(find.widgetWithText(Button, _l10n.searchResultOpen), findsOneWidget);
+  });
+
+  group('the font of its scope', () {
+    const pack = QuranFont.pack(syntheticPackFontFamily);
+    setUpAll(registerSyntheticPackFont);
+
+    testWidgets('draws the ayat in the pack\'s font family', (tester) async {
+      await pump(tester, passage: await passage(2, 5, 1, 5), font: pack);
+      final blocks = _blockPainters();
+      expect(blocks, findsWidgets);
+      for (final paint in tester.widgetList<CustomPaint>(blocks)) {
+        // The painter is private to the sheet; its layout is not.
+        final style = (paint.painter! as dynamic).layout.plan.style;
+        expect(style.font, pack);
+        expect(style.text.fontFamily, pack.family);
+      }
+    });
+
+    testWidgets('draws nothing for the text without a font, the sheet '
+        'still shown', (tester) async {
+      await pump(tester, passage: await passage(2, 5, 1, 5), font: null);
+      expect(_blockPainters(), findsNothing);
+      expect(find.byType(CustomScrollView), findsNothing);
+      expect(
+        find.widgetWithText(Button, _l10n.searchResultOpen),
+        findsOneWidget,
+      );
+    });
   });
 
   testWidgets('a choice is reported by its index', (tester) async {

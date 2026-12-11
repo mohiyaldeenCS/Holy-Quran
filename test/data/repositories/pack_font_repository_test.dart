@@ -12,8 +12,10 @@ import 'package:holyquran/domain/models/verified_pack.dart';
 import 'package:holyquran/utils/result.dart';
 
 import '../../../testing/packs/synthetic_pack.dart';
+import '../../../testing/packs/synthetic_pack_font.dart';
 
 const _id = 'synthetic-text';
+const _bundled = 'Bundled Family';
 
 void main() {
   late Directory root;
@@ -33,18 +35,21 @@ void main() {
       register:
           register ?? (family, bytes) async => registered.add((family, bytes)),
     ),
+    reservedFamilies: const {_bundled, 'Another Bundled'},
   );
 
   Future<VerifiedPack> verified({
     int formatVersion = 3,
     SyntheticFormat3Fault? fault,
     String? copyright = syntheticFontCopyright,
+    String? family,
   }) async {
     final pack = await buildSyntheticPack(
       Directory('${root.path}/${built++}'),
       formatVersion: formatVersion,
       format3Fault: fault,
       fontCopyright: copyright,
+      fontFamily: family,
     );
     final manifest = (parsePackManifest(
       pack.manifestFile.readAsBytesSync(),
@@ -66,11 +71,11 @@ void main() {
     final result = await fonts.load(await verified());
 
     expect(result, isA<Ok<PackFont>>());
-    expect((result as Ok<PackFont>).value.family, 'Amiri Quran');
+    expect((result as Ok<PackFont>).value.family, syntheticPackFontFamily);
     expect(fonts.state, isA<PackFontLoaded>());
-    expect((fonts.state as PackFontLoaded).family, 'Amiri Quran');
+    expect((fonts.state as PackFontLoaded).family, syntheticPackFontFamily);
     expect(states, hasLength(1));
-    expect(registered.map((r) => r.$1), ['Amiri Quran']);
+    expect(registered.map((r) => r.$1), [syntheticPackFontFamily]);
   });
 
   test('registers the bytes of the font file beside the pack', () async {
@@ -113,6 +118,28 @@ void main() {
       expect(registered, isEmpty);
     },
   );
+
+  for (final (name, family) in [
+    ('empty', ''),
+    ('blank', '  '),
+    ('a bundled family', _bundled),
+  ]) {
+    test('a $name font family fails the pack before registering', () async {
+      final fonts = repository();
+      final result = await fonts.load(await verified(family: family));
+
+      expect(
+        result,
+        isA<Failure<PackFont>>().having(
+          (f) => f.error,
+          'error',
+          isA<ManifestUnreadable>().having((f) => f.pack, 'pack', _id),
+        ),
+      );
+      expect(fonts.state, isA<PackFontFailed>());
+      expect(registered, isEmpty);
+    });
+  }
 
   test('a missing font file fails the pack', () async {
     final fonts = repository();

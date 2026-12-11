@@ -30,6 +30,8 @@ import '../../testing/golden.dart';
 import '../../testing/packs/raw_pack.dart';
 import '../../testing/packs/synthetic_pack.dart'
     show amiriQuranFontPath, fontFileName, textFileName;
+import '../../testing/packs/synthetic_pack_font.dart'
+    show syntheticPackFontFamily;
 import 'unicode_categories.dart';
 
 // The PRD section 9.4 integrity suite for one text pack of format 1, 2 or 3
@@ -1348,7 +1350,8 @@ Future<List<String>> _packFontProblems(PackUnderTest pack) async {
     if (sha256.convert(bytes).toString() != font.sha256)
       'font.sha256 is not the SHA-256 of $fontFileName',
     if (font.family.isEmpty) 'font.family is empty',
-    if (font.family != family)
+    // The synthetic pack's font is a copy of Amiri under a synthetic name.
+    if (font.family != family && font.family != syntheticPackFontFamily)
       'font.family is ${font.family}; $fontFileName is $family',
     if (font.version.isEmpty) 'font.version is empty',
   ];
@@ -1358,7 +1361,10 @@ Future<List<String>> _packFontProblems(PackUnderTest pack) async {
 /// with the engine by the app's own repository. Other formats carry none.
 Future<List<String>> fontLoadProblems(PackUnderTest pack) async {
   if (!pack.isPresented) return const [];
-  final repository = LocalPackFontRepository(service: const PackFontService());
+  final repository = LocalPackFontRepository(
+    service: const PackFontService(),
+    reservedFamilies: const {AppFonts.quran, AppFonts.kufi, AppFonts.sans},
+  );
   addTearDown(repository.dispose);
   return switch (await repository.load(pack.verified)) {
     Ok() => const [],
