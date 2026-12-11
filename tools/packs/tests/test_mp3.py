@@ -1,5 +1,6 @@
 """The MPEG audio reader, on synthetic frames with zero main data."""
 
+import dataclasses
 import unittest
 
 from hqpack.errors import PackError
@@ -204,7 +205,7 @@ class RefusalTest(unittest.TestCase):
     def test_lost_sync(self):
         audio = f.stream(TEN_FRAMES)
         self.assert_refused(audio[:288] + b"\x00" + audio[288:], "lost sync", 288)
-        self.assert_refused(b"\x00" + audio, "lost sync", 0)
+        self.assert_refused(bytes(288) + audio, "lost sync", 0)
         self.assert_refused(f.id3v2(size=20) + b"\x00\x00" + audio, "lost sync", 30)
         self.assert_refused(audio + b"\xff\xfb\x00", "lost sync", len(audio))
 
@@ -260,6 +261,123 @@ class RefusalTest(unittest.TestCase):
         self.assert_refused(f.info_frame(frames=0), "no MPEG audio frame", 0)
         self.assert_refused(f.id3v2(size=20), "no MPEG audio frame", 30)
         self.assert_refused(b"", "no MPEG audio frame", 0)
+
+
+def _lead(kind, length):
+    """The tail of a cut frame: a header of the given kind at byte 0 and zeros, `length` bytes in all."""
+    if kind == "layer1":
+        header = f.frame(layer_bits=0b11)[:4]
+    elif kind == "layer2":
+        header = f.frame(layer_bits=0b10)[:4]
+    else:
+        header = f.frame(kbps=128)[:4]  # a Layer III header whose 576-byte frame ends inside the audio
+    return header + bytes(length - 4)
+
+
+def _facts(audio):
+    return dataclasses.replace(audio, lead_in_bytes=0, inner_tag_offset=None)
+
+
+class IrregularFileTest(unittest.TestCase):
+    """D-217: leading bytes that are the tail of a cut frame, and one mid-file TAG block."""
+
+    FRAME = 288  # MPEG 1, 32 kHz, mono, 64 kbit/s
+
+    def setUp(self):
+        self.audio = f.stream(TEN_FRAMES)
+        self.clean = read_mp3(self.audio)
+
+    def assert_refused(self, data, words):
+        for read in (read_mp3, measure_frames):
+            with self.subTest(read=read.__name__):
+                with self.assertRaises(PackError) as caught:
+                    read(data)
+                self.assertIn(words, str(caught.exception))
+
+    def test_leading_bytes_of_every_kind_are_skipped_and_not_audio(self):
+        for kind in ("layer1", "layer2", "layer3"):
+            for length in (4, 182, 192, 287):
+                for tail in (b"", f.id3v1()):
+                    with self.subTest(kind=kind, length=length, tail=len(tail)):
+                        data = _lead(kind, length) + self.audio + tail
+                        audio = read_mp3(data)
+                        self.assertEqual((audio.lead_in_bytes, audio.inner_tag_offset), (length, None))
+                        self.assertEqual(_facts(audio), self.clean)
+                        measure = measure_frames(data)
+                        self.assertEqual((measure.lead_in_bytes, measure.inner_tag_offset), (length, None))
+                        self.assertEqual((measure.frames, measure.kbps), (10, 64))
+
+    def test_leading_bytes_before_an_info_frame(self):
+        info = f.info_frame(frames=10, delay=DELAY, padding=PADDING)
+        data = _lead("layer1", 200) + info + self.audio
+        audio = read_mp3(data)
+        expected = read_mp3(info + self.audio)
+        self.assertEqual((audio.lead_in_bytes, audio.frames, audio.duration_ms), (200, 10, expected.duration_ms))
+        self.assertEqual(measure_frames(data).frames, 10)
+
+    def test_a_file_without_irregularities_reports_none(self):
+        self.assertEqual((self.clean.lead_in_bytes, self.clean.inner_tag_offset), (0, None))
+        measure = measure_frames(self.audio)
+        self.assertEqual((measure.lead_in_bytes, measure.inner_tag_offset), (0, None))
+
+    def test_a_mid_file_tag_is_skipped_and_not_audio(self):
+        cut = self.FRAME * 3
+        data = self.audio[:cut] + f.id3v1() + self.audio[cut:]
+        for tail in (b"", f.id3v1()):
+            with self.subTest(tail=len(tail)):
+                audio = read_mp3(data + tail)
+                self.assertEqual((audio.lead_in_bytes, audio.inner_tag_offset), (0, cut))
+                self.assertEqual(_facts(audio), self.clean)
+                measure = measure_frames(data + tail)
+                self.assertEqual((measure.lead_in_bytes, measure.inner_tag_offset), (0, cut))
+                self.assertEqual((measure.frames, measure.kbps), (10, 64))
+
+    def test_a_mid_file_tag_after_an_id3v2_tag_and_the_first_frame(self):
+        data = f.id3v2() + self.audio[:self.FRAME] + f.id3v1() + self.audio[self.FRAME:]
+        self.assertEqual(read_mp3(data).inner_tag_offset, 30 + self.FRAME)
+
+    def test_leading_bytes_at_least_one_frame_long_are_refused(self):
+        for length in (self.FRAME, self.FRAME + 1, 2 * self.FRAME + 5):
+            with self.subTest(length=length):
+                self.assert_refused(_lead("layer1", length) + self.audio, "byte 0")
+
+    def test_leading_bytes_that_are_whole_frames_are_audio_and_stay_refused(self):
+        other = f.frame(sample_rate=48000)
+        self.assert_refused(self.audio[:self.FRAME] + other + self.audio[self.FRAME:], "sample rate")
+        data = self.audio + f.frame(version="2", sample_rate=16000, kbps=16)
+        self.assert_refused(data, "MPEG 2")
+
+    def test_leading_bytes_after_an_id3v2_tag_are_refused(self):
+        self.assert_refused(f.id3v2() + _lead("layer1", 200) + self.audio, "byte 30")
+
+    def test_a_walk_that_never_reaches_the_end_exactly_is_refused(self):
+        self.assert_refused(_lead("layer1", 200) + self.audio[:-1], "byte 0")
+        self.assert_refused(_lead("layer1", 200) + self.audio + b"\x00", "byte 0")
+        self.assert_refused(self.audio[:self.FRAME] + f.id3v1() + self.audio[self.FRAME:-1], "truncated")
+
+    def test_a_change_after_the_mid_file_tag_is_refused(self):
+        first = self.audio[:self.FRAME]
+        tag = f.id3v1()
+        self.assert_refused(first + tag + f.frame(sample_rate=48000), "sample rate from 32000 to 48000")
+        self.assert_refused(first + tag + f.frame(mode="stereo"), "channels from 1 to 2")
+        self.assert_refused(first + tag + f.frame([(f.SILENT,)], version="2", sample_rate=16000), "MPEG 2")
+
+    def test_two_mid_file_tags_are_refused(self):
+        cut = self.FRAME * 3
+        data = self.audio[:cut] + f.id3v1() + self.audio[cut:cut * 2] + f.id3v1() + self.audio[cut * 2:]
+        self.assert_refused(data, "lost sync at byte %d" % (cut * 2 + 128))
+        self.assert_refused(data + f.id3v1(), "lost sync at byte %d" % (cut * 2 + 128))
+
+    def test_a_tag_and_leading_bytes_in_one_file_are_refused(self):
+        data = _lead("layer1", 200) + self.audio[:self.FRAME] + f.id3v1() + self.audio[self.FRAME:]
+        self.assert_refused(data, "leading bytes (200) and a TAG block (at byte %d)" % (200 + self.FRAME))
+
+    def test_a_tag_block_of_127_bytes_is_refused(self):
+        data = self.audio[:self.FRAME] + f.id3v1()[:127] + self.audio[self.FRAME:]
+        self.assert_refused(data, "lost sync at byte %d" % (self.FRAME + 128))
+
+    def test_a_tag_with_no_frame_after_it_is_refused(self):
+        self.assert_refused(self.audio + f.id3v1() + f.id3v1(), "TAG block at byte %d is not followed" % len(self.audio))
 
 
 class MeasureFramesTest(unittest.TestCase):
