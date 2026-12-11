@@ -250,16 +250,32 @@ void main() {
     });
 
     group('with joinedMarks', () {
-      test('lets a mark touch its word, in either order', () {
+      test('lets a mark touch the end of the word before it', () {
         expect(
           tokenProblems(
             'x',
-            'ab! !cd',
-            [(1, 0, 2), (2, 5, 7)],
-            [(1, 1, 2, 3), (2, 2, 4, 5)],
+            'ab!',
+            [(1, 0, 2)],
+            [(1, 1, 2, 3)],
             joinedMarks: true,
           ),
           isEmpty,
+        );
+      });
+
+      test('flags a mark stuck before the following word', () {
+        expect(
+          tokenProblems(
+            'x',
+            'ab !cd',
+            [(1, 0, 2), (2, 4, 6)],
+            [(1, 1, 3, 4)],
+            joinedMarks: true,
+          ),
+          [
+            'x: word 2 [4, 6) does not start a token',
+            'x: mark 1 [3, 4) does not end a token',
+          ],
         );
       });
 

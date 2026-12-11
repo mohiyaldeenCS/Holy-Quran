@@ -1045,9 +1045,10 @@ List<String> gapProblems(
 /// A word or mark that holds [separator], or that does not start after it
 /// or the start of the ayah, or end before it or the end of the ayah. With
 /// [gapProblems] this proves that the spans are exactly the tokens between
-/// separators. With [joinedMarks], as in format 3, where a pause mark the
-/// source joins to its letter is a mark of its own, a word and a mark may
-/// touch, in either order; two words, or two marks, still need the separator.
+/// separators. With [joinedMarks], as in format 3 (D-078, D-209), where a
+/// pause mark the source joins to its letter is a mark of its own, the one
+/// touch allowed is a mark whose start equals the end of the word before it.
+/// Nothing may touch a word's start, and two words or two marks never touch.
 /// Spans out of bounds are left to [spanProblems].
 List<String> tokenProblems(
   String where,
@@ -1063,6 +1064,7 @@ List<String> tokenProblems(
   ];
   bool joinsAt(String kind, int offset, {required bool before}) =>
       joinedMarks &&
+      before == (kind == 'mark') &&
       spans.any(
         (s) => s.$1 != kind && (before ? s.$4 == offset : s.$3 == offset),
       );
