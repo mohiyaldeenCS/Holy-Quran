@@ -494,6 +494,11 @@ def _counts(counts):
     return ", ".join("%s %d" % (key.replace("_", " "), value) for key, value in counts.items())
 
 
+def problem_lines(problems):
+    """The problems as ASCII lines: each kind with its count and first addresses."""
+    return _problem_lines(_grouped(problems))
+
+
 def _problem_lines(grouped):
     return [
         "problem %s %d, first %s" % (kind, entry["count"], " ".join(entry["first"]))

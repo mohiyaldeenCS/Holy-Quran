@@ -1,6 +1,6 @@
 """`manifest.json` of format v1 (kind `text`), of format 3 (kind `text`,
-stored with its presentation, D-198 Q4, D-206) and of format v2 (kind
-`tafsir`): its fields in the format's order, and its bytes.
+stored with its presentation, D-198 Q4, D-206), of format v2 (kinds
+`tafsir` and `recitation`) and of format v4 (kind `timing`, D-221): its fields in the format's order, and its bytes.
 
 docs/CONTENT_PACKS.md, "Manifest". Errors name field paths only, never a
 value.
@@ -211,6 +211,59 @@ def build_recitation_manifest(
         "sources": sources,
         "files": [{"name": "recitation.sqlite", "sha256": recitation_sha256, "bytes": recitation_bytes}],
         "counts": {"files": files},
+        "reviews": _ordered_list(reviews, _REVIEW_KEYS, "reviews"),
+    }
+
+
+TIMING_FORMAT_VERSION = 4
+_PACK_ID_KEYS = ("id", "version")
+
+
+def build_timing_manifest(
+    *,
+    pack_id,
+    version,
+    changelog,
+    riwaya,
+    recitation_pack,
+    text_pack,
+    sources,
+    timing_sha256,
+    timing_bytes,
+    ayat,
+    segments,
+    surahs,
+    reviews,
+) -> dict:
+    """Format 4, kind `timing`, the only kind of its format (D-221 (3)): the common keys of format 2,
+    the recitation pack and the text pack it is bound to, no edition, font or surah digests of its
+    own, and only `timing` sources (docs/CONTENT_PACKS.md, "Format version 4")."""
+    if riwaya != "hafs":
+        raise PackError("manifest: riwaya of a timing pack is not hafs, the riwaya of the KFGQPC words")
+    for name, value in (("counts.ayat", ayat), ("counts.segments", segments)):
+        if type(value) is not int or value < 1:
+            raise PackError("manifest: %s is not a positive integer" % name)
+    sources = [_source(s, "sources[%d]" % i) for i, s in enumerate(sources)]
+    if not sources:
+        raise PackError("manifest: a timing pack has no timing source")
+    for index, source in enumerate(sources):
+        if source["role"] != "timing":
+            raise PackError("manifest: sources[%d].role of a timing pack is not timing" % index)
+    text_pack = _ordered(text_pack, ("id", "surah_sha256"), "text_pack")
+    text_pack["surah_sha256"] = _surah_digests(text_pack["surah_sha256"], surahs)
+    return {
+        "format": "holyquran-pack",
+        "format_version": TIMING_FORMAT_VERSION,
+        "id": pack_id,
+        "kind": "timing",
+        "version": version,
+        "changelog": _ordered_list(changelog, _CHANGE_KEYS, "changelog"),
+        "riwaya": riwaya,
+        "recitation_pack": _ordered(recitation_pack, _PACK_ID_KEYS, "recitation_pack"),
+        "text_pack": text_pack,
+        "sources": sources,
+        "files": [{"name": "timing.sqlite", "sha256": timing_sha256, "bytes": timing_bytes}],
+        "counts": {"ayat": ayat, "segments": segments},
         "reviews": _ordered_list(reviews, _REVIEW_KEYS, "reviews"),
     }
 

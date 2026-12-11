@@ -4,7 +4,13 @@ import json
 import unittest
 
 from hqpack.errors import PackError
-from hqpack.manifest import build_manifest, build_tafsir_manifest, encode_manifest, source_entry
+from hqpack.manifest import (
+    build_manifest,
+    build_tafsir_manifest,
+    build_timing_manifest,
+    encode_manifest,
+    source_entry,
+)
 
 _HASH = "0" * 64
 # A synthetic notice in Arabic script, plainly not Quran text.
@@ -343,3 +349,31 @@ class TafsirManifestTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TimingManifestRefusalTest(unittest.TestCase):
+    def build(self, **changes):
+        arguments = dict(
+            pack_id="synthetic-timing", version=1, changelog=[], riwaya="hafs",
+            recitation_pack={"id": "r", "version": 1},
+            text_pack={"id": "t", "surah_sha256": {1: _HASH}},
+            sources=[_source(role="timing")], timing_sha256=_HASH, timing_bytes=1,
+            ayat=1, segments=1, surahs=1, reviews=[],
+        )
+        arguments.update(changes)
+        return build_timing_manifest(**arguments)
+
+    def test_a_riwaya_that_is_not_hafs_is_refused(self):
+        with self.assertRaisesRegex(PackError, "riwaya of a timing pack is not hafs"):
+            self.build(riwaya="warsh")
+
+    def test_a_count_below_one_is_refused(self):
+        for name in ("ayat", "segments"):
+            with self.subTest(name), self.assertRaisesRegex(PackError, "counts.%s is not a positive integer" % name):
+                self.build(**{name: 0})
+
+    def test_a_source_that_is_missing_or_not_timing_is_refused(self):
+        with self.assertRaisesRegex(PackError, "has no timing source"):
+            self.build(sources=[])
+        with self.assertRaisesRegex(PackError, r"sources\[0\].role of a timing pack is not timing"):
+            self.build(sources=[_source(role="text")])
