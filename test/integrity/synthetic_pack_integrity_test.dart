@@ -249,6 +249,89 @@ void main() {
       ]);
     });
 
+    group('with joinedMarks', () {
+      test('lets a mark touch the end of the word before it', () {
+        expect(
+          tokenProblems(
+            'x',
+            'ab!',
+            [(1, 0, 2)],
+            [(1, 1, 2, 3)],
+            joinedMarks: true,
+          ),
+          isEmpty,
+        );
+      });
+
+      test('flags a mark stuck before the following word', () {
+        expect(
+          tokenProblems(
+            'x',
+            'ab !cd',
+            [(1, 0, 2), (2, 4, 6)],
+            [(1, 1, 3, 4)],
+            joinedMarks: true,
+          ),
+          [
+            'x: word 2 [4, 6) does not start a token',
+            'x: mark 1 [3, 4) does not end a token',
+          ],
+        );
+      });
+
+      test('flags two words that touch', () {
+        expect(
+          tokenProblems(
+            'x',
+            'abcd',
+            [(1, 0, 2), (2, 2, 4)],
+            [],
+            joinedMarks: true,
+          ),
+          [
+            'x: word 1 [0, 2) does not end a token',
+            'x: word 2 [2, 4) does not start a token',
+          ],
+        );
+      });
+
+      test('flags two marks that touch', () {
+        expect(
+          tokenProblems(
+            'x',
+            'ab!?',
+            [(1, 0, 2)],
+            [(1, 1, 2, 3), (2, 1, 3, 4)],
+            joinedMarks: true,
+          ),
+          [
+            'x: mark 1 [2, 3) does not end a token',
+            'x: mark 2 [3, 4) does not start a token',
+          ],
+        );
+      });
+
+      test('still accepts spans split by the separator', () {
+        expect(
+          tokenProblems(
+            'x',
+            'ab cd ! ',
+            [(1, 0, 2), (2, 3, 5)],
+            [(1, 2, 6, 7)],
+            joinedMarks: true,
+          ),
+          isEmpty,
+        );
+      });
+
+      test('keeps the strict rule when off', () {
+        expect(
+          tokenProblems('x', 'ab!', [(1, 0, 2)], [(1, 1, 2, 3)]),
+          hasLength(2),
+        );
+      });
+    });
+
     test('flags a token split between a word and a mark', () {
       expect(tokenProblems('x', 'ab!', [(1, 0, 2)], [(1, 1, 2, 3)]), [
         'x: word 1 [0, 2) does not end a token',
