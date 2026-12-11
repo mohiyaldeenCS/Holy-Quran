@@ -103,8 +103,8 @@ def build_manifest(
         raise PackError("manifest: a text pack is format 1 or 3, not %s" % format_version)
     counts = _ordered(counts, _TEXT_COUNT_KEYS[format_version], "counts")
     counts["divisions"] = _ordered(counts["divisions"], _DIVISION_KEYS, "counts.divisions")
-    if "search_forms" in counts and counts["search_forms"] != {}:
-        raise PackError("manifest: counts.search_forms is not empty; no source of search forms is built")
+    if "search_forms" in counts:
+        _check_search_forms(counts, sources)
     return {
         "format": "holyquran-pack",
         "format_version": format_version,
@@ -121,6 +121,18 @@ def build_manifest(
         "counts": counts,
         "reviews": _ordered_list(reviews, _REVIEW_KEYS, "reviews"),
     }
+
+
+def _check_search_forms(counts, sources):
+    """Format 2's rule: one form of each kind per word, and a search_forms source exactly when there are forms."""
+    for kind, n in counts["search_forms"].items():
+        if n != counts["words"]:
+            raise PackError("manifest: counts.search_forms gives a kind %d forms for %d words" % (n, counts["words"]))
+    named = any(source["role"] == "search_forms" for source in sources)
+    if named != bool(counts["search_forms"]):
+        raise PackError(
+            "manifest: a search_forms source is listed exactly when counts.search_forms is not empty"
+        )
 
 
 def build_tafsir_manifest(
