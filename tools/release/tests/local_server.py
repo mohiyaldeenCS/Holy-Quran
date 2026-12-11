@@ -7,8 +7,8 @@ from pathlib import Path
 
 
 class Server:
-    """Serves `root`: GET /<anything>/<name> sends the first file called <name> that exists under
-    root. `faults` maps a file name to one of:
+    """Serves `root`: GET /<anything>/<folder>/<name> sends root/<folder>/<name>, else root/<name>.
+    `faults` maps a file name to one of:
         "missing"      404
         "html"         200, text/html, an error page
         "html-binary"  200, application/octet-stream, an error page's bytes
@@ -44,8 +44,9 @@ class Server:
                     return self._send(200, "audio/mpeg", b"")
                 if fault == "wrong-type":
                     return self._send(200, "audio/mpeg", b"not an mp3, but not an error page")
-                path = next(iter(server.root.rglob(name)), None) if name else None
-                if path is None or not path.is_file():
+                parent = self.path.rsplit("/", 2)[-2]
+                path = next((p for p in (server.root / parent / name, server.root / name) if p.is_file()), None)
+                if path is None:
                     return self._send(404, "text/plain", b"not found")
                 data = path.read_bytes()
                 if fault == "cut-always" or (fault == "cut-once" and count == 1):
