@@ -33,6 +33,16 @@ final class PackText {
     return true;
   }
 
+  /// Whether any code unit from [start] to [end] is U+0020, with the same
+  /// guarantees as [isSpaces]: false when the range is not within the text.
+  bool hasSpace(int start, int end) {
+    if (start < 0 || start > end || end > _value.length) return false;
+    for (var offset = start; offset < end; offset++) {
+      if (_value.codeUnitAt(offset) == 0x20) return true;
+    }
+    return false;
+  }
+
   /// Whether a slice may start or end at [offset], in UTF-16 code units:
   /// within the text and not between the two halves of a surrogate pair. The
   /// text itself is not exposed.

@@ -5,15 +5,16 @@ Standard library, plus `openssl` to check Ed25519 signatures. Reads and writes
 files and checks their bytes; nothing here reads, edits or prints Quran text, and
 nothing downloaded is executed.
 
-    apk_pack.py pin PINFILE                       prints tag, id, version, hash
+    apk_pack.py pin PINFILE                       prints tag, id, version, hash,
+                                                  APK version name, build number
     apk_pack.py download PINFILE DEST             fetches the Release's files
     apk_pack.py verify PINFILE RELEASE            checks them
     apk_pack.py assemble PINFILE RELEASE SRC PACK builds PACK: four files
     apk_pack.py pubspec-add PINFILE PUBSPEC       one line in the assets list
     apk_pack.py check-bundled PINFILE PUBSPEC PACK
     apk_pack.py check-apk PINFILE APK PACK
-    apk_pack.py collect APK OUT
-    apk_pack.py check-out OUT
+    apk_pack.py collect PINFILE APK OUT
+    apk_pack.py check-out PINFILE OUT
 """
 
 import base64
@@ -33,11 +34,8 @@ import fetch_sources  # noqa: E402  (this folder's own tool; python3 -I does not
 REPOSITORY = "mohiyaldeenCS/Holy-Quran"
 DOWNLOAD_BASE = "https://github.com/%s/releases/download" % REPOSITORY
 
-APK_NAME = "holyquran-0.1.0.apk"
-SUM_NAME = APK_NAME + ".sha256"
-OUT_NAMES = frozenset((APK_NAME, SUM_NAME))
-
-PIN_KEYS = frozenset(("tag", "id", "version", "manifest_sha256"))
+PIN_KEYS = frozenset(("tag", "id", "version", "manifest_sha256", "apk_version", "apk_build_number"))
+APK_VERSION = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 KEY_FILE = "pack-signing-public-key.b64"
 SUMS_FILE = "SHA256SUMS"
 FONT_SOURCE = "kfgqpc-hafs/font/uthmanic_hafs_v20.ttf"
@@ -81,8 +79,15 @@ def plain_file(path, what):
 # The pin file ---------------------------------------------------------------
 
 
+def out_names(version):
+    """The APK's file name and its checksum file's, for the pin's APK version name."""
+    apk = "holyquran-%s.apk" % version
+    return apk, apk + ".sha256"
+
+
 def read_pin(path):
-    """The pin of base_pack.json: tag, id, version, manifest_sha256, all checked.
+    """The pin of base_pack.json: the pack's tag, id, version, manifest_sha256 and the
+    APK's version name and build number, all checked.
 
     A hash that is not 64 lowercase hex digits is the placeholder K1 replaces."""
     try:
@@ -106,7 +111,15 @@ def read_pin(path):
             "K1 not done: manifest_sha256 in the pin file is not a SHA-256 yet. "
             "K1 pins the signed pack's manifest hash after the text-pack release is published"
         )
-    return {"tag": tag, "id": pack_id, "version": version, "manifest_sha256": digest}
+    apk_version, build = pin["apk_version"], pin["apk_build_number"]
+    if not isinstance(apk_version, str) or not APK_VERSION.match(apk_version):
+        fail("the pin's apk_version is not a version name such as 0.1.0")
+    if type(build) is not int or build < 1:
+        fail("the pin's apk_build_number is not an integer of 1 or more")
+    return {
+        "tag": tag, "id": pack_id, "version": version, "manifest_sha256": digest,
+        "apk_version": apk_version, "apk_build_number": build,
+    }
 
 
 def asset_names(pin):
@@ -384,36 +397,39 @@ def check_apk(pin, apk, pack):
         fail("the APK is not a readable zip")
 
 
-def check_out(out):
+def check_out(out, version):
     """OUT holds exactly the APK and its checksum, as plain files."""
+    apk_name, sum_name = out_names(version)
+    out_set = frozenset((apk_name, sum_name))
     if os.path.islink(out) or not os.path.isdir(out):
         fail("OUT %s is not a folder" % out)
     names = set(os.listdir(out))
     for name in sorted(names):
         if name.lower().endswith((".ttf", ".zip", ".sqlite")) or name == "manifest.json":
             fail("OUT holds %s: the font, the zip and the pack are never published (D-206 (2))" % name)
-    for name in sorted(names - OUT_NAMES):
+    for name in sorted(names - out_set):
         fail("OUT holds %s, which is not one of the two files" % name)
-    for name in sorted(OUT_NAMES - names):
+    for name in sorted(out_set - names):
         fail("OUT lacks %s" % name)
     for name in sorted(names):
         plain_file(os.path.join(out, name), name)
-    apk = os.path.join(out, APK_NAME)
+    apk = os.path.join(out, apk_name)
     if os.path.getsize(apk) == 0:
         fail("the APK is empty")
-    with open(os.path.join(out, SUM_NAME), "rb") as handle:
-        if handle.read() != ("%s  %s\n" % (sha256_file(apk), APK_NAME)).encode("ascii"):
-            fail("%s does not match the APK" % SUM_NAME)
+    with open(os.path.join(out, sum_name), "rb") as handle:
+        if handle.read() != ("%s  %s\n" % (sha256_file(apk), apk_name)).encode("ascii"):
+            fail("%s does not match the APK" % sum_name)
 
 
-def collect(apk, out):
+def collect(apk, out, version):
+    apk_name, sum_name = out_names(version)
     plain_file(apk, "the built APK")
     if os.path.islink(out) or not os.path.isdir(out) or os.listdir(out):
         fail("OUT %s is not an empty folder" % out)
-    shutil.copyfile(apk, os.path.join(out, APK_NAME))
-    with open(os.path.join(out, SUM_NAME), "xb") as handle:
-        handle.write(("%s  %s\n" % (sha256_file(apk), APK_NAME)).encode("ascii"))
-    check_out(out)
+    shutil.copyfile(apk, os.path.join(out, apk_name))
+    with open(os.path.join(out, sum_name), "xb") as handle:
+        handle.write(("%s  %s\n" % (sha256_file(apk), apk_name)).encode("ascii"))
+    check_out(out, version)
 
 
 def main(argv):
@@ -421,7 +437,7 @@ def main(argv):
         command, args = (argv[0], argv[1:]) if argv else ("", [])
         if command == "pin" and len(args) == 1:
             pin = read_pin(args[0])
-            print("\n".join(str(pin[k]) for k in ("tag", "id", "version", "manifest_sha256")))
+            print("\n".join(str(pin[k]) for k in ("tag", "id", "version", "manifest_sha256", "apk_version", "apk_build_number")))
         elif command == "download" and len(args) == 2:
             download_release(read_pin(args[0]), args[1])
         elif command == "verify" and len(args) == 2:
@@ -434,10 +450,10 @@ def main(argv):
             check_bundled(read_pin(args[0]), args[1], args[2])
         elif command == "check-apk" and len(args) == 3:
             check_apk(read_pin(args[0]), args[1], args[2])
-        elif command == "collect" and len(args) == 2:
-            collect(*args)
-        elif command == "check-out" and len(args) == 1:
-            check_out(args[0])
+        elif command == "collect" and len(args) == 3:
+            collect(args[1], args[2], read_pin(args[0])["apk_version"])
+        elif command == "check-out" and len(args) == 2:
+            check_out(args[1], read_pin(args[0])["apk_version"])
         else:
             fail("usage: pin | download | verify | assemble | pubspec-add | check-bundled | check-apk | collect | check-out; see the module's docstring")
     except ApkError as error:

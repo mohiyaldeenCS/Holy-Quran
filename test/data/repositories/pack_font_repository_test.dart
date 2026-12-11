@@ -43,8 +43,12 @@ void main() {
     SyntheticFormat3Fault? fault,
     String? copyright = syntheticFontCopyright,
     String? family,
+    String id = _id,
+    int version = 1,
   }) async {
     final pack = await buildSyntheticPack(
+      id: id,
+      version: version,
       Directory('${root.path}/${built++}'),
       formatVersion: formatVersion,
       format3Fault: fault,
@@ -53,7 +57,7 @@ void main() {
     );
     final manifest = (parsePackManifest(
       pack.manifestFile.readAsBytesSync(),
-      pack: _id,
+      pack: id,
     ) as Ok<PackManifest>).value;
     return VerifiedPack(
       directory: pack.directory.path,
@@ -95,6 +99,34 @@ void main() {
     expect(identical(first, second), isTrue);
     expect(registered, hasLength(1));
   });
+
+  test(
+    'another pack, or another version, is loaded in its own right',
+    () async {
+      final fonts = repository();
+      final first = await fonts.load(await verified());
+      final other = await fonts.load(await verified(id: 'synthetic-other'));
+      final newer = await fonts.load(await verified(version: 2));
+      expect(identical(first, other), isFalse);
+      expect(identical(first, newer), isFalse);
+      expect(registered, hasLength(3));
+      expect(fonts.state, isA<PackFontLoaded>());
+    },
+  );
+
+  test(
+    'a pack that failed does not stand for another that is asked for',
+    () async {
+      final fonts = repository();
+      final failed = await fonts.load(
+        await verified(fault: SyntheticFormat3Fault.missingFont),
+      );
+      final other = await fonts.load(await verified(id: 'synthetic-other'));
+      expect(failed, isA<Failure<PackFont>>());
+      expect(other, isA<Ok<PackFont>>());
+      expect(fonts.state, isA<PackFontLoaded>());
+    },
+  );
 
   test(
     'a changed font file fails the pack, naming the pack and file',
@@ -155,14 +187,14 @@ void main() {
     );
   });
 
-  test('a font the engine refuses fails the pack as unreadable', () async {
+  test('a font the engine refuses fails the pack as rejected', () async {
     final fonts = repository(
       register: (_, _) async => throw const FormatException('refused'),
     );
     final result = await fonts.load(await verified());
     expect(
       (result as Failure<PackFont>).error,
-      isA<ManifestUnreadable>().having((f) => f.pack, 'pack', _id),
+      isA<FontRejected>().having((f) => f.pack, 'pack', _id),
     );
     expect(fonts.state, isA<PackFontFailed>());
   });
@@ -180,7 +212,7 @@ void main() {
       final result = await fonts.load(await verified());
       expect(
         (result as Failure<PackFont>).error,
-        isA<ManifestUnreadable>().having((f) => f.pack, 'pack', _id),
+        isA<FontRejected>().having((f) => f.pack, 'pack', _id),
         reason: '$thrown',
       );
       expect(fonts.state, isA<PackFontFailed>());
