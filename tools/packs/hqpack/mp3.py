@@ -31,6 +31,15 @@ from typing import Optional
 
 from .errors import PackError
 
+
+class BitrateMismatch(PackError):
+    """A frame at another bit rate than the declared constant one."""
+
+    def __init__(self, message, found_kbps):
+        super().__init__(message)
+        self.found_kbps = found_kbps
+
+
 GRANULE_SAMPLES = 576
 # LAME's documented decoder delay (528 samples, plus one), which a gapless
 # decoder removes at the start together with the encoder delay.
@@ -106,7 +115,7 @@ class _Header:
     length: int
     channel_mode: str
     channels: int
-    bitrate: int = 0
+    bitrate: int
 
     @property
     def mpeg1(self):
@@ -157,7 +166,8 @@ def check_frames(data: bytes, kbps: int | None = None) -> int:
     """The number of frames of an MPEG audio Layer III file whose frames, from the first byte after
     an ID3v2 tag to the first byte of the end tags, follow one another exactly, with one MPEG version,
     sample rate and channel count; any other file is refused at its byte offset. No side information
-    is read and no sample decoded (with `kbps`, every frame must be at that constant bit rate): a pack's index needs to know that a file is whole MP3, not its level."""
+    is read and no sample decoded (with `kbps`, every frame must be at that constant bit rate): a
+    pack's index needs to know that a file is whole MP3, not its level."""
     start = _id3v2_end(data)
     end = _audio_end(data, start)
     first = None
@@ -170,8 +180,9 @@ def check_frames(data: bytes, kbps: int | None = None) -> int:
         else:
             _check_same(first, header)
         if kbps is not None and header.bitrate != kbps * 1000:
-            raise PackError(
-                "the frame at byte %d is at %d kbit/s, not the declared %d" % (position, header.bitrate // 1000, kbps)
+            raise BitrateMismatch(
+                "the frame at byte %d is at %d kbit/s, not the declared %d" % (position, header.bitrate // 1000, kbps),
+                header.bitrate // 1000,
             )
         if position + header.length > end:
             raise PackError(

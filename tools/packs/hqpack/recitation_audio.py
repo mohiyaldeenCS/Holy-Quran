@@ -17,7 +17,7 @@ from pathlib import Path
 
 from . import digest
 from .errors import PackError
-from .mp3 import check_frames
+from .mp3 import BitrateMismatch, check_frames
 from .verify_manifest import safe_name
 
 _NAME = re.compile(r"([0-9]{3})([0-9]{3})\.mp3\Z")
@@ -59,8 +59,16 @@ def read_audio_folder(folder, ayah_counts, kbps) -> list:
             _report("%d of %d ayat have no file in the audio folder" % (len(missing), len(expected)), missing)
         )
     files = []
+    wrong_rate = []
     for name, (surah, ayah) in expected.items():
-        files.append(_read(found[name], name, surah, ayah, kbps))
+        try:
+            files.append(_read(found[name], name, surah, ayah, kbps))
+        except BitrateMismatch as error:
+            wrong_rate.append("%s (%s)" % (name, "%d kbit/s" % error.found_kbps))
+    if wrong_rate:
+        raise PackError(
+            _report("%d of %d files are not at the declared %d kbit/s" % (len(wrong_rate), len(expected), kbps), wrong_rate)
+        )
     return files
 
 
@@ -86,6 +94,8 @@ def _read(path, name, surah, ayah, kbps):
         raise PackError("%s is empty" % name)
     try:
         check_frames(data, kbps)
+    except BitrateMismatch:
+        raise
     except PackError as error:
         raise PackError("%s is not an MP3 file: %s" % (name, error)) from None
     return AudioFile(surah, ayah, name, len(data), digest.sha256_bytes(data))

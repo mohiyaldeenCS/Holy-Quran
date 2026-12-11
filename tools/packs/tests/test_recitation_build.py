@@ -146,14 +146,16 @@ class RefusalTest(_Case):
 
     def test_a_declared_quality_that_the_frames_do_not_have(self):
         self.work.rewrite_config(quality_kbps=128)
-        self.assert_refused("is at 8 kbit/s, not the declared 128")
+        err = self.assert_refused("%d of %d files are not at the declared 128 kbit/s" % (len(rf.names()), len(rf.names())))
+        self.assertIn("%s (8 kbit/s)" % rf.names()[0], err)
+        self.assertIn("003004.mp3 (8 kbit/s)", err)
 
     def test_a_file_whose_frames_are_at_another_rate_than_declared(self):
         data = b"".join(
             mp3_factory.frame(version="2", sample_rate=24000, kbps=kbps, mode="mono", body=b"abcd") for kbps in (8, 16)
         )
         (self.work.audio / rf.names()[0]).write_bytes(data)
-        self.assert_refused("%s is not an MP3 file" % rf.names()[0])
+        self.assert_refused("1 of 9 files are not at the declared 8 kbit/s: %s (16 kbit/s)" % rf.names()[0])
 
     def test_an_id3_tag_with_no_audio(self):
         (self.work.audio / rf.names()[0]).write_bytes(mp3_factory.id3v2())
