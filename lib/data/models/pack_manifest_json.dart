@@ -8,11 +8,19 @@ import '../../domain/models/search_form.dart';
 import '../../utils/result.dart';
 
 /// The pack format versions this app reads (docs/CONTENT_PACKS.md).
-const supportedPackFormatVersions = {1, 2};
+const supportedPackFormatVersions = {1, 2, 3};
 
 /// The newest of [supportedPackFormatVersions]. Kept while code written
 /// against format 1, when it was the only version, merges.
-const supportedPackFormatVersion = 2;
+const supportedPackFormatVersion = 3;
+
+/// The first format version whose text pack stores presentation spans
+/// outside the text it shows and carries its font beside it.
+const presentedPackFormatVersion = 3;
+
+/// The name of the font file beside a format 3 text pack, outside its
+/// `files`; its SHA-256 is `font.sha256` of the manifest.
+const packFontFileName = 'font.ttf';
 
 /// The one data file of a text pack.
 const textPackFileName = 'text.sqlite';
@@ -23,23 +31,23 @@ const tafsirPackFileName = 'tafsir.sqlite';
 /// The one data file of a recitation pack.
 const recitationPackFileName = 'recitation.sqlite';
 
-/// What the format says of each kind: its one data file, the first format
-/// version that has it, and the source roles its manifest may name, the
-/// first of them required.
+/// What the format says of each kind: its one data file, the format versions
+/// that have it, and the source roles its manifest may name, the first of
+/// them required.
 const _kinds = {
   PackKind.text: (
     file: textPackFileName,
-    since: 1,
+    versions: {1, 2, 3},
     roles: [SourceRole.text, SourceRole.editionMap, SourceRole.searchForms],
   ),
   PackKind.tafsir: (
     file: tafsirPackFileName,
-    since: 2,
+    versions: {2},
     roles: [SourceRole.tafsir],
   ),
   PackKind.recitation: (
     file: recitationPackFileName,
-    since: 2,
+    versions: {2},
     roles: [SourceRole.recitation],
   ),
 };
@@ -47,6 +55,7 @@ const _kinds = {
 const _roleNames = {
   'text': SourceRole.text,
   'edition_map': SourceRole.editionMap,
+  'witness': SourceRole.witness,
   'search_forms': SourceRole.searchForms,
   'tafsir': SourceRole.tafsir,
   'recitation': SourceRole.recitation,
@@ -98,13 +107,18 @@ PackManifest _manifest(_Object json) {
     'recitation' => PackKind.recitation,
     _ => throw const _Invalid('kind is not a known kind'),
   };
-  final (:file, :since, :roles) = _kinds[kind]!;
-  if (formatVersion < since) {
+  final (:file, :versions, roles: kindRoles) = _kinds[kind]!;
+  if (!versions.contains(formatVersion)) {
     throw _Invalid(
       'kind ${kind.name} is not a kind of format version $formatVersion',
     );
   }
   final isText = kind == PackKind.text;
+  final roles = [
+    ...kindRoles,
+    if (isText && formatVersion >= presentedPackFormatVersion)
+      SourceRole.witness,
+  ];
   json.expectKeys({
     'format',
     'format_version',
@@ -172,7 +186,7 @@ PackManifest _manifest(_Object json) {
     ],
     riwaya: riwaya,
     edition: isText ? json.string('edition') : null,
-    font: isText ? _font(json.object('font')) : null,
+    font: isText ? _font(json.object('font'), formatVersion) : null,
     sources: sources,
     files: files,
     surahSha256: switch (counts) {
@@ -196,12 +210,15 @@ PackChange _change(_Object json) {
   );
 }
 
-PackFont _font(_Object json) {
-  json.expectKeys(const {'family', 'version', 'sha256'});
+PackFont _font(_Object json, int formatVersion) {
+  final carried = formatVersion >= presentedPackFormatVersion;
+  json.expectKeys({'family', 'version', 'sha256', if (carried) 'copyright'});
   return PackFont(
     family: json.string('family'),
     version: json.string('version'),
     sha256: json.hash('sha256'),
+    copyright: carried ? json.nullableString('copyright') : null,
+    file: carried ? packFontFileName : null,
   );
 }
 
@@ -296,6 +313,7 @@ PackCounts _counts(_Object json, int formatVersion) {
     'ayat',
     'words',
     'marks',
+    if (formatVersion >= presentedPackFormatVersion) 'presentations',
     'divisions',
     'sajdas',
     if (formatVersion >= 2) 'search_forms',
@@ -308,6 +326,9 @@ PackCounts _counts(_Object json, int formatVersion) {
     ayat: json.count('ayat'),
     words: words,
     marks: json.count('marks'),
+    presentations: formatVersion >= presentedPackFormatVersion
+        ? json.count('presentations')
+        : null,
     divisions: {
       for (final division in Division.values)
         division: divisions.count(division.name),

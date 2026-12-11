@@ -13,12 +13,17 @@ import '../../utils/result.dart';
 abstract interface class QuranTextRepository {
   String get riwaya;
 
-  /// The font the text is drawn with; text and font are one pair.
+  /// The font the text is drawn with; text and font are one pair. For a pack
+  /// that carries it (format 3, [PackFont.file] set) the font is loaded
+  /// through the `PackFontRepository` before any text is drawn.
   PackFont get font;
 
   Future<Result<List<SurahInfo>>> surahs();
 
-  /// The text of the ayah at [address], an ayah address.
+  /// The text of the ayah at [address], an ayah address: the ayah's own span
+  /// of the stored text, without the presentation spans of a format 3 pack
+  /// (the ayah-end sign and number, a quarter's opening), which are never
+  /// shown, copied or searched.
   Future<Result<PackText>> ayahText(QuranAddress address);
 
   /// The basmala stored for [surah]; null when the surah has none.
@@ -27,13 +32,15 @@ abstract interface class QuranTextRepository {
   /// The surahs that have a separate basmala, by number, without its text.
   Future<Result<Set<int>>> basmalaSurahs();
 
-  /// The word spans of the ayah at [address], an ayah address. The spans of
-  /// a surah are checked on its first read, like its digest.
+  /// The word spans of the ayah at [address], an ayah address, as offsets into
+  /// the text [ayahText] gives. The spans of a surah are checked on its first
+  /// read, like its digest.
   Future<Result<List<WordSpan>>> words(QuranAddress address);
 
   /// The marks of the ayah at [address], an ayah address: the tokens with no
-  /// letter, such as pause marks, each outside every word span. They are
-  /// checked with the word spans on the surah's first read.
+  /// letter, such as pause marks, each outside every word span, as offsets
+  /// into the text [ayahText] gives. They are checked with the word spans on
+  /// the surah's first read.
   Future<Result<List<MarkSpan>>> marks(QuranAddress address);
 
   Future<Result<EditionMap>> editionMap();
