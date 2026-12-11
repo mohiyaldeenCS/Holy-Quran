@@ -19,13 +19,17 @@ import shutil
 import sys
 
 PACK_ID = "hafs-kfgqpc"
-PACK_VERSION = 1
+PACK_VERSION = 2
 # D-198 Q2: the font is the one KFGQPC publishes with the text. It never goes to
 # OUT: its licence forbids a loose copy (D-206 (2)).
 KFGQPC_PAGE = "https://qurancomplex.gov.sa/techquran/dev"
 
 # What the published files say about themselves. The build checks each against the
 # file, so a wrong value here stops it; none is guessed from the file.
+# Version 1 stays as published (D-216); its entry is copied, never rewritten.
+FIRST_RELEASE_DATE = "2026-12-11"
+FIRST_RELEASE_SUMMARY = "First release: KFGQPC Hafs 2.0 (update 13.0) as published, with its own font, built and checked automatically; no human proofreading before release (D-203 (5))"
+SEARCH_FORMS_SUMMARY = "أُضيفت صيغ البحث بالرسم الإملائي من ملف المجمع نفسه"
 KFGQPC_VERSION = "2.0 (update 13.0)"
 TANZIL_TEXT_VERSION = "1.1"
 TANZIL_METADATA_VERSION = "1.0"
@@ -102,7 +106,7 @@ def _entry(source_id, relative, sha256, row, name, publisher, url, version, fetc
 def build_description(
     pins, fetched_on, tanzil_text_version=TANZIL_TEXT_VERSION, metadata_version=TANZIL_METADATA_VERSION
 ):
-    """The build description of hafs-kfgqpc 1 from the pins of sources.json.
+    """The build description of hafs-kfgqpc 2 from the pins of sources.json.
 
     Every hash is a pin's, so the build checks each fetched file against what the
     pins say; no hash is taken from a file."""
@@ -117,10 +121,15 @@ def build_description(
         "version": PACK_VERSION,
         "changelog": [
             {
+                "version": 1,
+                "date": FIRST_RELEASE_DATE,
+                "summary": FIRST_RELEASE_SUMMARY,
+            },
+            {
                 "version": PACK_VERSION,
                 "date": fetched_on,
-                "summary": "First release: KFGQPC Hafs 2.0 (update 13.0) as published, with its own font, built and checked automatically; no human proofreading before release (D-203 (5))",
-            }
+                "summary": SEARCH_FORMS_SUMMARY,
+            },
         ],
         "riwaya": "hafs",
         "edition": "kfgqpc-madinah-1421",
