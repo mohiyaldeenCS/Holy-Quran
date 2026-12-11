@@ -213,8 +213,10 @@ def _read_text_pack(directory, rules):
         raise PackError("the text pack %s fails verification: %s" % (directory, "; ".join(report.problems[:20])))
     manifest_bytes = _read(directory / MANIFEST_FILE, "the text pack's manifest")
     manifest = json.loads(manifest_bytes)
-    if manifest["kind"] != "text" or manifest["format_version"] != 3 or manifest["riwaya"] != RIWAYA:
-        raise PackError("the text pack is not a format 3 text pack of the %s riwaya" % RIWAYA)
+    if manifest["kind"] != "text" or manifest["format_version"] != 3:
+        raise PackError("the text pack is not a format 3 text pack")
+    if manifest["riwaya"] != RIWAYA:
+        raise PackError("the text pack is not of the %s riwaya" % RIWAYA)
     uri = (directory / "text.sqlite").resolve().as_uri() + "?mode=ro&immutable=1"
     try:
         with closing(sqlite3.connect(uri, uri=True)) as db:

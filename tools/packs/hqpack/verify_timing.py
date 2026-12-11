@@ -224,6 +224,8 @@ def _text_pack(directory, manifest, problems):
     if other.get("kind") != "text":
         problems.append("the text pack's manifest.kind is not text")
         return None
+    if other.get("format_version") != 3:
+        problems.append("the text pack's manifest.format_version is not 3")
     if other.get("id") != binding["id"]:
         problems.append("text_pack.id is not the id of the text pack")
     if other.get("surah_sha256") != binding["surah_sha256"]:

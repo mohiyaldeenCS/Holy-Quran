@@ -222,6 +222,13 @@ class BindingTest(_Case):
         self.text_pack = self.recitation_pack
         self.assert_problem("the text pack's manifest.kind is not text")
 
+    def test_a_text_pack_that_is_not_format_3(self):
+        path = self.text_pack / "manifest.json"
+        manifest = json.loads(path.read_bytes())
+        manifest["format_version"] = 2
+        path.write_bytes(json.dumps(manifest).encode())
+        self.assert_problem("the text pack's manifest.format_version is not 3")
+
     def test_a_recitation_pack_that_is_not_one(self):
         self.recitation_pack = self.text_pack
         self.assert_problem("the recitation pack's manifest.kind is not recitation")

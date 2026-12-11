@@ -189,7 +189,23 @@ class StopTest(TimingCase):
     def test_a_text_pack_that_is_not_of_the_hafs_riwaya_stops_the_build(self):
         other = super(TimingCase, self).build().directory
         self.assertEqual(other.parent.name, "synthetic-kfgqpc-text")
-        self.assert_refused("not a format 3 text pack of the hafs riwaya", text_pack=other)
+        self.assert_refused("the text pack is not of the hafs riwaya", text_pack=other)
+
+    def test_a_text_pack_that_is_not_format_3_stops_the_build(self):
+        with mock.patch("hqpack.timing_build.verify_pack", return_value=mock.Mock(problems=[])):
+            path = self.text_pack / "manifest.json"
+            manifest = json.loads(path.read_bytes())
+            manifest["format_version"] = 2
+            path.write_bytes(json.dumps(manifest).encode())
+            self.assert_refused("the text pack is not a format 3 text pack")
+
+    def test_a_recitation_pack_that_is_not_of_the_hafs_riwaya_stops_the_build(self):
+        path = self.recitation_pack / "manifest.json"
+        manifest = json.loads(path.read_bytes())
+        manifest["riwaya"] = "warsh"
+        path.write_bytes(json.dumps(manifest).encode())
+        with mock.patch("hqpack.timing_build.verify_recitation_pack", return_value=mock.Mock(problems=[])):
+            self.assert_refused("the recitation pack is not of the hafs riwaya")
 
     def test_a_recitation_pack_that_does_not_verify_stops_the_build(self):
         data = bytearray((self.recitation_pack / "recitation.sqlite").read_bytes())
