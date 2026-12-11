@@ -316,6 +316,20 @@ class ReindexTest(unittest.TestCase):
         _, problems, _ = _reindex([(0, 1, 100, 200), (2, 3, 150, 400)])
         self.assertEqual(problems, [{"address": "hafs:1:2", "kind": "out_of_order", "segment": 2}])
 
+    def test_a_mark_segment_that_goes_back_in_time_on_the_word_it_merges_into_stops(self):
+        defective = (1, 2, 1200, 1100, (OVERLAP,))
+        for mark in ((1, 2, 1500, 1800), (1, 2, 2100, 1900)):
+            result, problems, _ = _reindex(
+                [(0, 1, 1000, 2000), defective, mark], changes={(1, 2): joined}
+            )
+            self.assertEqual(problems, [{"address": "hafs:1:2", "kind": "out_of_order", "segment": 3}])
+            self.assertEqual(result, {})
+
+    def test_a_mark_segment_that_starts_where_the_word_s_segment_ends_merges(self):
+        result, problems, _ = _reindex([(0, 1, 1000, 2000), (1, 2, 2000, 2300)], changes={(1, 2): joined})
+        self.assertEqual(problems, [])
+        self.assertEqual(result[(1, 2)].segments[0], WordSegment(1, 1, 1000, 2300))
+
     def test_a_listed_ayah_with_its_kind_loses_its_word_timing_and_is_not_a_problem(self):
         result, problems, counts = _reindex(
             [(0, 5, 100, 200)], dropped=frozenset([((1, 2), "past_the_ayah")])

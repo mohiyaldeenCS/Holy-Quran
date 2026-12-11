@@ -1080,7 +1080,8 @@ word before them), `ambiguous_segment` (marks joined to two words), `past_the_ay
 (the segment ends past the ayah's tokens, as D-182 found at `hafs:10:1` and
 `hafs:14:1`), `word_overlap` (kept segments overlap on a word that is not joined) and
 `out_of_order` (a kept segment's words end before the previous one's begin, or it
-starts before the previous kept segment ends: a defective segment left out can leave
+starts before the previous kept segment ends, as does a marks-only segment that would
+merge into it and starts or ends before it does: a defective segment left out can leave
 this where D-179's `overlap`, which compares with the segment just before, did not).
 `unmapped_ayah` (a timed ayah without a map) is a problem too. An ayah without timing
 stays without timing.

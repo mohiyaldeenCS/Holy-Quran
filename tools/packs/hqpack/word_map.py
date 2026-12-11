@@ -432,6 +432,8 @@ def _segments(address, segments, ayah_map, found, counts):
             found.append(_problem(address, kind, segment=number))
         elif not result or not result[-1].first_word <= word <= result[-1].last_word:
             found.append(_problem(address, "lone_mark", segment=number, kfgqpc_word=word))
+        elif segment.start_ms < result[-1].end_ms or segment.end_ms < result[-1].end_ms:
+            found.append(_problem(address, "out_of_order", segment=number))
         else:
             result[-1] = WordSegment(result[-1].first_word, result[-1].last_word, result[-1].start_ms, segment.end_ms)
             counts[kind] += 1
