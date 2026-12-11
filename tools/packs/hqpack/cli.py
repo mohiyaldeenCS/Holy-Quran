@@ -100,9 +100,6 @@ def _parser():
         help="the table of known differences; required with --kfgqpc, and for a KFGQPC text (registry row 2), "
         "whose presentation it cuts (D-198)",
     )
-    build.add_argument(
-        "--tanzil-text", type=Path, help="the Tanzil text XML, the witness of a hafs KFGQPC text; the comparison is reported beside the pack (PRD 9.4, D-198, D-203)"
-    )
     build.set_defaults(run=_build)
 
     tafsir = commands.add_parser(
@@ -237,7 +234,6 @@ def _build(args, out):
         unapproved=args.unapproved_test_copy,
         kfgqpc=args.kfgqpc,
         table=args.table,
-        tanzil_text=args.tanzil_text,
     )
     counts = result.counts
     print("pack %s" % result.directory, file=out)
@@ -256,6 +252,11 @@ def _build(args, out):
     if result.comparison is not None:
         print("comparison with the Tanzil witness, reported, not a stop (D-203): %s" % result.comparison, file=out)
         print("comparison report %s" % result.comparison_report, file=out)
+        print(
+            "comparison report sha256 %s, bound by the witness's options"
+            % sha256_bytes(result.comparison_report.read_bytes()),
+            file=out,
+        )
     if args.unapproved_test_copy:
         print(TEST_COPY, file=out)
     print(UNSIGNED, file=out)

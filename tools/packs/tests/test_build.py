@@ -360,6 +360,12 @@ class KfgqpcComparisonBuildTest(BuildCase):
         with hafs_shaped_profiles():
             self.assert_refused(r"unapproved test copy\); it takes no KFGQPC file", config, unapproved=True, table=self.write_table())
 
+    def test_a_tanzil_text_takes_no_witness(self):
+        config = self.edit_config(
+            self.write_source(), lambda c: c["sources"].update(witness=dict(c["sources"]["text"]))
+        )
+        self.assert_refused("a description names a witness only for a KFGQPC text", config)
+
 
 class UnapprovedTestCopyTest(BuildCase):
     """D-165: the mode skips the KFGQPC refusal and nothing else."""

@@ -14,6 +14,7 @@ from tests import pack_factory as factory
 from tests import tafsir_pack_factory
 
 Font = namedtuple("Font", "family version sha256 code_points")
+PresentedFont = namedtuple("PresentedFont", "family version sha256 code_points copyright")
 
 # A stable part of the problem each fault must produce.
 EXPECTED = {
@@ -265,14 +266,20 @@ EXPECTED_PRESENTED = {
         "ayah 1:1: presentation 1 has after_word 4; 3 words come before it",
     "wrong_presentation_count": "counts.presentations is 12; the presentation table holds 11",
     "no_presentation_table":
-        "text.sqlite: the tables are surah, ayah, word, mark, division, sajda, not surah, "
-        "ayah, word, mark, division, sajda, presentation",
+        "text.sqlite: the tables are surah, ayah, word, mark, division, sajda, search_form, not surah, "
+        "ayah, word, mark, division, sajda, search_form, presentation",
     "presentation_only": "ayah 3:1 holds nothing but its presentation",
+    "font_file_missing": "font.ttf is missing",
+    "font_file_changed": "font.ttf: SHA-256 differs from font.sha256",
+    "no_font_copyright": "manifest.font lacks field copyright",
+    "rub_off_its_sign": "ayah 1:2 opens with the quarter sign U+06DE but starts no rub",
+    "search_form_rows":
+        "counts.search_forms lists 0 kinds and 0 forms; the search_form table holds 1 kinds and 1 rows",
 }
 
 
 class PresentedVerifyTest(unittest.TestCase):
-    """Format 3: a text stored with its presentation (D-198 Q4)."""
+    """Format 3: a text stored with its presentation (D-198 Q4), its font beside it (D-206)."""
 
     def setUp(self):
         self._temporary = tempfile.TemporaryDirectory()
@@ -330,12 +337,62 @@ class PresentedVerifyTest(unittest.TestCase):
         report = verify_pack(factory.write_pack(self.root / "plain"), presentation=PRESENTATION)
         self.assertEqual(report.problems, [])
 
+    def test_a_rub_off_its_sign_is_found_from_both_sides(self):
+        problems = verify_pack(self.pack("rub_off_its_sign"), presentation=PRESENTATION).problems
+        self.assertIn("rub 2 starts at 1:3, which does not open with the quarter sign U+06DE", problems)
+
+    def test_the_font_s_copyright_is_its_name_id_0(self):
+        font = PresentedFont(
+            family=factory.FONT_FAMILY,
+            version=factory.FONT_VERSION,
+            sha256=factory.FONT_SHA256,
+            code_points=frozenset(range(0x20, 0x110000)),
+            copyright=factory.FONT_COPYRIGHT,
+        )
+        directory = self.pack()
+        self.assertEqual(verify_pack(directory, font=font, presentation=PRESENTATION).problems, [])
+        other = font._replace(copyright="Other line")
+        self.assertIn(
+            "font.copyright is not name ID 0 of the font file",
+            verify_pack(directory, font=other, presentation=PRESENTATION).problems,
+        )
+
+    def test_a_font_file_that_is_a_link_is_refused(self):
+        directory = self.pack()
+        target = self.root / "font elsewhere.ttf"
+        target.write_bytes(factory.FONT_BYTES)
+        (directory / "font.ttf").unlink()
+        (directory / "font.ttf").symlink_to(target)
+        self.assertIn("font.ttf is missing", verify_pack(directory, presentation=PRESENTATION).problems)
+
+    def rewrite_manifest(self, name, change):
+        directory = factory.write_pack(self.root / name, presented=True)
+        manifest = json.loads((directory / "manifest.json").read_bytes())
+        change(manifest)
+        (directory / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        return verify_pack(directory, presentation=PRESENTATION).problems
+
+    def test_search_forms_need_their_source_and_one_form_per_word(self):
+        problems = self.rewrite_manifest("forms", lambda m: m["counts"]["search_forms"].update(plain=1))
+        self.assertIn("manifest.counts.search_forms.plain is not counts.words", problems)
+        self.assertIn("manifest.sources names a search_forms source nowhere, but forms are counted", problems)
+
+    def test_the_source_roles_of_format_3(self):
+        problems = self.rewrite_manifest("forms source", lambda m: m["sources"].append(dict(m["sources"][0], role="search_forms")))
+        self.assertIn("manifest.sources names a search_forms source with no form counted", problems)
+        problems = self.rewrite_manifest("other role", lambda m: m["sources"][2].update(role="other"))
+        self.assertIn("manifest.sources[2].role is not text or edition_map or witness or search_forms", problems)
+
     def test_its_tables_under_a_format_1_manifest(self):
         directory = self.pack()
         manifest = json.loads((directory / "manifest.json").read_bytes())
         manifest["format_version"] = 1
         del manifest["counts"]["presentations"]
+        del manifest["counts"]["search_forms"]
+        del manifest["font"]["copyright"]
+        manifest["sources"].pop()
         (directory / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        (directory / "font.ttf").unlink()
         problems = verify_pack(directory).problems
         self.assertIn("text.sqlite: user_version is 3, not 1", problems)
 

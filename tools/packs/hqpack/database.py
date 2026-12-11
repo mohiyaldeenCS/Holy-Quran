@@ -1,6 +1,6 @@
-"""`text.sqlite` of format v1 (docs/CONTENT_PACKS.md, "Text pack") and of the
-proposed format 3, a text stored with its presentation (D-198 Q4): format 1's
-six tables and `presentation`. And the file rules every data file of a pack
+"""`text.sqlite` of format v1 (docs/CONTENT_PACKS.md, "Text pack") and of
+format 3, a text stored with its presentation (D-198 Q4, D-206): format 2's
+seven tables, `search_form` left empty, and `presentation`. And the file rules every data file of a pack
 shares: `create_new`, `set_header`, `run`, `check_text` and `remove_partial`,
 each naming its file.
 
@@ -78,6 +78,18 @@ _SCHEMA = (
 ) STRICT, WITHOUT ROWID""",
 )
 
+# Format 2's search forms (docs/CONTENT_PACKS.md, SR-03), which format 3 keeps;
+# no source of forms is built yet, so the table stays empty.
+_SEARCH_FORM_SCHEMA = """CREATE TABLE search_form (
+  surah INTEGER NOT NULL,
+  ayah  INTEGER NOT NULL,
+  word  INTEGER NOT NULL,
+  kind  TEXT NOT NULL,
+  form  TEXT NOT NULL,
+  PRIMARY KEY (surah, ayah, word, kind),
+  FOREIGN KEY (surah, ayah, word) REFERENCES word(surah, ayah, number)
+) STRICT, WITHOUT ROWID"""
+
 # Format 3: the presentation spans of an ayah, numbered in text order, each
 # after the words before it, as marks are.
 _PRESENTATION_SCHEMA = """CREATE TABLE presentation (
@@ -98,6 +110,7 @@ _FOREIGN_KEYS = {
     "mark": (("surah", "ayah"), "ayah", ("surah", "number")),
     "division": (("surah", "ayah"), "ayah", ("surah", "number")),
     "sajda": (("surah", "ayah"), "ayah", ("surah", "number")),
+    "search_form": (("surah", "ayah", "word"), "word", ("surah", "ayah", "number")),
     "presentation": (("surah", "ayah"), "ayah", ("surah", "number")),
 }
 
@@ -215,7 +228,7 @@ def set_header(db, user_version, file=_FILE) -> None:
 
 
 def _create_tables(db, presented) -> None:
-    schema = _SCHEMA + ((_PRESENTATION_SCHEMA,) if presented else ())
+    schema = _SCHEMA + ((_SEARCH_FORM_SCHEMA, _PRESENTATION_SCHEMA) if presented else ())
     for number, statement in enumerate(schema, 1):
         run(db, statement, "creating table %d of %d" % (number, len(schema)))
 
