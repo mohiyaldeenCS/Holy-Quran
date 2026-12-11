@@ -705,7 +705,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get playerPlaybackFailed => 'تعذّر تشغيل التلاوة';
 
   @override
-  String get resourceFileRejected => 'تعذّر التحقق من الملف';
+  String get resourceFileRejected => 'الملف لم يجتز التحقق';
 
   @override
   String get noBookmarksYet => 'لا توجد علامات بعد';

@@ -1015,15 +1015,15 @@
   },
   "playerFileMissing": "تعذّر العثور على الملف",
   "@playerFileMissing": {
-    "description": "Shown in the player when the recitation has no file on the device and none could be fetched (PlayerError.fileMissing). Same voice as connectionFailed. Source: docs/prd/PRD.ar.md (AU, §7.5); task A6."
+    "description": "Shown in the player when the recitation has no file on the device and none could be fetched (PlayerError.fileMissing). Same voice as connectionFailed. Source: D-219."
   },
   "playerPlaybackFailed": "تعذّر تشغيل التلاوة",
   "@playerPlaybackFailed": {
-    "description": "Shown in the player when the recitation could not be decoded or played (PlayerError.playbackFailed). Same voice as connectionFailed. Source: docs/prd/PRD.ar.md (AU, §7.5); task A6."
+    "description": "Shown in the player when the recitation could not be decoded or played (PlayerError.playbackFailed). Same voice as connectionFailed. Source: D-219."
   },
-  "resourceFileRejected": "تعذّر التحقق من الملف",
+  "resourceFileRejected": "الملف لم يجتز التحقق",
   "@resourceFileRejected": {
-    "description": "Title of the alert on a recitation file that failed its integrity check, beside the re-download action (RecitationFileRejected). Same voice as downloadNotSaved. Source: docs/prd/PRD.ar.md (AU, OF-02, §7.7); task A6."
+    "description": "Title of the alert on a recitation file that failed its integrity check, beside the re-download action (RecitationFileRejected). Same voice as downloadNotSaved. Source: D-219."
   },
   "noBookmarksYet": "لا توجد علامات بعد",
   "@noBookmarksYet": {
