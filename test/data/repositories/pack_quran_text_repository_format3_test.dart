@@ -339,6 +339,112 @@ void main() {
     });
   });
 
+  group('tokens of a format 3 ayah, as the integrity suite reads them', () {
+    Future<PackQuranTextRepository> withAyah(
+      String text,
+      List<(int, int)> words,
+      List<SyntheticMark> marks,
+    ) async => unverified(
+      await buildSyntheticPack(
+        root,
+        surahs: [
+          SyntheticSurah(
+            name: 'Synthetic surah',
+            ayat: [
+              SyntheticAyah(
+                text,
+                words: words,
+                marks: marks,
+                opening: syntheticOpening,
+                ending: syntheticEnding,
+              ),
+            ],
+          ),
+        ],
+        divisions: const [],
+        sajdas: const [],
+        formatVersion: 3,
+      ),
+    );
+
+    String touching(String kinds, int at) => 'hafs:1:1: $kinds: [$at]';
+
+    test('a mark that touches the word before it is read', () async {
+      final repository = await withAyah(
+        'ab\u{6DA} cd',
+        const [(0, 2), (4, 6)],
+        [(afterWord: 1, start: 2, end: 3)],
+      );
+      expect(ok(await repository.ayahText(_at('hafs:1:1'))).length, 6);
+      expect(ok(await repository.words(_at('hafs:1:1'))), hasLength(2));
+      expect(ok(await repository.marks(_at('hafs:1:1'))), hasLength(1));
+    });
+
+    test('a word that holds a space is refused', () async {
+      final repository = await withAyah('ab cd', const [(0, 5)], const []);
+      expect(
+        await repository.ayahText(_at('hafs:1:1')),
+        inconsistent('hafs:1:1: word 1 holds U+0020: [0, 5)'),
+      );
+    });
+
+    test('a mark that spans a space is refused', () async {
+      final repository = await withAyah(
+        'ab \u{6DA}cd',
+        const [(0, 2), (4, 6)],
+        [(afterWord: 1, start: 2, end: 4)],
+      );
+      expect(
+        await repository.ayahText(_at('hafs:1:1')),
+        inconsistent('hafs:1:1: mark 1 holds U+0020: [2, 4)'),
+      );
+    });
+
+    test('two words that touch are refused', () async {
+      final repository = await withAyah('abcd', const [
+        (0, 2),
+        (2, 4),
+      ], const []);
+      expect(
+        await repository.ayahText(_at('hafs:1:1')),
+        inconsistent(touching('word touches the word after it', 2)),
+      );
+    });
+
+    test('a mark that touches the word after it is refused', () async {
+      final repository = await withAyah(
+        '\u{6DA}ab',
+        const [(1, 3)],
+        [(afterWord: 0, start: 0, end: 1)],
+      );
+      expect(
+        await repository.ayahText(_at('hafs:1:1')),
+        inconsistent(touching('mark touches the word after it', 1)),
+      );
+    });
+
+    test('two marks that touch are refused', () async {
+      final repository = await withAyah(
+        'ab \u{6DA}\u{6D6}',
+        const [(0, 2)],
+        [(afterWord: 1, start: 3, end: 4), (afterWord: 1, start: 4, end: 5)],
+      );
+      expect(
+        await repository.ayahText(_at('hafs:1:1')),
+        inconsistent(touching('mark touches the mark after it', 4)),
+      );
+    });
+
+    test('a word that touches the mark after it is read', () async {
+      final repository = await withAyah(
+        'ab\u{6DA}',
+        const [(0, 2)],
+        [(afterWord: 1, start: 2, end: 3)],
+      );
+      expect(ok(await repository.marks(_at('hafs:1:1'))), hasLength(1));
+    });
+  });
+
   group('presentation rows that break the layout, text and digest intact', () {
     // 1:1 is stored as an opening span of 2 code units, 18 of its own and an
     // ending span of 2; it has three words.

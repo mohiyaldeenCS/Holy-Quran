@@ -238,6 +238,12 @@ abstract class AppLocalizations {
   /// **'تكرار'**
   String get playerRepeat;
 
+  /// Spoken name of the player's repeat button, and the text of the full player's repeat chip, when the repeat has no end (AU-09, D-204). The wording is the owner's, given in D-204.
+  ///
+  /// In ar, this message translates to:
+  /// **'تكرار بلا نهاية'**
+  String get playerRepeatUnlimited;
+
   /// Spoken name of MiniPlayer's repeat button with a repetition count (D-087). Its own plural message rather than «تكرار» followed by timesCount: the noun after «تكرار» is genitive («مرتين», not timesCount's «مرتان»). count chooses the Arabic plural form; digits is the same number already written in Arabic-Indic digits.
   ///
   /// In ar, this message translates to:

@@ -10,7 +10,8 @@ import '../services/pack_font_service.dart';
 /// The font a text pack carries (format 3). Text of the pack is to be drawn
 /// only once [state] is [PackFontLoaded]; before that, and when loading
 /// failed, it is not to be shown, so that it never paints in a fallback font.
-/// The app gives its state to Quran text through `QuranFontScope`.
+/// The app gives its state to Quran text through `QuranFontScope`. The state
+/// is that of the last load; the cache of loads is per pack id and version.
 abstract interface class PackFontRepository implements Listenable {
   PackFontState get state;
 }
@@ -43,16 +44,20 @@ final class LocalPackFontRepository extends ChangeNotifier
   }
 
   PackFontState _state = const PackFontLoading();
-  Future<Result<PackFont>>? _loading;
+  final _loading = <(String, int), Future<Result<PackFont>>>{};
 
   /// Reads, checks and registers the font of [pack], and returns its manifest
-  /// entry. A second call returns the first call's result. Fails with
+  /// entry. A second call for the same pack id and version returns the first
+  /// call's result; another pack is loaded in its own right. Fails with
   /// [UnsupportedPackFormat] when the pack carries no font file, with
   /// [FileHashMismatch] when the file is missing or is not the one the
-  /// manifest names by hash, and with [ManifestUnreadable] when the family is
-  /// empty or a reserved one, or when the engine refuses the font by throwing
-  /// anything; the state is then [PackFontFailed].
-  Future<Result<PackFont>> load(VerifiedPack pack) => _loading ??= _load(pack);
+  /// manifest names by hash, with [ManifestUnreadable] when the family is empty
+  /// or a reserved one, and with [FontRejected] when the engine refuses the
+  /// font by throwing anything; the state is then [PackFontFailed].
+  Future<Result<PackFont>> load(VerifiedPack pack) => _loading.putIfAbsent((
+    pack.manifest.id,
+    pack.manifest.version,
+  ), () => _load(pack));
 
   Future<Result<PackFont>> _load(VerifiedPack pack) async {
     final manifest = pack.manifest;
@@ -76,7 +81,7 @@ final class LocalPackFontRepository extends ChangeNotifier
       return _fail(FileHashMismatch(manifest.id, failure.file));
     } catch (error) {
       // The engine may throw an Error or any object; all are a failed pack.
-      return _fail(ManifestUnreadable(manifest.id, 'font not loaded: $error'));
+      return _fail(FontRejected(manifest.id, '$error'));
     }
     _state = PackFontLoaded(font.family);
     notifyListeners();

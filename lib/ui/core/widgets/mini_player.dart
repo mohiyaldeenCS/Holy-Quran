@@ -60,9 +60,11 @@ final TextStyle _countStyle = _subStyle.copyWith(
 /// [surah] is the pack's surah name, drawn with [ayah] by [SurahName]. A null
 /// [reciter] is hidden. [progress] runs from 0 to 1; null hides the track,
 /// for a position whose length is not known. [repeat] above zero shows its
-/// count on the repeat button. A button whose callback is null is disabled;
-/// it keeps its place and look, as the reference draws all five and defines
-/// no disabled look. Without [showSleepTimer] the sleep timer's place is left
+/// count on the repeat button; [repeatUnlimited] strokes the icon in
+/// `player-accent` instead, with no count (D-204). A button whose callback is
+/// null is disabled; it
+/// keeps its place and look, as the reference draws all five and defines no
+/// disabled look. Without [showSleepTimer] the sleep timer's place is left
 /// empty, so the other four keep theirs.
 class MiniPlayer extends StatelessWidget {
   const MiniPlayer({
@@ -73,6 +75,7 @@ class MiniPlayer extends StatelessWidget {
     this.reciter,
     this.progress = 0,
     this.repeat = 0,
+    this.repeatUnlimited = false,
     this.showSleepTimer = true,
     this.onRepeat,
     this.onPrevious,
@@ -89,6 +92,7 @@ class MiniPlayer extends StatelessWidget {
   final double? progress;
   final bool playing;
   final int repeat;
+  final bool repeatUnlimited;
   final VoidCallback? onRepeat;
   final VoidCallback? onPrevious;
   final VoidCallback? onPlayPause;
@@ -168,11 +172,14 @@ class MiniPlayer extends StatelessWidget {
             children: [
               PlayerButton(
                 icon: IconName.repeat,
-                label: repeat > 0
+                label: repeatUnlimited
+                    ? l10n.playerRepeatUnlimited
+                    : repeat > 0
                     ? l10n.playerRepeatTimes(repeat, arabicDigits(repeat))
                     : l10n.playerRepeat,
                 onPressed: onRepeat,
-                count: repeat > 0 ? repeat : null,
+                count: !repeatUnlimited && repeat > 0 ? repeat : null,
+                accented: repeatUnlimited,
               ),
               PlayerButton(
                 icon: IconName.previous,

@@ -69,10 +69,11 @@ void main() {
         _l10n.gallerySectionReaderPlayerBar,
       ],
     );
-    expect(find.byType(MiniPlayer), findsOneWidget);
+    // The listed sample and the unlimited repeat (D-204).
+    expect(find.byType(MiniPlayer), findsNWidgets(2));
     expect(find.byType(ContinueCard), findsOneWidget);
     expect(find.byType(ReaderPlayerBar), findsOneWidget);
-    expect(find.byType(PlayerPanel), findsOneWidget);
+    expect(find.byType(PlayerPanel), findsNWidgets(2));
     expect(find.byType(RecitationCard), findsOneWidget);
     expect(
       tester
@@ -82,15 +83,15 @@ void main() {
     );
     // Two samples of its own, and one inside each player widget, card and
     // downloading row.
-    expect(find.byType(ProgressBar), findsNWidgets(6));
+    expect(find.byType(ProgressBar), findsNWidgets(8));
   });
 
   testWidgets('play and pause toggle the playing samples', (tester) async {
     await _pump(tester);
-    // The mini player, the panel and the reader's bar.
-    expect(_main(IconName.pause), findsNWidgets(3));
+    // Two mini players, two panels and the reader's bar.
+    expect(_main(IconName.pause), findsNWidgets(5));
     await tester.tap(_main(IconName.pause).first);
     await tester.pump();
-    expect(_main(IconName.play), findsNWidgets(3));
+    expect(_main(IconName.play), findsNWidgets(5));
   });
 }

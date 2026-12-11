@@ -148,6 +148,7 @@ class PlayerScreen extends StatelessWidget {
     final ayah = player.ayah;
     final total = player.surah?.ayahCount;
     final repeat = player.repeatCount;
+    final unlimited = player.repeatUnlimited;
     final silence = player.silenceSeconds;
     final rangeEnd = player.rangeEnd;
     return PlayerPanel(
@@ -160,13 +161,16 @@ class PlayerScreen extends StatelessWidget {
           : null,
       speed: speedLabel(l10n, player.speed),
       repeat: repeat,
+      repeatUnlimited: unlimited,
       // Both chips open their sheets, so they show with nothing set.
       range: rangeEnd == null
           ? l10n.rangeSelectorTitle
           : _rangeLabel(l10n, rangeEnd),
-      repeatLabel: repeat == null
-          ? null
-          : l10n.playerRepeatTimes(repeat, arabicDigits(repeat)),
+      repeatLabel: switch (repeat) {
+        _ when unlimited => l10n.playerRepeatUnlimited,
+        null => null,
+        final count => l10n.playerRepeatTimes(count, arabicDigits(count)),
+      },
       silence: l10n.playerSilenceSeconds(arabicDigits(silence ?? 0)),
       onPlayPause: player.playPause,
       onPrevious: player.previousAyah,

@@ -10,10 +10,6 @@ import '../../utils/result.dart';
 /// The pack format versions this app reads (docs/CONTENT_PACKS.md).
 const supportedPackFormatVersions = {1, 2, 3};
 
-/// The newest of [supportedPackFormatVersions]. Kept while code written
-/// against format 1, when it was the only version, merges.
-const supportedPackFormatVersion = 3;
-
 /// The first format version whose text pack stores presentation spans
 /// outside the text it shows and carries its font beside it.
 const presentedPackFormatVersion = 3;

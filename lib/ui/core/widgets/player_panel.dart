@@ -37,6 +37,7 @@ class PlayerPanel extends StatelessWidget {
     this.onSleepTimer,
     this.position,
     this.repeat,
+    this.repeatUnlimited = false,
     this.repeatLabel,
     super.key,
   });
@@ -52,6 +53,10 @@ class PlayerPanel extends StatelessWidget {
 
   /// The repeat count drawn on the repeat button.
   final int? repeat;
+
+  /// A repeat without end: the repeat button takes its set state with no
+  /// count (D-204). [repeat] is ignored while it is true.
+  final bool repeatUnlimited;
   final String range;
   final String? repeatLabel;
   final String silence;
@@ -70,7 +75,8 @@ class PlayerPanel extends StatelessWidget {
     final colors = context.colors;
     final progress = this.progress;
     final position = this.position;
-    final repeat = this.repeat;
+    final repeat = repeatUnlimited ? null : this.repeat;
+    final repeatSet = repeatUnlimited || repeat != null;
     final repeatLabel = this.repeatLabel;
     return Container(
       width: double.infinity,
@@ -137,21 +143,26 @@ class PlayerPanel extends StatelessWidget {
               // The board tints the repeat button while a repeat is set.
               DecoratedBox(
                 decoration: BoxDecoration(
-                  color: repeat == null
-                      ? null
-                      : colors.onPlayer.withValues(
+                  color: repeatSet
+                      ? colors.onPlayer.withValues(
                           alpha: PlayerMetrics.tintOpacity,
-                        ),
+                        )
+                      : null,
                   shape: BoxShape.circle,
                 ),
                 child: PlayerButton(
                   icon: IconName.repeat,
-                  label: repeat == null
-                      ? l10n.playerRepeat
-                      : l10n.playerRepeatTimes(repeat, arabicDigits(repeat)),
+                  label: switch (repeat) {
+                    _ when repeatUnlimited => l10n.playerRepeatUnlimited,
+                    null => l10n.playerRepeat,
+                    final count => l10n.playerRepeatTimes(
+                      count,
+                      arabicDigits(count),
+                    ),
+                  },
                   onPressed: onRepeat,
                   count: repeat,
-                  accented: repeat != null,
+                  accented: repeatSet,
                 ),
               ),
             ],
