@@ -699,6 +699,15 @@ class AppLocalizationsAr extends AppLocalizations {
   String get connectionFailed => 'تعذّر الاتصال';
 
   @override
+  String get playerFileMissing => 'تعذّر العثور على الملف';
+
+  @override
+  String get playerPlaybackFailed => 'تعذّر تشغيل التلاوة';
+
+  @override
+  String get resourceFileRejected => 'تعذّر التحقق من الملف';
+
+  @override
   String get noBookmarksYet => 'لا توجد علامات بعد';
 
   @override
