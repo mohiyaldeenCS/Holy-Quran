@@ -8,11 +8,13 @@ nothing behind. Signing is a separate step (signing.py, D-080).
 
 The text source is Tanzil's text XML, stored in format 1, or KFGQPC's
 hafsData file when the description's text source is its registry row 2
-(D-195, D-198): stored as published, in the proposed format 3, its
-presentation in spans of their own cut by the table of known differences.
-Tanzil's metadata stays the source of surah facts, sajdas and divisions,
-and Tanzil's text is the witness of the comparison (D-198 Q1), whose report
-is written beside the pack and does not stop the build (D-203 (5)).
+(D-195, D-198): stored as published, in format 3 (D-206), its presentation
+in spans of their own cut by the table of known differences, its font
+beside the manifest, its credit the header of KFGQPC's read.me (D-203 (6)).
+Its divisions come from the KFGQPC file (D-176 (2)); Tanzil's metadata stays
+the source of surah facts and sajdas, and Tanzil's text is the witness of the
+comparison (D-198 Q1), whose report is written beside the pack, does not stop
+the build (D-203 (5)) and is bound by its SHA-256 in the manifest.
 """
 
 from __future__ import annotations
@@ -23,12 +25,13 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import compare, database, digest, manifest, source_checks
+from . import compare, database, digest, kfgqpc_release, manifest, source_checks
 from . import kfgqpc as kfgqpc_file
 from .config import read_build_config
 from .errors import PackError, code_point
 from .font import read_font
 from .git_tree import git_tree
+from .kfgqpc_divisions import kfgqpc_divisions
 from .known_differences import presentation, read_table
 from .mark_table import read_mark_table
 from .options import option_problems, options_from_url
@@ -40,9 +43,15 @@ from .verify import verify_pack
 
 TEXT_FILE = "text.sqlite"
 MANIFEST_FILE = "manifest.json"
+# Format 3: the font beside the manifest, outside `files`; font.sha256 binds it.
+FONT_FILE = "font.ttf"
 # D-203 (5): the comparison report of a KFGQPC text, beside its version directory.
 COMPARISON_SUFFIX = ".comparison.json"
 FONT_FAMILY = "Amiri Quran"
+# docs/SOURCES.md row 1: Tanzil's text, the witness of a KFGQPC text (D-195).
+TANZIL_REGISTRY_ROW = 1
+# The witness's option that records the SHA-256 of the comparison report.
+COMPARISON_OPTION = "comparison_sha256"
 # D-198 Q5, D-203 (5): a KFGQPC text's basmala is this ayah between its presentation spans.
 BASMALA_AYAH = (1, 1)
 
@@ -70,19 +79,21 @@ class _Source:
     sajda_rows: list
     sources: list
     font: object
+    font_bytes: bytes  # written beside the manifest in format 3, else None
     marks: frozenset
     presentation: object
     expected: list  # [(surah, name bytes, basmala bytes or None, [(ayah, bytes)])]
     comparison: object = None  # the comparison report of a KFGQPC text that is compared
+    report_bytes: bytes = None  # its bytes, which the witness's options bind
 
 
-def build_pack(config_path, font_path, out_root, unapproved=False, kfgqpc=None, table=None, tanzil_text=None):
+def build_pack(config_path, font_path, out_root, unapproved=False, kfgqpc=None, table=None):
     """Builds the pack; `unapproved` builds a test copy (D-165), the one case
     that skips the KFGQPC comparison and nothing else. `kfgqpc` and `table`
     are the KFGQPC Hafs file and the table of known differences, given
     exactly when the profile needs the comparison. A KFGQPC text always
-    takes the table, for its presentation rules, and `tanzil_text`, the
-    Tanzil text XML, as the witness exactly when the profile compares; the
+    takes the table, for its presentation rules, and its description names
+    the Tanzil text as its witness exactly when the profile compares; the
     comparison's report is then written beside the pack (D-203 (5))."""
     sqlite_version = database.require_sqlite()
     config = read_build_config(config_path)
@@ -90,9 +101,9 @@ def build_pack(config_path, font_path, out_root, unapproved=False, kfgqpc=None, 
     compares = profile.needs_kfgqpc_comparison and not unapproved
     from_kfgqpc = config.text.registry_row == kfgqpc_file.REGISTRY_ROW
     if from_kfgqpc:
-        _check_kfgqpc_inputs(config, unapproved, compares, kfgqpc, table, tanzil_text)
+        _check_kfgqpc_inputs(config, unapproved, compares, kfgqpc, table)
     else:
-        _check_tanzil_inputs(config, unapproved, compares, kfgqpc, table, tanzil_text, out_root)
+        _check_tanzil_inputs(config, unapproved, compares, kfgqpc, table, out_root)
     out_root = Path(out_root)
     destination = out_root / config.pack_id / str(config.version)
     report_path = destination.parent / (destination.name + COMPARISON_SUFFIX)
@@ -100,10 +111,10 @@ def build_pack(config_path, font_path, out_root, unapproved=False, kfgqpc=None, 
         if os.path.lexists(str(path)):
             raise PackError("%s exists; a pack version is never rebuilt in place" % path)
     if from_kfgqpc:
-        source = _kfgqpc_source(config, profile, compares, font_path, table, tanzil_text)
+        source = _kfgqpc_source(config, profile, compares, font_path, table)
     else:
         source = _tanzil_source(config, profile, compares, font_path, kfgqpc, table)
-    report_bytes = None if source.comparison is None else compare.encode_report(source.comparison)
+    report_bytes = source.report_bytes
 
     out_root.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix=".build-", dir=str(out_root)))
@@ -118,6 +129,10 @@ def build_pack(config_path, font_path, out_root, unapproved=False, kfgqpc=None, 
         counts = _counts(source)
         text_sha256 = digest.sha256_file(text_file)
         font = source.font
+        font_entry = {"family": font.family, "version": font.version, "sha256": font.sha256}
+        if source.font_bytes is not None:
+            font_entry["copyright"] = font.copyright
+            (directory / FONT_FILE).write_bytes(source.font_bytes)
         manifest_bytes = manifest.encode_manifest(
             manifest.build_manifest(
                 pack_id=config.pack_id,
@@ -125,7 +140,7 @@ def build_pack(config_path, font_path, out_root, unapproved=False, kfgqpc=None, 
                 changelog=config.changelog,
                 riwaya=config.riwaya,
                 edition=config.edition,
-                font={"family": font.family, "version": font.version, "sha256": font.sha256},
+                font=font_entry,
                 sources=source.sources,
                 text_sha256=text_sha256,
                 text_bytes=text_file.stat().st_size,
@@ -178,7 +193,7 @@ def _move_into_place(work, directory, destination, report_bytes, report_path):
         raise
 
 
-def _check_tanzil_inputs(config, unapproved, compares, kfgqpc, table, tanzil_text, out_root):
+def _check_tanzil_inputs(config, unapproved, compares, kfgqpc, table, out_root):
     given = (kfgqpc is not None, table is not None)
     if unapproved:
         _check_test_copy(config, out_root)
@@ -195,18 +210,18 @@ def _check_tanzil_inputs(config, unapproved, compares, kfgqpc, table, tanzil_tex
             "it takes no KFGQPC file or table"
             % (config.riwaya, ", unapproved test copy" if unapproved else "")
         )
-    if tanzil_text is not None:
+    if config.witness is not None:
         raise PackError(
-            "the text source is the Tanzil text; a Tanzil text is given only as the "
-            "witness of a KFGQPC text (sources.text of registry row %d)" % kfgqpc_file.REGISTRY_ROW
+            "the text source is the Tanzil text; a description names a witness only for a "
+            "KFGQPC text (sources.text of registry row %d)" % kfgqpc_file.REGISTRY_ROW
         )
 
 
-def _check_kfgqpc_inputs(config, unapproved, compares, kfgqpc, table, tanzil_text):
+def _check_kfgqpc_inputs(config, unapproved, compares, kfgqpc, table):
     if unapproved:
         raise PackError(
             "an unapproved test copy is built from the Tanzil text; the KFGQPC text "
-            "(registry row %d) is stored in format %d, which the app does not read yet"
+            "(registry row %d) is stored in format %d and never built as a test copy"
             % (kfgqpc_file.REGISTRY_ROW, database.PRESENTED_FORMAT_VERSION)
         )
     if kfgqpc is not None:
@@ -216,16 +231,16 @@ def _check_kfgqpc_inputs(config, unapproved, compares, kfgqpc, table, tanzil_tex
             "a KFGQPC text is stored with its presentation, cut by the rules of "
             "the table of known differences; give the table (--table)"
         )
-    if compares and tanzil_text is None:
+    if compares and config.witness is None:
         raise PackError(
             "riwaya %s needs the character-by-character comparison with the "
-            "Tanzil text, reported beside the pack (PRD 9.4, D-203 (5)); give the Tanzil text XML "
-            "(--tanzil-text)" % config.riwaya
+            "Tanzil text, reported beside the pack (PRD 9.4, D-203 (5)); the description "
+            "names it as sources.witness" % config.riwaya
         )
-    if not compares and tanzil_text is not None:
+    if not compares and config.witness is not None:
         raise PackError(
-            "this build does not run the comparison (riwaya %s); it takes no "
-            "Tanzil text" % config.riwaya
+            "this build does not run the comparison (riwaya %s); its description names "
+            "no witness" % config.riwaya
         )
 
 
@@ -282,19 +297,27 @@ def _tanzil_source(config, profile, compares, font_path, kfgqpc, table):
             ),
         ],
         font=font,
+        font_bytes=None,
         marks=marks,
         presentation=None,
         expected=_tanzil_expected(text, metadata, text_bytes, metadata_bytes),
     )
 
 
-def _kfgqpc_source(config, profile, compares, font_path, table, tanzil_text):
+def _kfgqpc_source(config, profile, compares, font_path, table):
     _check_kfgqpc_description(config)
     edition_map_options = options_from_url(config.edition_map.url)
     text_bytes = _source_bytes(config.text)
+    readme_bytes = _readme_bytes(config.text)
     metadata_bytes = _source_bytes(config.edition_map)
     marks = read_mark_table(config.mark_table.read_bytes())
-    font = _kfgqpc_font(font_path)
+    font_bytes = _kfgqpc_font_bytes(font_path)
+    font = read_font(font_bytes)
+    if profile.kfgqpc_as_published:
+        kfgqpc_release.check_published(kfgqpc_file.FILE_NAME, digest.sha256_bytes(text_bytes))
+        kfgqpc_release.check_published(kfgqpc_release.README_FILE_NAME, digest.sha256_bytes(readme_bytes))
+        kfgqpc_release.check_font(font)
+    notice = kfgqpc_release.readme_notice(readme_bytes)
     table_bytes = Path(table).read_bytes()
     rules = presentation(read_table(table_bytes))
     ayat = kfgqpc_file.read_kfgqpc(text_bytes, profile.ayat)
@@ -304,38 +327,90 @@ def _kfgqpc_source(config, profile, compares, font_path, table, tanzil_text):
     surahs = _kfgqpc_surahs(profile, ayat, metadata)
     places = source_checks.revelation(metadata)
     ayah_counts = {number: len(group) for number, group in enumerate(surahs, 1)}
-    division_rows = source_checks.divisions(profile, metadata, ayah_counts)
     sajda_rows = source_checks.sajdas(metadata, ayah_counts)
     with_basmala = frozenset(range(1, len(surahs) + 1)) - profile.without_basmala
     text = _KfgqpcText(surahs, text_bytes, marks, rules, with_basmala)
+    division_rows = kfgqpc_divisions(profile, ayat, text.quarter_signed(), metadata)
     source_checks.check_profile_signs(profile, text.drawn(text.bodies))
     source_checks.check_signed_sajdas(sajda_rows, list(text.stored.items()))
     source_checks.check_font_coverage(font, text.drawn(text.stored))
-    comparison = None
+    sources = [
+        _source_entry(config.text, text_bytes, None, notice),
+        _source_entry(
+            config.edition_map,
+            metadata_bytes,
+            edition_map_options,
+            None if metadata.notice is None else metadata.notice.value,
+        ),
+    ]
+    comparison = report_bytes = None
     if compares:
-        comparison = _compare_kfgqpc_text(tanzil_text, metadata, metadata_bytes, config.text.file, table, profile)
+        witness_bytes = _source_bytes(config.witness)
+        witness = _read_witness(config.witness, witness_bytes)
+        comparison = _compare_kfgqpc_text(witness, witness_bytes, metadata, metadata_bytes, config.text.file, table, profile)
         _check_compared_inputs(comparison, text_bytes, table_bytes)
+        report_bytes = compare.encode_report(comparison)
+        sources.append(
+            _source_entry(
+                config.witness,
+                witness_bytes,
+                _witness_options(config.witness, digest.sha256_bytes(report_bytes)),
+                witness.notice.value,
+            )
+        )
     surah_rows, expected = text.rows(metadata, places, metadata_bytes)
     return _Source(
         format_version=database.PRESENTED_FORMAT_VERSION,
         surah_rows=surah_rows,
         division_rows=division_rows,
         sajda_rows=sajda_rows,
-        sources=[
-            _source_entry(config.text, text_bytes, None, None),
-            _source_entry(
-                config.edition_map,
-                metadata_bytes,
-                edition_map_options,
-                None if metadata.notice is None else metadata.notice.value,
-            ),
-        ],
+        sources=sources,
         font=font,
+        font_bytes=font_bytes,
         marks=marks,
         presentation=rules,
         expected=expected,
         comparison=comparison,
+        report_bytes=report_bytes,
     )
+
+
+def _readme_bytes(text_source):
+    """KFGQPC's read.me, published beside the hafsData file in the same folder of the zip."""
+    path = text_source.file.parent / kfgqpc_release.README_FILE_NAME
+    try:
+        return path.read_bytes()
+    except OSError:
+        raise PackError(
+            "sources.text: KFGQPC's %s, published beside %s, cannot be read; it holds the "
+            "text's credit (D-203 (6))" % (kfgqpc_release.README_FILE_NAME, kfgqpc_file.FILE_NAME)
+        ) from None
+
+
+def _read_witness(witness_source, data):
+    """The Tanzil text the KFGQPC text is compared with: registry row 1, its
+    notice naming its version and its text matching the options of its URL (D-077)."""
+    if witness_source.registry_row != TANZIL_REGISTRY_ROW:
+        raise PackError(
+            "sources.witness is registry row %d; the witness is Tanzil's text, row %d"
+            % (witness_source.registry_row, TANZIL_REGISTRY_ROW)
+        )
+    witness = read_tanzil_text(data)
+    source_checks.check_notice(witness.notice, witness_source.version, "witness")
+    problems = option_problems(options_from_url(witness_source.url), list(_drawn_texts(witness)))
+    if problems:
+        raise PackError("sources.witness: the text does not match its options: " + "; ".join(problems))
+    return witness
+
+
+def _witness_options(witness_source, report_sha256):
+    """The options of the witness's URL and the SHA-256 of the comparison
+    report, so that the signed manifest binds the report (D-206)."""
+    options = dict(options_from_url(witness_source.url) or {})
+    if COMPARISON_OPTION in options:
+        raise PackError("sources.witness: its URL has the option %s, which the build records" % COMPARISON_OPTION)
+    options[COMPARISON_OPTION] = report_sha256
+    return options
 
 
 def _check_kfgqpc_description(config):
@@ -352,7 +427,7 @@ def _check_kfgqpc_description(config):
         )
 
 
-def _kfgqpc_font(font_path):
+def _kfgqpc_font_bytes(font_path):
     """The font the KFGQPC text is paired with (D-198 Q2), known by its published file name."""
     font_path = Path(font_path)
     if font_path.name != kfgqpc_file.FONT_FILE_NAME:
@@ -360,7 +435,7 @@ def _kfgqpc_font(font_path):
             "the font of a KFGQPC text is KFGQPC's own %s (D-198 Q2), not %s"
             % (kfgqpc_file.FONT_FILE_NAME, _ascii(font_path.name))
         )
-    return read_font(font_path.read_bytes())
+    return font_path.read_bytes()
 
 
 def _kfgqpc_surahs(profile, ayat, metadata):
@@ -423,6 +498,10 @@ class _KfgqpcText:
                 self.basmala = self.bodies[address]
                 self.basmala_bytes = data[before : before + len(self.basmala.encode("utf-8"))]
 
+    def quarter_signed(self):
+        """The addresses whose text opens with the quarter sign: those with an opening presentation span."""
+        return [address for address, found in self.spans.items() if len(found.presentation) == 2]
+
     def drawn(self, texts):
         """(where, text) of every basmala and ayah in mushaf order, each ayah's text from `texts`."""
         for number, group in enumerate(self.surahs, 1):
@@ -479,14 +558,12 @@ def _body(text, presentation_spans):
     return offsets.index(start), offsets.index(presentation_spans[-1][1])
 
 
-def _compare_kfgqpc_text(tanzil_text, metadata, metadata_bytes, kfgqpc, table, profile):
+def _compare_kfgqpc_text(witness, witness_bytes, metadata, metadata_bytes, kfgqpc, table, profile):
     """PRD 9.4 and P2 with the Tanzil text as the witness (D-198 Q1), as a
     report that does not stop the build (D-203 (5), amending D-198 Q6). A
     presentation problem of the KFGQPC text still stops it, and so does a
     witness the comparison refuses: the report is required, its differences
     are not failures."""
-    witness_bytes = Path(tanzil_text).read_bytes()
-    witness = read_tanzil_text(witness_bytes)
     tanzil_sha256 = {
         "text": digest.sha256_bytes(witness_bytes),
         "metadata": digest.sha256_bytes(metadata_bytes),
@@ -658,6 +735,7 @@ def _counts(source):
     }
     if source.format_version == database.PRESENTED_FORMAT_VERSION:
         counts["presentations"] = sum(len(aya.presentation) for aya in ayat)
+        counts["search_forms"] = {}
     return counts
 
 

@@ -22,6 +22,7 @@ from pathlib import Path
 
 from . import digest, kfgqpc, source_checks
 from .errors import PackError, code_point
+from .kfgqpc_divisions import JOZZ_EXCEPTIONS, REVIEWED_JOZZ
 from .known_differences import EVERY_AYAH, read_table
 from .tokens import token_spans
 
@@ -141,9 +142,10 @@ def compare(text, metadata, witness, table, trace=None):
             ("juz", aya.juz, juz_of[address], juz_differences),
         ):
             if found != expected:
-                problems.append(
-                    OrderedDict([("address", label), ("kfgqpc", found), ("tanzil_metadata", expected)])
-                )
+                row = OrderedDict([("address", label), ("kfgqpc", found), ("tanzil_metadata", expected)])
+                if kind == "juz" and JOZZ_EXCEPTIONS.get(address) == (found, expected):
+                    row["reviewed"] = REVIEWED_JOZZ
+                problems.append(row)
 
     table_problems = []
     quarter_differences = []
@@ -209,7 +211,14 @@ def compare(text, metadata, witness, table, trace=None):
     report["juz_differences"] = juz_differences
     report["quarter_differences"] = quarter_differences
     report["passed"] = not any(
-        (presentation_problems, table_problems, differences, page_differences, juz_differences, quarter_differences)
+        (
+            presentation_problems,
+            table_problems,
+            differences,
+            page_differences,
+            [row for row in juz_differences if "reviewed" not in row],
+            quarter_differences,
+        )
     )
     return report
 

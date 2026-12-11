@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import struct
 import subprocess
@@ -193,6 +194,18 @@ class SyntheticSourceTest(unittest.TestCase):
             ["build.json", "marks.json", "metadata.xml", "text.xml"],
         )
         read_build_config(target / "build.json")
+
+
+class HelpTest(unittest.TestCase):
+    def test_help_prints_usage_and_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            completed = subprocess.run(
+                [sys.executable, str(PACKS / "synthetic_source.py"), "--help"],
+                cwd=folder, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(completed.returncode, 0)
+            self.assertIn("usage: synthetic_source.py", completed.stdout)
+            self.assertEqual(os.listdir(folder), [])
 
 
 class TextXmlTest(unittest.TestCase):
