@@ -7,7 +7,7 @@ reads every frame. Nothing here reads, edits or prints Quran text.
 
     recitation_release.py lookup FOLDER QUALITY             prints: id version
     recitation_release.py describe FOLDER QUALITY WORK DATE writes WORK/recitation.json
-    recitation_release.py download BASE COUNTS DEST [--expect-files N] [--need-bytes N]
+    recitation_release.py download BASE COUNTS DEST [--full-edition] [--need-bytes N]
                                                             fetches every SSSAAA.mp3 of COUNTS
     recitation_release.py collect PACKS OUT ID VERSION      the four release files
     recitation_release.py check-out OUT ID VERSION
@@ -33,13 +33,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fetch_sources  # noqa: E402  (this folder's own tool; python3 -I does not put it on the path)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CATALOGUE = os.path.join(HERE, "catalogue.json")
+CATALOGUE = os.path.join(HERE, "recitations.json")
 EVERYAYAH = "https://everyayah.com/data/"
-EXPECTED_FILES = 6236  # the P5 count of the KFGQPC Hafs edition
+SOURCE_URL = "https://everyayah.com/"
+EXPECTED_FILES = 6236  # the P5 count of the KFGQPC Hafs edition; the only place it is written
 
-# The source of a recitation pack is row 7 of docs/SOURCES.md, whose grade column is "n/a";
-# the pack format takes only A, B or C. B: not machine-derived, not the mushaf authority.
-TRUST_GRADE = "B"
+# A named reciter's own recording, published with his heirs' permission: a primary work of
+# known authorship (D-215); B (reviewed scholarly work) and C (machine-derived) do not fit.
+TRUST_GRADE = "A"
 # From the register's own words: "paper of 2026-10-30" (docs/content/RIGHTS_REGISTER.md).
 PERMISSION_REF = "Permission paper dated 2026-10-30, held by the owner (docs/content/RIGHTS_REGISTER.md)"
 
@@ -51,7 +52,9 @@ ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 FOLDER = re.compile(r"^[A-Za-z0-9_]+$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 RESERVE_BYTES = 256 * 1024 * 1024
-ATTEMPTS = 4
+ATTEMPTS = 6
+PAUSES = (5, 15, 45, 90)  # seconds before a retry after 429 or 503; the last is repeated
+MAX_RETRY_AFTER = 120
 WORKERS = 6
 TIMEOUT_SECONDS = 60
 CHUNK = 256 * 1024
@@ -74,25 +77,25 @@ def read_catalogue(path=CATALOGUE):
         with open(path, "rb") as handle:
             document = json.loads(handle.read().decode("utf-8"))
     except (OSError, ValueError) as error:
-        fail("catalogue.json cannot be read: %s" % type(error).__name__)
+        fail("recitations.json cannot be read: %s" % type(error).__name__)
     if not isinstance(document, dict) or set(document) != {"format", "recitations"} or document["format"] != 1:
-        fail("catalogue.json is not the description of format 1")
+        fail("recitations.json is not the description of format 1")
     entries = document["recitations"]
     if not isinstance(entries, list) or not entries:
-        fail("catalogue.json lists no recitation")
+        fail("recitations.json lists no recitation")
     seen = {key: set() for key in ("id", "pack", "folder")}
     for entry in entries:
         _check_entry(entry)
         for key, values in seen.items():
             if entry[key] in values:
-                fail("catalogue.json repeats %s %s" % (key, entry[key]))
+                fail("recitations.json repeats %s %s" % (key, entry[key]))
             values.add(entry[key])
     return entries
 
 
 def _check_entry(entry):
     if not isinstance(entry, dict) or set(entry) != ENTRY_KEYS:
-        fail("a recitation of catalogue.json does not have exactly its keys")
+        fail("a recitation of recitations.json does not have exactly its keys")
     name = entry.get("id")
     for key in ("id", "pack"):
         if not isinstance(entry[key], str) or not ID.match(entry[key]):
@@ -115,10 +118,6 @@ def tag_of(entry):
     return "recitation-%s-%d" % (entry["pack"], entry["version"])
 
 
-def prefix_of(entry):
-    return "%s-%d-" % (entry["pack"], entry["version"])
-
-
 def base_url_of(entry):
     return EVERYAYAH + entry["folder"] + "/"
 
@@ -128,15 +127,15 @@ def lookup(folder, quality, path=CATALOGUE):
         if entry["folder"] == folder:
             if entry["quality_kbps"] != quality:
                 fail(
-                    "%s: the script declares %s kbps, catalogue.json %d; the quality is the lowest file rate "
+                    "%s: the script declares %s kbps, recitations.json %d; the quality is the lowest file rate "
                     "of the folder and is never adjusted" % (folder, quality, entry["quality_kbps"])
                 )
             return entry
-    fail("%s is not a recitation of catalogue.json" % folder)
+    fail("%s is not a recitation of recitations.json" % folder)
 
 
 def description(entry, date):
-    """The input of `pack.py recitation`. Only the date and the folder's name are not the register's."""
+    """The input of `pack.py recitation`. Only the date and the folder (kept in base_url, never shown) are not the register's."""
     if not DATE.match(date):
         fail("the date is not YYYY-MM-DD")
     base = base_url_of(entry)
@@ -146,7 +145,7 @@ def description(entry, date):
         "changelog": [{
             "version": entry["version"],
             "date": date,
-            "summary": "First version: the index of the files of %s" % entry["folder"],
+            "summary": "First version: the index of the recitation files",
         }],
         "riwaya": entry["riwaya"],
         "reciter": entry["reciter"],
@@ -155,10 +154,10 @@ def description(entry, date):
         "base_url": base,
         "audio": "audio",
         "source": {
-            "name": "everyayah.com %s" % entry["folder"],
+            "name": "everyayah.com",
             "publisher": "everyayah.com",
-            "url": base,
-            "version": "folder %s fetched %s" % (entry["folder"], date),
+            "url": SOURCE_URL,
+            "version": "fetched %s" % date,
             "fetched_on": date,
             "trust_grade": TRUST_GRADE,
             "licence": {"text": entry["credit"], "permission_ref": PERMISSION_REF, "allows_export": False},
@@ -199,6 +198,28 @@ def _check_base(base):
         fail("the audio address must be https (or http on this machine), with a host, ending with /")
 
 
+class Throttled(str):
+    """A retryable reason from a server that asks for patience; `pause` is its Retry-After or None."""
+
+    def __new__(cls, text, pause):
+        self = super().__new__(cls, text)
+        self.pause = pause
+        return self
+
+
+def _retry_after(headers):
+    value = (headers.get("Retry-After") or "").strip() if headers else ""
+    return min(int(value), MAX_RETRY_AFTER) if value.isdigit() else None
+
+
+def _pause(last, attempt, backoff):
+    if isinstance(last, Throttled):
+        if last.pause is not None:
+            return last.pause
+        return PAUSES[min(attempt - 1, len(PAUSES) - 1)]
+    return backoff * attempt
+
+
 def _looks_like_mp3(head):
     return head[:3] == b"ID3" or (len(head) >= 2 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0)
 
@@ -223,8 +244,10 @@ def _fetch(url, destination, opener):
     except urllib.error.HTTPError as error:
         if error.code == 404:
             fail("%s: not found (HTTP 404); the folder does not hold this file" % url)
+        if error.code in (429, 503):
+            return Throttled("HTTP %d" % error.code, _retry_after(error.headers))
         return "HTTP %d" % error.code
-    except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException, socket.timeout) as error:
+    except (urllib.error.URLError, http.client.HTTPException, OSError) as error:
         return type(error).__name__
     if declared is not None and declared.isdigit() and int(declared) != total:
         return "%d bytes read, %s declared" % (total, declared)
@@ -235,7 +258,7 @@ def _fetch(url, destination, opener):
     return None
 
 
-def _download_one(base, name, dest, opener, attempts, backoff, stop):
+def _download_one(base, name, dest, opener, attempts, backoff, stop, sleep):
     if stop.is_set():
         return
     free = shutil.disk_usage(dest).free
@@ -247,7 +270,7 @@ def _download_one(base, name, dest, opener, attempts, backoff, stop):
         if stop.is_set():
             return
         if attempt:
-            time.sleep(backoff * attempt)
+            sleep(_pause(last, attempt, backoff))
         last = _fetch(base + name, part, opener)
         if last is None:
             os.replace(part, os.path.join(dest, name))
@@ -255,7 +278,8 @@ def _download_one(base, name, dest, opener, attempts, backoff, stop):
     fail("%s: failed after %d attempts (%s)" % (base + name, attempts, last))
 
 
-def download(base, counts_path, dest, expect_files=None, need_bytes=0, workers=WORKERS, attempts=ATTEMPTS, backoff=1.0):
+def download(base, counts_path, dest, expect_files=None, need_bytes=0, workers=WORKERS, attempts=ATTEMPTS, backoff=1.0,
+             sleep=time.sleep):
     """Fetches every SSSAAA.mp3 of the counts into the new, empty folder DEST. All or nothing:
     on the first failure DEST is emptied again."""
     _check_base(base)
@@ -270,7 +294,7 @@ def download(base, counts_path, dest, expect_files=None, need_bytes=0, workers=W
     done = 0
     try:
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(_download_one, base, name, dest, opener, attempts, backoff, stop) for name in names]
+            futures = [pool.submit(_download_one, base, name, dest, opener, attempts, backoff, stop, sleep) for name in names]
             for future in futures:
                 try:
                     future.result()
@@ -363,12 +387,14 @@ def main(argv):
         elif command == "describe" and len(args) == 4:
             write_description(lookup(args[0], int(args[1])), args[2], args[3])
         elif command == "download" and len(args) >= 3:
-            options = dict(zip(args[3::2], args[4::2]))
-            if len(args) % 2 == 0 or not set(options) <= {"--expect-files", "--need-bytes"}:
+            full = "--full-edition" in args
+            rest = [a for a in args[3:] if a != "--full-edition"]
+            options = dict(zip(rest[0::2], rest[1::2]))
+            if len(rest) % 2 or not set(options) <= {"--need-bytes"}:
                 sys.exit(__doc__)
             count = download(
                 args[0], args[1], args[2],
-                expect_files=int(options["--expect-files"]) if "--expect-files" in options else None,
+                expect_files=EXPECTED_FILES if full else None,
                 need_bytes=int(options.get("--need-bytes", 0)),
                 backoff=float(os.environ.get("RECITATION_BACKOFF", "1")),
             )

@@ -5,7 +5,7 @@
 #
 # Called by .github/workflows/release.yml from the repository root, without secrets, after
 # the four recitation Releases exist (tags recitation-<id>-<version>, ids and versions in
-# tools/release/catalogue.json). OUT is missing or empty, outside the repository, and ends
+# tools/release/recitations.json). OUT is missing or empty, outside the repository, and ends
 # up holding exactly catalogue.json and to-sign.txt (which names it): the publish job
 # writes catalogue.json.sig. Each Release's manifest signature is checked against the
 # key in lib/config/signing_keys.dart before anything is catalogued. See tools/release/README.md.
@@ -80,7 +80,7 @@ fi
 
 step "2/6 downloading the four Releases and checking their signatures against $KEYS"
 "${HELPER[@]}" fetch "$WORK" "$KEYS" ${FETCH_BASE[@]+"${FETCH_BASE[@]}"} \
-  || fail "a Release is missing or is not the signed pack catalogue.json describes"
+  || fail "a Release is missing or is not the signed pack recitations.json describes"
 
 step "3/6 verifying each pack"
 for pack in "$WORK"/packs/*/*; do

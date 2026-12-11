@@ -186,7 +186,7 @@ class CatalogueScriptTest(unittest.TestCase):
                     "%s  %s\n" % (digest if line.split("  ")[1] == name else line.split("  ")[0], line.split("  ")[1])
                     for line in sums.read_text().splitlines()
                 ))
-        self.assert_stopped(self.run_script(), "is not catalogue.json's")
+        self.assert_stopped(self.run_script(), "is not recitations.json's")
 
     def test_only_some_dry_run_variables_are_refused(self):
         done = self.run_script(extra={"CATALOGUE_DRY_KEYS": ""})
@@ -210,7 +210,7 @@ class CatalogueScriptTest(unittest.TestCase):
 
 class HelperTest(unittest.TestCase):
     def test_the_apps_keys_are_read_from_the_dart_file(self):
-        keys = cr.read_keys()
+        keys = cr.read_keys(str(ROOT / "lib" / "config" / "signing_keys.dart"))
         self.assertGreaterEqual(len(keys), 1)
         self.assertTrue(all(len(key) == 32 for key in keys))
 

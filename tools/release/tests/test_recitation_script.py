@@ -162,7 +162,7 @@ class ScriptTest(unittest.TestCase):
         self.assert_nothing_left(done)
         self.assertIn("the pack build stopped", done.stderr)
 
-    def test_a_folder_that_is_not_in_catalogue_json_stops_before_a_download(self):
+    def test_a_folder_that_is_not_in_recitations_json_stops_before_a_download(self):
         done = self.run_script(SHARED, "Another_Folder_64kbps", "64", str(self.out))
         self.assert_nothing_left(done)
         self.assertEqual(self.server.requests, {})

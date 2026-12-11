@@ -27,7 +27,6 @@ import apk_pack  # noqa: E402
 import fetch_sources  # noqa: E402
 import recitation_release as rr  # noqa: E402
 
-SIGNING_KEYS = os.path.join(rr.HERE, "..", "..", "lib", "config", "signing_keys.dart")
 KEY_FILE = apk_pack.KEY_FILE
 DATABASE_LIMIT = 64 * 1024 * 1024
 SMALL_LIMIT = 8 * 1024 * 1024
@@ -39,7 +38,7 @@ def fail(message):
     raise rr.ReleaseError(message)
 
 
-def read_keys(path=SIGNING_KEYS):
+def read_keys(path):
     """The raw 32-byte keys of manifestPublicKeys. A Dart list of integer lists, nothing else."""
     try:
         with open(path, encoding="utf-8") as handle:
@@ -84,9 +83,9 @@ def _check_index(entry, database, tag):
         fail("%s: the index cannot be read (%s)" % (tag, type(error).__name__))
     expected = [(entry["reciter"], entry["style"], "ayah", rr.base_url_of(entry))]
     if rows != expected:
-        fail("%s: the index's reciter, style, unit or address is not catalogue.json's" % tag)
+        fail("%s: the index's reciter, style, unit or address is not recitations.json's" % tag)
     if rates != [entry["quality_kbps"]]:
-        fail("%s: the index's quality is %s, catalogue.json says %d" % (tag, rates, entry["quality_kbps"]))
+        fail("%s: the index's quality is %s, recitations.json says %d" % (tag, rates, entry["quality_kbps"]))
 
 
 def fetch(work, keys_path, base=apk_pack.DOWNLOAD_BASE):

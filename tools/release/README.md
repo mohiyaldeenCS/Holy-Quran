@@ -207,7 +207,7 @@ back as before, each refusal leaves `OUT` empty).
 A recitation pack indexes the files of one everyayah.com folder by size and SHA-256; the
 audio stays at `https://everyayah.com/data/<folder>/` and is never published by us. Each
 pack is built by one script, published as its own Release, and signed by the publish job.
-`tools/release/catalogue.json` is the committed description of the four recitations: for
+`tools/release/recitations.json` is the committed description of the four recitations: for
 each `id` (also the pack id), `pack`, `version`, the everyayah.com `folder`, `quality_kbps`,
 `riwaya`, `reciter`, `style`, `credit` (copied from the rights register, whose four rows a
 test compares), `rights_complete: true` (D-203 (9)) and `word_timing: false` (until W1).
@@ -223,7 +223,7 @@ is not true.
 
 The Minshawi mujawwad folder is named 192 but ships as one pack whose quality is its lowest
 measured file rate, 128 (D-213); `pack.py recitation` re-measures every file and refuses a
-declared number that is not that minimum, so a wrong value in `catalogue.json` or in the
+declared number that is not that minimum, so a wrong value in `recitations.json` or in the
 script stops the build (the quality is never adjusted).
 
 ### `recitation.sh FOLDER QUALITY_KBPS OUT` (the four scripts are one line over it)
@@ -245,15 +245,16 @@ Steps (a failure stops at once, names its reason, exits non-zero and empties `OU
 folder, `mktemp -d` under `$TMPDIR` outside the repository, is always removed):
 
 1. The unit tests of `tools/release` and `tools/packs`.
-2. `recitation_release.py lookup` finds the folder in `catalogue.json` and refuses a quality
+2. `recitation_release.py lookup` finds the folder in `recitations.json` and refuses a quality
    that is not its own; `describe` writes the `pack.py recitation` description. Only the date
-   and the folder are not the register's words. The source is registry row 7; its grade is `B`
-   (the registry's grade column says "n/a" and the format takes A, B or C), `licence.text` is
+   and the folder (only in `base_url`; the shown source is `everyayah.com`, `https://everyayah.com/`,
+   `fetched <date>`) are not the register's words. The source is registry row 7; its grade is `A`
+   (a named reciter's own recording, published with his heirs' permission, D-215), `licence.text` is
    the register's credit line, `permission_ref` names the paper of 2026-10-30, and
    `allows_export` is `false` because the paper says nothing about export.
 3. `recitation_release.py download` fetches all 6,236 `SSSAAA.mp3` (names from
    `testing/reference/kfgqpc-hafs-counts.json`) into `<work>/audio`: six at a time, each file
-   to `.part` and renamed when whole, four attempts with a growing pause, https only (a redirect
+   to `.part` and renamed when whole, six attempts (a 429 or 503 waits its `Retry-After`, at most 120 s, else 5, 15, 45, 90 s), https only (a redirect
    to http is refused; plain http is accepted only for 127.0.0.1, which the tests use). A file
    is refused, with the download stopped and the folder emptied, when the server answers 404,
    sends a `text/*`, html or json type, sends an empty body, sends a body that does not begin
@@ -291,7 +292,7 @@ Run after the four Releases exist. `OUT` ends up holding exactly `catalogue.json
    `pack-signing-public-key.b64`. The Release's key must be one of the keys of
    `manifestPublicKeys` in `lib/config/signing_keys.dart` (read from the file), the signature
    must be 64 bytes and verify with `openssl` under that key, `SHA256SUMS` must match the two
-   files, and the index's reciter, style, unit, address and quality must be `catalogue.json`'s.
+   files, and the index's reciter, style, unit, address and quality must be `recitations.json`'s.
 3. `pack.py verify` on each downloaded pack (manifest, signature file and index).
 4. `catalogue_release.py describe` and `pack.py catalogue`: the pack titles are the register's
    credit lines, the source summary is `everyayah.com`, and every URL is the public Release

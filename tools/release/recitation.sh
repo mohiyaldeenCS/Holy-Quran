@@ -3,7 +3,7 @@
 #
 #   bash tools/release/recitation.sh FOLDER QUALITY_KBPS OUT
 #
-# FOLDER is an everyayah.com folder named in tools/release/catalogue.json; the thin
+# FOLDER is an everyayah.com folder named in tools/release/recitations.json; the thin
 # scripts recitation-<id>.sh call this one with their folder and its quality. OUT is
 # missing or empty, outside the repository, and ends up holding exactly:
 #   <id>-<version>-manifest.json  <id>-<version>-recitation.sqlite  SHA256SUMS  to-sign.txt
@@ -46,7 +46,7 @@ case "$OUT/" in "$ROOT"/*) fail "OUT must be outside the repository" ;; esac
 HELPER=(python3 -I tools/release/recitation_release.py)
 PACK=(python3 tools/packs/pack.py)
 COUNTS=testing/reference/kfgqpc-hafs-counts.json
-DOWNLOAD_ARGS=(--expect-files 6236 --need-bytes 5368709120)
+DOWNLOAD_ARGS=(--full-edition --need-bytes 5368709120)
 DATE="$(date -u +%F)"
 DRY_RUN=0
 if [ -n "${RECITATION_DRY_BASE:-}${RECITATION_DRY_COUNTS:-}" ]; then
@@ -80,9 +80,9 @@ else
   step "1/7 unit tests skipped (dry run)"
 fi
 
-step "2/7 reading the description of $FOLDER from catalogue.json"
+step "2/7 reading the description of $FOLDER from recitations.json"
 read -r PACK_ID VERSION < <("${HELPER[@]}" lookup "$FOLDER" "$QUALITY") \
-  || fail "$FOLDER at $QUALITY kbps is not a recitation of catalogue.json"
+  || fail "$FOLDER at $QUALITY kbps is not a recitation of recitations.json"
 "${HELPER[@]}" describe "$FOLDER" "$QUALITY" "$WORK" "$DATE" || fail "cannot write the pack description"
 
 BASE="https://everyayah.com/data/$FOLDER/"

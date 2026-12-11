@@ -5,7 +5,9 @@ import copy
 import json
 import os
 import re
+import ssl
 import sys
+import threading
 import tempfile
 import unittest
 from pathlib import Path
@@ -67,7 +69,7 @@ class CatalogueTest(unittest.TestCase):
         change(document)
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        path = Path(folder.name) / "catalogue.json"
+        path = Path(folder.name) / "recitations.json"
         path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
         return path
 
@@ -116,6 +118,25 @@ class DescriptionTest(unittest.TestCase):
         self.assertIs(document["rights_complete"], True)
         self.assertEqual(document["changelog"][0]["version"], 1)
 
+    def test_no_shown_field_carries_the_folder_or_a_bit_rate(self):
+        for entry in self.entries_all():
+            document = rr.description(entry, "2026-12-11")
+            source = document["source"]
+            shown = [
+                source["name"], source["publisher"], source["version"], source["url"],
+                source["licence"]["text"], source["licence"]["permission_ref"],
+                document["changelog"][0]["summary"], document["reciter"], document["style"],
+            ]
+            for text in shown:
+                self.assertNotIn(entry["folder"], text)
+                self.assertNotRegex(text, r"192|128|64\s*kbps|kbps")
+            self.assertEqual((source["name"], source["url"]), ("everyayah.com", "https://everyayah.com/"))
+            self.assertEqual(source["trust_grade"], "A")
+            self.assertIn(entry["folder"], document["base_url"])
+
+    def entries_all(self):
+        return rr.read_catalogue()
+
     def test_the_written_file_is_the_description(self):
         entry = rr.lookup("Minshawy_Murattal_128kbps", 128)
         with tempfile.TemporaryDirectory() as work:
@@ -126,6 +147,78 @@ class DescriptionTest(unittest.TestCase):
     def test_a_bad_date_is_refused(self):
         with self.assertRaises(rr.ReleaseError):
             rr.description(rr.lookup("Minshawy_Murattal_128kbps", 128), "11/12/2026")
+
+
+class PatienceTest(unittest.TestCase):
+    def run_with(self, reasons, attempts=6):
+        script = list(reasons)
+        slept = []
+        original = rr._fetch
+        self.addCleanup(setattr, rr, "_fetch", original)
+        with tempfile.TemporaryDirectory() as dest:
+            def fetch_ok(url, destination, opener):
+                reason = script.pop(0)
+                if reason is None:
+                    Path(destination).write_bytes(MP3)
+                return reason
+            rr._fetch = fetch_ok
+            try:
+                rr._download_one("https://x/", "001001.mp3", dest, None, attempts, 1.0, threading.Event(), slept.append)
+            except rr.ReleaseError as error:
+                return slept, str(error)
+        return slept, None
+
+    def test_a_connection_level_oserror_is_retried(self):
+        error = ssl.SSLError("read failed")
+
+        class Opener:
+            calls = 0
+
+            def open(self, request, timeout):
+                Opener.calls += 1
+                raise error
+
+        with tempfile.TemporaryDirectory() as dest:
+            self.assertEqual(rr._fetch("https://x/a.mp3", str(Path(dest) / "a"), Opener()), "SSLError")
+
+    def test_an_oserror_during_the_read_is_retried(self):
+        class Response:
+            headers = {"Content-Type": "audio/mpeg"}
+
+            def read(self, size):
+                raise ssl.SSLError("bad record")
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        class Opener:
+            def open(self, request, timeout):
+                return Response()
+
+        with tempfile.TemporaryDirectory() as dest:
+            self.assertEqual(rr._fetch("https://x/a.mp3", str(Path(dest) / "a"), Opener()), "SSLError")
+
+    def test_a_throttled_server_gets_longer_growing_pauses(self):
+        throttled = rr.Throttled("HTTP 429", None)
+        slept, error = self.run_with([throttled] * 4 + [None])
+        self.assertEqual((slept, error), ([5, 15, 45, 90], None))
+
+    def test_retry_after_is_honoured_and_capped(self):
+        slept, error = self.run_with([rr.Throttled("HTTP 503", 7), rr.Throttled("HTTP 503", 120), None])
+        self.assertEqual((slept, error), ([7, 120], None))
+        self.assertEqual(rr._retry_after({"Retry-After": "9999"}), 120)
+        self.assertEqual(rr._retry_after({"Retry-After": "30"}), 30)
+        self.assertIsNone(rr._retry_after({"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}))
+        self.assertIsNone(rr._retry_after({}))
+
+    def test_at_least_six_attempts_and_other_errors_keep_the_short_pause(self):
+        self.assertGreaterEqual(rr.ATTEMPTS, 6)
+        slept, error = self.run_with(["URLError"] * 6)
+        self.assertEqual(slept, [1.0, 2.0, 3.0, 4.0, 5.0])
+        self.assertIn("failed after 6 attempts", error)
 
 
 class DownloadTest(unittest.TestCase):

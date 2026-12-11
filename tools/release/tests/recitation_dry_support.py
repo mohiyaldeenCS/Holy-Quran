@@ -2,7 +2,7 @@
 not audio: files of valid MPEG frames with zero audio, and a three-surah edition.
 
     recitation_dry_support.py audio DEST KBPS      DEST/audio/SSSAAA.mp3 and DEST/counts.json
-    recitation_dry_support.py releases DEST KEYS   for each recitation of catalogue.json a pack
+    recitation_dry_support.py releases DEST KEYS   for each recitation of recitations.json a pack
                                                    built, signed with a throwaway key made in
                                                    KEYS, and laid out as its Release under
                                                    DEST/<tag>/; KEYS/signing_keys.dart holds the key
