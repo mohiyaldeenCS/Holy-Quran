@@ -441,6 +441,21 @@ CREATE TABLE file (
 - `quality_kbps` is the lowest average bit rate of the quality's files in whole
   kbit/s, measured from the MP3 frames (an encoder's Xing, Info or VBRI first frame
   left out); a folder may mix rates above it (D-213).
+- Three irregularities of real MP3 files are accepted, at most one in a file
+  (D-217, D-218); the bytes they cover are not audio and the file is indexed whole and
+  unchanged. Leading bytes: a file with no ID3v2 tag whose strict frame walk fails may
+  start at the smallest offset from which the walk reaches the end tags exactly, if
+  that offset is shorter than the frame found there, the bytes before it do not begin
+  with a whole Layer III frame (any version or rate) and do not begin with a container or
+  tag signature (`RIFF`, `ID3`, `TAG`, `APETAGEX`, `fLaC`, `OggS`): the tail of a cut
+  frame. A mid-file tag: one 128-byte block starting
+  `TAG`, met after at least one frame, is skipped when valid frames of the same
+  version, sample rate and channels follow it to the end. A truncated last frame
+  (D-218): the last frame of a file with no end tag may be cut short, when its header
+  matches the walk's (version, sample rate, channels) and at least one whole frame
+  precedes it; a cut frame followed by an ID3v1 or APEv2 tag, or alone, is refused.
+  The cut frame is not audio: it is counted in neither the frames nor the mean rate.
+  `pack.py recitation` lists every file that used any of the three rules.
 - Ayah and word timing wait for registry row 6 and come as their own kind.
 
 ### Verification by kind

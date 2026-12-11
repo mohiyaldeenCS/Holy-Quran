@@ -208,6 +208,97 @@ class QualityTest(_Case):
         self.assert_refused("the declared quality_kbps 128 is not the lowest file rate")
 
 
+def _mpeg1(*rates):
+    """MPEG 1, 44.1 kHz, mono frames at the given rates in kbit/s."""
+    return b"".join(
+        mpeg_frame(rate) for rate in rates
+    )
+
+
+def mpeg_frame(kbps):
+    return mp3_factory.frame(version="1", sample_rate=44100, kbps=kbps, mode="mono")
+
+
+class MixedRateTest(_Case):
+    """D-217: Abdul Basit's 64 kbit/s folder holds a few files copied from the 192 one."""
+
+    def write(self, index, data):
+        (self.work.audio / rf.names()[index]).write_bytes(data)
+
+    def folder(self, kbps):
+        for index in range(9):
+            self.write(index, _mpeg1(kbps, kbps, kbps))
+        self.work.rewrite_config(quality_kbps=kbps)
+
+    def test_a_declared_64_builds_with_a_few_192_files_one_of_them_with_a_lead_in(self):
+        self.folder(64)
+        self.write(1, _mpeg1(192, 192, 192))
+        self.write(3, mp3_factory.frame(layer_bits=0b11)[:4] + bytes(200) + _mpeg1(192, 192, 192) + mp3_factory.id3v1())
+        code, out, err = run_cli(*self.work.args())
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("quality 64 kbps", out)
+        self.assertIn("measured 64 kbps: 7 files", out)
+        self.assertIn("measured 192 kbps: 2 files", out)
+        self.assertIn("irregular file %s: 204 leading bytes skipped" % rf.names()[3], out)
+        self.assertNotIn(rf.names()[1] + ":", out)
+
+    def test_a_declared_192_is_refused(self):
+        self.folder(64)
+        self.write(1, _mpeg1(192, 192, 192))
+        self.work.rewrite_config(quality_kbps=192)
+        err = self.assert_refused("the declared quality_kbps 192 is not the lowest file rate")
+        self.assertIn("the measured minimum is 64 kbit/s, in 8 of 9 files", err)
+
+    def test_a_vbr_file_with_one_32_kbit_frame_keeps_a_mean_above_it(self):
+        self.folder(64)
+        self.write(2, _mpeg1(192, 192, 192, 32))
+        code, out, err = run_cli(*self.work.args())
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("measured 64 kbps: 8 files", out)
+        self.assertIn("measured 152 kbps: 1 files", out)
+        self.assertIn("variable rate %s: mean 152 kbps" % rf.names()[2], out)
+
+    def test_a_mid_file_tag_is_listed_with_its_offset(self):
+        self.folder(64)
+        frames = _mpeg1(64, 64, 64)
+        cut = len(mpeg_frame(64))
+        self.write(5, frames[:cut] + mp3_factory.id3v1() + frames[cut:] + mp3_factory.id3v1())
+        code, out, err = run_cli(*self.work.args())
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("irregular file %s: TAG block at byte %d skipped" % (rf.names()[5], cut), out)
+        self.assertEqual(out.count("irregular file"), 1)
+
+    def test_a_truncated_last_frame_is_listed_with_its_bytes(self):
+        self.folder(64)
+        self.write(6, _mpeg1(64, 64, 64) + mpeg_frame(64)[:100])
+        code, out, err = run_cli(*self.work.args())
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("irregular file %s: truncated last frame of 100 bytes skipped" % rf.names()[6], out)
+        self.assertEqual(out.count("irregular file"), 1)
+
+    def test_a_truncated_last_frame_before_an_end_tag_stops_the_build(self):
+        self.folder(64)
+        self.write(6, _mpeg1(64, 64, 64) + mpeg_frame(64)[:100] + mp3_factory.id3v1())
+        self.assert_refused("%s is not an MP3 file" % rf.names()[6])
+
+    def test_a_truncated_last_frame_with_a_lead_in_stops_the_build(self):
+        self.folder(64)
+        self.write(6, bytes(100) + _mpeg1(64, 64, 64) + mpeg_frame(64)[:100])
+        self.assert_refused("%s is not an MP3 file" % rf.names()[6])
+
+    def test_a_regular_folder_lists_no_irregular_file(self):
+        code, out, err = run_cli(*self.work.args())
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertNotIn("irregular", out)
+
+    def test_both_irregularities_in_one_file_stop_the_build(self):
+        self.folder(64)
+        frames = _mpeg1(64, 64, 64)
+        cut = len(mpeg_frame(64))
+        self.write(5, bytes(100) + frames[:cut] + mp3_factory.id3v1() + frames[cut:])
+        self.assert_refused("%s is not an MP3 file" % rf.names()[5])
+
+
 class RefusalTest(_Case):
     def test_a_missing_file(self):
         (self.work.audio / rf.names()[4]).unlink()
@@ -219,7 +310,7 @@ class RefusalTest(_Case):
         self.assert_refused("%s is empty" % rf.names()[2])
 
     def test_a_file_that_is_not_mp3_whatever_its_extension(self):
-        for data in (b"RIFF\x00\x00\x00\x00WAVEfmt ", b"not audio at all", b"\xff\xfb", rf.mp3(1)[:-5], rf.mp3(1)[1:]):
+        for data in (b"RIFF\x00\x00\x00\x00WAVEfmt ", b"not audio at all", b"\xff\xfb", rf.mp3(1)[:-5] + mp3_factory.id3v1(), rf.mp3(1)[:30] + rf.mp3(1)[31:]):
             with self.subTest(data=data[:8]):
                 (self.work.audio / rf.names()[0]).write_bytes(data)
                 self.assert_refused("%s is not an MP3 file" % rf.names()[0])
