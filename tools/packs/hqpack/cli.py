@@ -1,9 +1,10 @@
 """The command line: build, tafsir, recitation, catalogue, verify, sign, verify-signature, verify-catalogue,
-compare, review-page, kfgqpc-counts, kfgqpc-measure, drift and timing-map.
+compare, review-page, kfgqpc-counts, kfgqpc-measure, drift, timing-map and timing.
 
 `verify` and `sign` choose their checks by the manifest's kind: a text pack
 with its font and mark table, a tafsir pack with the P5 ayah counts and its
-font, a recitation pack with the P5 ayah counts.
+font, a recitation pack with the P5 ayah counts, a timing pack with the text pack and
+the recitation pack it is bound to.
 
 Output is paths, counts, hashes and `U+XXXX` only, never a text value. Exit
 codes: 0 done, 64 usage, 65 a source or a pack breaks a rule, 70 anything
@@ -34,11 +35,13 @@ from .recitation_build import build_recitation_pack
 from .tafsir_build import TAFSIR_FONT_SHA256, build_tafsir_pack
 from .tanzil_metadata import read_tanzil_metadata
 from .tanzil_text import read_tanzil_text
+from .timing_build import build_timing_pack
 from .signing import SIGNATURE_FILE, OpenSslEd25519Signer, sign_pack, verify_signature
 from .verify import FONT_FILE, pack_format_version, pack_kind, verify_pack
 from .verify_catalogue import verify_catalogue
 from .verify_recitation import verify_recitation_pack
 from .verify_tafsir import verify_tafsir_pack
+from .verify_timing import verify_timing_pack
 
 EX_USAGE = 64
 EX_DATAERR = 65
@@ -156,7 +159,8 @@ def _parser():
     sign = commands.add_parser(
         "sign",
         help="verify a pack (a text pack with its font and mark table, a tafsir pack with its font and the "
-        "ayah counts), then write manifest.json.sig",
+        "ayah counts, a recitation pack with the ayah counts, a timing pack with its text and recitation "
+        "packs), then write manifest.json.sig",
     )
     _pack_inputs(sign)
     sign.add_argument("--key", required=True, type=Path, help="Ed25519 private key (PEM) of the key holder")
@@ -248,6 +252,34 @@ def _parser():
         "--dropped", type=Path, help='JSON {"<timing file name>": [{"address": "hafs:S:A", "kind": "..."}]}: ayat left without word timing'
     )
     words.set_defaults(run=_timing_map)
+
+    timing_pack = commands.add_parser(
+        "timing",
+        help="build an unsigned timing pack from one quran-align JSON, bound to a built KFGQPC text pack and to "
+        "the recitation pack of the same recitation (W1b, D-221 (3))",
+    )
+    timing_pack.add_argument("--config", required=True, type=Path, help="the timing description (JSON)")
+    timing_pack.add_argument("--timing", required=True, type=Path, help="the quran-align JSON of the recitation")
+    timing_pack.add_argument("--text", required=True, type=Path, help="the Tanzil quran-uthmani text XML")
+    timing_pack.add_argument("--metadata", required=True, type=Path, help="Tanzil's quran-data.xml")
+    timing_pack.add_argument(
+        "--text-pack", required=True, type=Path, help="the built KFGQPC text pack directory <id>/<version> (format 3)"
+    )
+    timing_pack.add_argument("--table", required=True, type=Path, help="the table of known differences")
+    timing_pack.add_argument(
+        "--boundaries", required=True, type=Path, help="word_boundaries.json: the approved joins and unmapped ayat"
+    )
+    timing_pack.add_argument(
+        "--dropped",
+        required=True,
+        type=Path,
+        help='JSON {"<timing file name>": [{"address": "hafs:S:A", "kind": "..."}]}: ayat left without word timing',
+    )
+    timing_pack.add_argument(
+        "--recitation-pack", required=True, type=Path, help="the built recitation pack directory <id>/<version> (unit ayah)"
+    )
+    timing_pack.add_argument("--out", required=True, type=Path, help="where <id>/<version>/ and its report are written")
+    timing_pack.set_defaults(run=_timing_pack)
     return parser
 
 
@@ -272,6 +304,10 @@ def _pack_inputs(parser):
         type=Path,
         help="tafsir or recitation pack, required: the P5 counts file, to check every passage's range, or that "
         "every ayah has a file",
+    )
+    parser.add_argument("--text-pack", type=Path, help="timing pack, required: the text pack directory it is bound to")
+    parser.add_argument(
+        "--recitation-pack", type=Path, help="timing pack, required: the recitation pack directory it is bound to"
     )
 
 
@@ -378,6 +414,25 @@ def _recitation(args, out):
     print("audio listing sha256 %s" % result.listing_sha256, file=out)
     print("recitation.sqlite sha256 %s" % result.recitation_sha256, file=out)
     print("manifest.json sha256 %s" % result.manifest_sha256, file=out)
+    print("verified", file=out)
+    print(UNSIGNED, file=out)
+    return 0
+
+
+def _timing_pack(args, out):
+    result = build_timing_pack(
+        args.config, args.timing, args.text, args.metadata, args.text_pack, args.table, args.boundaries, args.dropped,
+        args.recitation_pack, args.out,
+    )
+    print("pack %s" % result.directory, file=out)
+    print("sqlite %s" % result.sqlite_version, file=out)
+    for line in result.lines:
+        print(line, file=out)
+    print("counts ayat %d segments %d" % (result.ayat, result.segments), file=out)
+    print("timing.sqlite sha256 %s" % result.timing_sha256, file=out)
+    print("manifest.json sha256 %s" % result.manifest_sha256, file=out)
+    print("report %s" % result.report, file=out)
+    print("report sha256 %s" % result.report_sha256, file=out)
     print("verified", file=out)
     print(UNSIGNED, file=out)
     return 0
@@ -578,6 +633,19 @@ def _timing_map(args, out):
 def _report(args, signing):
     """Usage is checked for the pack's kind before any input is read."""
     kind = pack_kind(args.pack)
+    if kind == "timing":
+        for flag, value in (
+            ("--font", args.font), ("--mark-table", args.mark_table), ("--table", args.table),
+            ("--ayah-counts", args.ayah_counts),
+        ):
+            if value is not None:
+                raise _Usage("%s is not for a timing pack, which has no font or text of its own" % flag)
+        if args.text_pack is None or args.recitation_pack is None:
+            raise _Usage("a timing pack needs --text-pack and --recitation-pack")
+        return verify_timing_pack(args.pack, args.text_pack, args.recitation_pack, PROFILES["hafs"].surahs)
+    for flag, value in (("--text-pack", args.text_pack), ("--recitation-pack", args.recitation_pack)):
+        if value is not None:
+            raise _Usage("%s is for a timing pack" % flag)
     if kind == "recitation":
         for flag, value in (("--font", args.font), ("--mark-table", args.mark_table), ("--table", args.table)):
             if value is not None:
@@ -625,6 +693,8 @@ def _report(args, signing):
 
 
 def _counts_line(counts):
+    if "segments" in counts:
+        return "counts ayat %d segments %d" % (counts["ayat"], counts["segments"])
     if "files" in counts:
         return "counts files %d" % counts["files"]
     if "passages" in counts:
