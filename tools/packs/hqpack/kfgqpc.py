@@ -39,6 +39,7 @@ _COLUMNS = frozenset(_INTEGERS + _STRINGS)
 _STRING_LITERAL = re.compile(rb'"(?:[^"\\]|\\.)*"', re.DOTALL)
 _FOLLOWED_BY_COLON = re.compile(rb"[ \t\n\r]*:")
 _TEXT_NAME = b'"aya_text"'
+_EMLAEY_NAME = b'"aya_text_emlaey"'
 _BACKSLASH = b"\\"
 
 
@@ -100,6 +101,14 @@ def _text_offsets(data, ayat):
             raise PackError(
                 "a field name near byte %d is written with an escape sequence" % literal.start()
             )
+        if literal.group() == _EMLAEY_NAME:
+            value = next(literals)
+            if _BACKSLASH in value.group():
+                raise PackError(
+                    "field aya_text_emlaey near byte %d is written with an escape sequence, so its "
+                    "bytes in the file are not its text" % value.start()
+                )
+            continue
         if literal.group() != _TEXT_NAME:
             continue
         aya = ayat[len(offsets)]

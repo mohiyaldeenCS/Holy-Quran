@@ -201,3 +201,139 @@ pubspec helper, the Release checks, the download, the assembled pack, the APK an
 `OUT` allow-list) and `tests/test_apk_script.py` (the whole script on the synthetic
 folder: exactly the two files, same bytes twice, `pubspec.yaml` and the pack folder
 back as before, each refusal leaves `OUT` empty).
+
+## Recitation packs and the catalogue (A2, AU-13, D-167, D-203 (9), D-211, D-213)
+
+A recitation pack indexes the files of one everyayah.com folder by size and SHA-256; the
+audio stays at `https://everyayah.com/data/<folder>/` and is never published by us. Each
+pack is built by one script, published as its own Release, and signed by the publish job.
+`tools/release/recitations.json` is the committed description of the four recitations: for
+each `id` (also the pack id), `pack`, `version`, the everyayah.com `folder`, `quality_kbps`,
+`riwaya`, `reciter`, `style`, `credit` (copied from the rights register, whose four rows a
+test compares), `rights_complete: true` (D-203 (9)) and `word_timing: false` (until W1).
+`recitation_release.py` reads it strictly and refuses a recitation whose `rights_complete`
+is not true.
+
+| Script | Folder | `quality_kbps` | Pack | Tag |
+| --- | --- | --- | --- | --- |
+| `recitation-minshawy-murattal.sh` | `Minshawy_Murattal_128kbps` | 128 | `minshawy-murattal` 1 | `recitation-minshawy-murattal-1` |
+| `recitation-abdulbasit-murattal.sh` | `Abdul_Basit_Murattal_64kbps` | 64 | `abdulbasit-murattal` 1 | `recitation-abdulbasit-murattal-1` |
+| `recitation-abdulbasit-mujawwad.sh` | `Abdul_Basit_Mujawwad_128kbps` | 128 | `abdulbasit-mujawwad` 1 | `recitation-abdulbasit-mujawwad-1` |
+| `recitation-minshawy-mujawwad.sh` | `Minshawy_Mujawwad_192kbps` | 128 (D-213) | `minshawy-mujawwad` 1 | `recitation-minshawy-mujawwad-1` |
+
+The Minshawi mujawwad folder is named 192 but ships as one pack whose quality is its lowest
+measured file rate, 128 (D-213); `pack.py recitation` re-measures every file and refuses a
+declared number that is not that minimum, so a wrong value in `recitations.json` or in the
+script stops the build (the quality is never adjusted).
+
+### `recitation.sh FOLDER QUALITY_KBPS OUT` (the four scripts are one line over it)
+
+```
+bash tools/release/recitation-<name>.sh OUT        # or: bash tools/release/recitation.sh FOLDER QUALITY OUT
+```
+
+`OUT` must be missing or empty and outside the repository. It ends up holding exactly:
+
+| File | What |
+| --- | --- |
+| `<id>-1-manifest.json` | The pack's `manifest.json`, unsigned |
+| `<id>-1-recitation.sqlite` | Its index (6,236 rows, well under 1 MB) |
+| `SHA256SUMS` | `sha256sum`-style lines for those two |
+| `to-sign.txt` | The manifest: the publish job writes `<id>-1-manifest.json.sig` |
+
+Steps (a failure stops at once, names its reason, exits non-zero and empties `OUT`; the work
+folder, `mktemp -d` under `$TMPDIR` outside the repository, is always removed):
+
+1. The unit tests of `tools/release` and `tools/packs`.
+2. `recitation_release.py lookup` finds the folder in `recitations.json` and refuses a quality
+   that is not its own; `describe` writes the `pack.py recitation` description. Only the date
+   and the folder (only in `base_url`; the shown source is `everyayah.com`, `https://everyayah.com/`,
+   `fetched <date>`) are not the register's words. The source is registry row 7; its grade is `A`
+   (a named reciter's own recording, published with his heirs' permission, D-215), `licence.text` is
+   the register's credit line, `permission_ref` names the paper of 2026-10-30, and
+   `allows_export` is `false` because the paper says nothing about export.
+3. `recitation_release.py download` fetches all 6,236 `SSSAAA.mp3` (names from
+   `testing/reference/kfgqpc-hafs-counts.json`) into `<work>/audio`: six at a time, each file
+   to `.part` and renamed when whole, six attempts (a 429 or 503 waits its `Retry-After`, at most 120 s, else 5, 15, 45, 90 s), https only (a redirect
+   to http is refused; plain http is accepted only for 127.0.0.1, which the tests use). A file
+   is refused, with the download stopped and the folder emptied, when the server answers 404,
+   sends a `text/*`, html or json type, sends an empty body, sends a body that does not begin
+   like MP3 (`ID3` or a frame sync), or ends short of its `Content-Length` after every attempt.
+   It stops when under 256 MiB of disk would remain, and before the first request when less than
+   5 GiB is free. `pack.py recitation` then reads every frame of every file.
+4. `pack.py recitation` and `pack.py verify` (with the P5 counts).
+5. The audio folder is deleted at once, before the output is written.
+6. `recitation_release.py collect` writes the four files; `check-out` refuses anything else,
+   in particular any `.mp3`.
+
+**Disk and time.** `pack.py` needs the whole folder on disk, so nothing is deleted while it
+downloads: the folder is the need. Minshawi mujawwad is 4,910,148,380 bytes (D-213), so the
+script wants 5 GiB free; ubuntu-24.04 runners have roughly 14 GB free. The other three folders
+are smaller (estimate from their bit rates, not measured: well under 4.9 GB each). A real run of
+20 files of `Abdul_Basit_Murattal_64kbps` took about 2 s at six in parallel; the full run is an
+estimate of ten to twenty-five minutes per folder, and the frame walk adds seconds.
+
+`RECITATION_DRY_BASE=<url>` and `RECITATION_DRY_COUNTS=<file>` (both) replace the download
+address and the counts file, and skip the unit tests, for the script's own test.
+
+### `catalogue.sh OUT`
+
+```
+bash tools/release/catalogue.sh OUT
+```
+
+Run after the four Releases exist. `OUT` ends up holding exactly `catalogue.json` and
+`to-sign.txt` (naming it; the publish job writes `catalogue.json.sig`). Steps:
+
+1. The unit tests of `tools/release` and `tools/packs`.
+2. `catalogue_release.py fetch` downloads, for each recitation, from
+   `https://github.com/mohiyaldeenCS/Holy-Quran/releases/download/recitation-<id>-<version>/`
+   (public addresses, no token) the manifest, its `.sig`, the index, `SHA256SUMS` and
+   `pack-signing-public-key.b64`. The Release's key must be one of the keys of
+   `manifestPublicKeys` in `lib/config/signing_keys.dart` (read from the file), the signature
+   must be 64 bytes and verify with `openssl` under that key, `SHA256SUMS` must match the two
+   files, and the index's reciter, style, unit, address and quality must be `recitations.json`'s.
+3. `pack.py verify` on each downloaded pack (manifest, signature file and index).
+4. `catalogue_release.py describe` and `pack.py catalogue`: the pack titles are the register's
+   credit lines, the source summary is `everyayah.com`, and every URL is the public Release
+   address of its asset; the date is the day of the run.
+5. `pack.py verify-catalogue --packs` compares the result with the downloaded packs.
+6. `catalogue.json` and `to-sign.txt` go to `OUT`.
+
+`CATALOGUE_DRY_RUN_BASE`, `CATALOGUE_DRY_KEYS` and `CATALOGUE_DRY_COUNTS` (all three) point the
+downloads at a local server, the key check at a file of throwaway keys and the verifier at
+synthetic counts, and skip the unit tests. A catalogue lists the recitations only: the base
+text pack is bundled in the APK (D-206) and is not in it.
+
+### `dispatch_release` order (A4)
+
+Each is one `dispatch_release` run of `release.yml` with the script and tag below, as a
+pre-release. A tag that has been published is never dispatched again (`release.yml` overwrites
+assets; D-210 (4)).
+
+| Run | Script | Tag |
+| --- | --- | --- |
+| 3 | `recitation-minshawy-murattal.sh` | `recitation-minshawy-murattal-1` |
+| 4 | `recitation-abdulbasit-murattal.sh` | `recitation-abdulbasit-murattal-1` |
+| 5 | `recitation-abdulbasit-mujawwad.sh` | `recitation-abdulbasit-mujawwad-1` |
+| 6 | `recitation-minshawy-mujawwad.sh` (last, D-213) | `recitation-minshawy-mujawwad-1` |
+| 7 | `catalogue.sh` | `catalogue` |
+
+Run 7 needs all four Releases, so it comes after run 6. Its tag `catalogue` is the one Release
+whose assets are replaced on purpose when a pack is added or withdrawn: its `catalogue.json`
+and `catalogue.json.sig` are what `catalogueAddress` will point to (C1).
+
+### Tests
+
+`tests/test_recitation_release.py` (the committed description against the rights register, its
+refusals, the pack description, the download against a local server: a missing file, an error
+page by type and by bytes, an empty file, a body that is not MP3, an interrupted download
+retried, a download always cut, the disk and address guards, the `OUT` allow-list),
+`tests/test_recitation_script.py` (the shared script and each of the four, on a synthetic
+folder at its own bit rate: exactly the four files, same bytes twice, no audio in `OUT`, the
+work folder gone, each refusal leaves `OUT` empty), `tests/test_catalogue_script.py` (four
+synthetic signed Releases under throwaway keys: the catalogue's content and URLs, a signature
+that does not verify, one by another key, a manifest changed after signing, a key the app does
+not hold, a missing Release, a changed index) with `tests/recitation_dry_support.py` and
+`tests/local_server.py`. All synthetic: tiny files of valid MPEG frames with zero audio and a
+three-surah edition; no real audio, no Quran text.
