@@ -380,6 +380,26 @@ void main() {
       expect(ok(await repository.marks(_at('hafs:1:1'))), hasLength(1));
     });
 
+    test('a word that holds a space is refused', () async {
+      final repository = await withAyah('ab cd', const [(0, 5)], const []);
+      expect(
+        await repository.ayahText(_at('hafs:1:1')),
+        inconsistent('hafs:1:1: word 1 holds U+0020: [0, 5)'),
+      );
+    });
+
+    test('a mark that spans a space is refused', () async {
+      final repository = await withAyah(
+        'ab \u{6DA}cd',
+        const [(0, 2), (4, 6)],
+        [(afterWord: 1, start: 2, end: 4)],
+      );
+      expect(
+        await repository.ayahText(_at('hafs:1:1')),
+        inconsistent('hafs:1:1: mark 1 holds U+0020: [2, 4)'),
+      );
+    });
+
     test('two words that touch are refused', () async {
       final repository = await withAyah('abcd', const [
         (0, 2),

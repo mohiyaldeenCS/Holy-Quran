@@ -10,7 +10,8 @@ import '../services/pack_font_service.dart';
 /// The font a text pack carries (format 3). Text of the pack is to be drawn
 /// only once [state] is [PackFontLoaded]; before that, and when loading
 /// failed, it is not to be shown, so that it never paints in a fallback font.
-/// The app gives its state to Quran text through `QuranFontScope`.
+/// The app gives its state to Quran text through `QuranFontScope`. The state
+/// is that of the last load; the cache of loads is per pack id and version.
 abstract interface class PackFontRepository implements Listenable {
   PackFontState get state;
 }

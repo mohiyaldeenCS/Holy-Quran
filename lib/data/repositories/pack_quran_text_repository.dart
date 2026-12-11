@@ -369,12 +369,12 @@ final class PackQuranTextRepository implements QuranTextRepository {
   /// numbered from 1, every span non-empty, on character boundaries within
   /// the ayah and after the span before it, and every mark after the word
   /// its after_word names (D-078). With [spacesBetween], nothing but U+0020
-  /// lies outside them, at the edges included, and only a mark may touch the
-  /// span before it, which must be a word (the token rule of the integrity
-  /// suite): for a format 3 pack, whose
-  /// presentation spans are the one place another character may stand, so
-  /// that an offset of a presentation span moved into the ayah's own span
-  /// shows at once.
+  /// lies outside them, at the edges included, no word or mark holds a
+  /// U+0020, and only a mark may touch the span before it, which must be a
+  /// word (the token rule of the integrity suite): for a format 3 pack,
+  /// whose presentation spans are the one place another character may
+  /// stand, so that an offset of a presentation span moved into the ayah's
+  /// own span shows at once.
   void _checkSpans(
     QuranAddress ayah,
     PackText text,
@@ -408,7 +408,15 @@ final class PackQuranTextRepository implements QuranTextRepository {
       if (problem != null) {
         throw PackInconsistent(_id, '$ayah: $problem: [$start, $end)');
       }
-      if (spacesBetween) _expectToken(ayah, text, previous, kind, start);
+      if (spacesBetween) {
+        if (text.hasSpace(start, end)) {
+          throw PackInconsistent(
+            _id,
+            '$ayah: $kind $number holds U+0020: [$start, $end)',
+          );
+        }
+        _expectToken(ayah, text, previous, kind, start);
+      }
       previous = (kind: kind, end: end);
       if (isWord) {
         w++;
