@@ -236,7 +236,7 @@ void main() {
       ..['$packPath/manifest.json.sig'] = await sign(manifest)
       ..['$packPath/recitation.sqlite'] = index;
     // The release host redirects to its storage; so does the first hop of
-    // the index, and of every audio file (everyayah is plain, a CDN is not).
+    // the index, and of every audio file.
     host.redirects['$packPath/recitation.sqlite'] =
         '/storage$packPath/recitation.sqlite';
     host.files['/storage$packPath/recitation.sqlite'] = index;
@@ -387,14 +387,19 @@ void main() {
       final installed = installer.installed.single;
       expect(installed.id, _pack);
       expect(
-        await const LocalPackRepository(
-          files: PackFileService(),
-          signatures: SignatureNotConfigured(),
+        await LocalPackRepository(
+          files: const PackFileService(),
+          signatures: Ed25519ManifestVerifier([publicKey]),
         ).verify(installed.directory),
         isA<Ok<Object?>>(),
       );
       expect(host.gets('/$_pack/1/recitation.sqlite'), 1);
       expect(host.gets('/storage/$_pack/1/recitation.sqlite'), 1);
+      expect(host.requests, contains('HEAD /$_pack/1/recitation.sqlite'));
+      expect(
+        host.requests,
+        contains('HEAD /storage/$_pack/1/recitation.sqlite'),
+      );
     });
 
     test('is refused when its manifest signature is wrong', () async {
@@ -454,17 +459,18 @@ void main() {
             expect(audio.file.bytes, row.bytes);
             expect(audio.file.sha256, row.sha256);
             if (quality == 128 && address == _a(2, 1)) {
-              final streamed = await _fetch(_toLoopback(host)(audio.uri));
-              expect(streamed.length, row.bytes);
-              expect(sha256.convert(streamed).toString(), row.sha256);
+              // A check of the fixture: the served bytes are the pack's.
+              final served128 = await _fetch(_toLoopback(host)(audio.uri));
+              expect(served128.length, row.bytes);
+              expect(sha256.convert(served128).toString(), row.sha256);
             }
           }
-          settings = InMemoryDownloadSettingsRepository(
+          final chosenSettings = InMemoryDownloadSettingsRepository(
             qualities: {_listed: 64},
           );
           final chosen = await recitationLocator(
             recitations: recitations,
-            settings: settings,
+            settings: chosenSettings,
           )(recitation, AyahFile(address));
           expect(chosen!.streamed, isTrue);
           expect(chosen.uri.path, endsWith('64/ayah-${index + 1}-$ayah.mp3'));
@@ -522,6 +528,13 @@ void main() {
         host.requests.where((r) => r.startsWith('GET /cdn/')).length,
         target.files.length,
       );
+      // The host is asked once per job, through the redirect hop.
+      final heads = host.requests.where((r) => r.startsWith('HEAD ')).toList();
+      expect(heads.where((r) => r.startsWith('HEAD /synthetic/')).length, 1);
+      expect(
+        heads.where((r) => r.startsWith('HEAD /cdn/synthetic/')).length,
+        1,
+      );
       final audio = ok(
         await recitations.ayahFile(_listed, _a(2, 3), qualityKbps: 128),
       );
@@ -572,7 +585,7 @@ void main() {
         isA<Failure<Object?>>().having(
           (f) => f.error,
           'error',
-          anyOf(isA<RecitationFileRejected>(), isA<RecitationFileNotFetched>()),
+          isA<RecitationFileRejected>().having((e) => e.path, 'path', bad.path),
         ),
       );
       final root = '${support.path}/${RecitationFileStore.directoryName}';
@@ -581,6 +594,32 @@ void main() {
         isFalse,
       );
     });
+
+    test(
+      'refuses a redirect to another scheme, and walks an allowed one',
+      () async {
+        host.files['/ok'] = Uint8List(1);
+        host.redirects['/hop'] = '/ok';
+        host.redirects['/away'] = 'https://$_packHost/ayah.mp3';
+        const policy = UrlPolicy(scheme: 'http');
+        expect(
+          await const HttpUrlCheck().checkRedirects(host.uri('/hop'), policy),
+          isA<Ok<Uri>>().having((r) => r.value.path, 'path', '/ok'),
+        );
+        expect(
+          await const HttpUrlCheck().checkRedirects(host.uri('/away'), policy),
+          isA<Failure<Uri>>().having(
+            (f) => f.error,
+            'error',
+            isA<UrlRefused>().having((e) => e.url.scheme, 'scheme', 'https'),
+          ),
+        );
+        expect(
+          host.requests,
+          containsAll(['HEAD /hop', 'HEAD /ok', 'HEAD /away']),
+        );
+      },
+    );
 
     test('goes on from what is whole: a second run fetches only what is '
         'missing', () async {
