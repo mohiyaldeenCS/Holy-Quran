@@ -104,7 +104,7 @@ class SyntheticKfgqpcBuildTest(KfgqpcBuildCase):
                 "presentations": 13,
                 "divisions": {"juz": 2, "hizb": 2, "rub": 8, "page": 4},
                 "sajdas": 2,
-                "search_forms": {},
+                "search_forms": {"emlaey": 21},
             },
         )
         self.assertEqual(self.manifest["counts"], self.result.counts)
@@ -148,13 +148,14 @@ class SyntheticKfgqpcBuildTest(KfgqpcBuildCase):
         )
 
     def test_the_manifest_names_the_kfgqpc_file_as_the_text_source(self):
-        text, edition_map = self.manifest["sources"]
+        text, edition_map, forms = self.manifest["sources"]
         self.assertEqual((text["role"], text["registry_row"], text["options"]), ("text", 2, None))
         self.assertEqual(
             text["file_sha256"],
             hashlib.sha256((self.source / synthetic.KFGQPC_FILE).read_bytes()).hexdigest(),
         )
         self.assertEqual((edition_map["role"], edition_map["registry_row"]), ("edition_map", 4))
+        self.assertEqual(forms, dict(text, role="search_forms"))
 
     def test_the_credit_is_the_read_me_header_as_its_bytes_hold_it(self):
         header = synthetic.KFGQPC_README[: synthetic.KFGQPC_README.index(b"\r\n-- Synthetic change")]
@@ -176,8 +177,26 @@ class SyntheticKfgqpcBuildTest(KfgqpcBuildCase):
         self.assertEqual([f["name"] for f in self.manifest["files"]], ["text.sqlite"])
         self.assertEqual(sorted(p.name for p in self.pack.iterdir()), ["font.ttf", "manifest.json", "text.sqlite"])
 
-    def test_the_search_form_table_is_empty(self):
-        self.assertEqual(self.query("SELECT count(*) FROM search_form"), [(0,)])
+    def test_each_word_has_its_emlaey_token_as_its_form(self):
+        rows = self.query(
+            "SELECT surah, ayah, word, kind, CAST(form AS BLOB) FROM search_form ORDER BY surah, ayah, word"
+        )
+        tokens = {}
+        for entry in kfgqpc_entries():
+            address = (entry["sura_no"], entry["aya_no"])
+            value = synthetic.SYNTHETIC_KFGQPC_EMLAEY.get(address, entry["aya_text_emlaey"])
+            tokens[address] = value.encode("utf-8").split(b" ")
+        tokens[(2, 3)][0:2] = [b" ".join(tokens[(2, 3)][0:2])]
+        expected = [
+            (surah, ayah, word, "emlaey", token)
+            for (surah, ayah), values in sorted(tokens.items())
+            for word, token in enumerate(values, 1)
+        ]
+        self.assertEqual([(s, a, w, k, bytes(f)) for s, a, w, k, f in rows], expected)
+        self.assertEqual(
+            self.query("SELECT CAST(form AS BLOB) FROM search_form WHERE surah = 2 AND ayah = 3 AND word = 1"),
+            [(b"Synthetic pair",)],
+        )
 
     def test_the_divisions_are_the_kfgqpc_file_s(self):
         self.assertEqual(

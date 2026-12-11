@@ -1,6 +1,7 @@
 """`text.sqlite` of format v1 (docs/CONTENT_PACKS.md, "Text pack") and of
 format 3, a text stored with its presentation (D-198 Q4, D-206): format 2's
-seven tables, `search_form` left empty, and `presentation`. And the file rules every data file of a pack
+seven tables, `search_form` holding the source's forms when it gives any
+(SR-03), and `presentation`. And the file rules every data file of a pack
 shares: `create_new`, `set_header`, `run`, `check_text` and `remove_partial`,
 each naming its file.
 
@@ -78,8 +79,7 @@ _SCHEMA = (
 ) STRICT, WITHOUT ROWID""",
 )
 
-# Format 2's search forms (docs/CONTENT_PACKS.md, SR-03), which format 3 keeps;
-# no source of forms is built yet, so the table stays empty.
+# Format 2's search forms (docs/CONTENT_PACKS.md, SR-03), which format 3 keeps.
 _SEARCH_FORM_SCHEMA = """CREATE TABLE search_form (
   surah INTEGER NOT NULL,
   ayah  INTEGER NOT NULL,
@@ -124,6 +124,7 @@ class AyahRow:
     words: list  # [(start, end)], UTF-16 half-open
     marks: list  # [(after_word, start, end)], UTF-16 half-open
     presentation: tuple = ()  # [(after_word, start, end)], UTF-16 half-open; format 3 only
+    search_forms: tuple = ()  # [(kind, [form of each word])]; format 3 only
 
 
 @dataclass(frozen=True)
@@ -186,6 +187,17 @@ def write_text_database(path, surahs, divisions, sajdas, format_version=FORMAT_V
     except BaseException:
         remove_partial(path)
         raise
+
+
+def read_search_forms(path) -> dict:
+    """Every stored search form as bytes, keyed (surah, ayah, word, kind)."""
+    uri = pathlib.Path(path).absolute().as_uri() + "?mode=ro&immutable=1"
+    try:
+        with closing(sqlite3.connect(uri, uri=True)) as db:
+            rows = db.execute("SELECT surah, ayah, word, kind, CAST(form AS BLOB) FROM search_form").fetchall()
+    except sqlite3.Error as e:
+        raise PackError("%s: reading the search forms failed (%s)" % (_FILE, type(e).__name__)) from None
+    return {(s, a, w, k): bytes(form) for s, a, w, k, form in rows}
 
 
 def read_stored_texts(path) -> StoredTexts:
@@ -312,6 +324,30 @@ def _insert_ayah(db, surah: int, ayah: AyahRow, presented) -> None:
             "inserting presentation span %s:%d" % (address, number),
             (surah, ayah.number, number, after_word, start, end),
         )
+    _insert_search_forms(db, surah, ayah, address, presented)
+
+
+def _insert_search_forms(db, surah, ayah, address, presented) -> None:
+    if ayah.search_forms and not presented:
+        raise PackError(
+            "%s: ayah %s has search forms, which format %d cannot store" % (_FILE, address, FORMAT_VERSION)
+        )
+    for kind, forms in ayah.search_forms:
+        if len(forms) != len(ayah.words):
+            raise PackError(
+                "%s: ayah %s has %d search forms of a kind for %d words" % (_FILE, address, len(forms), len(ayah.words))
+            )
+        for number, form in enumerate(forms, 1):
+            where = "search form of word %s:%d" % (address, number)
+            check_text(form, where)
+            if not form:
+                raise PackError("%s: %s is empty" % (_FILE, where))
+            run(
+                db,
+                "INSERT INTO search_form VALUES (?, ?, ?, ?, ?)",
+                "inserting " + where,
+                (surah, ayah.number, number, kind, form),
+            )
 
 
 def check_text(value, where: str, file=_FILE) -> None:

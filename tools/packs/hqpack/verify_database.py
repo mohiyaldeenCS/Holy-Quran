@@ -194,6 +194,7 @@ class Contents:
             "SELECT surah, ayah FROM sajda ORDER BY surah, ayah").fetchall()
         self.presentation = {}
         self.search_forms = {}
+        self.search_form_rows = []
         if format_version == PRESENTED_FORMAT_VERSION:
             self.presentation = _grouped(connection.execute(
                 "SELECT surah, ayah, number, after_word, start_offset, "
@@ -201,6 +202,9 @@ class Contents:
             self.search_forms = dict(connection.execute(
                 "SELECT CAST(kind AS BLOB), count(*) FROM search_form "
                 "GROUP BY kind ORDER BY kind"))
+            self.search_form_rows = connection.execute(
+                "SELECT surah, ayah, word, CAST(kind AS BLOB), CAST(form AS BLOB) "
+                "FROM search_form ORDER BY surah, ayah, word, kind").fetchall()
         self.addresses = {(surah, number) for surah, number, _ in self.ayat}
 
 
@@ -311,6 +315,31 @@ def reference_problems(pack, problems):
             problems.append(
                 "the %s table holds rows of %d:%d, not an ayah of the pack"
                 % (table, surah, ayah))
+
+
+def search_form_problems(pack, problems):
+    """Format 2's rule: of each kind, exactly one form per word, and each a
+    non-empty UTF-8 text with no leading U+FEFF."""
+    words = {(surah, ayah, row[0]) for (surah, ayah), rows in pack.words.items() for row in rows}
+    by_kind = {}
+    for surah, ayah, word, kind, form in pack.search_form_rows:
+        by_kind.setdefault(kind, set()).add((surah, ayah, word))
+        where = "the search form of word %d:%d:%d" % (surah, ayah, word)
+        if not form:
+            problems.append("%s is empty" % where)
+        else:
+            _decoded(form, where, problems)
+    for kind in sorted(by_kind):
+        name = safe_name(kind.decode("latin-1"))
+        found = by_kind[kind]
+        for text, addresses in (("%d words have no search form of kind %s",
+                                 words - found),
+                                ("%d search forms of kind %s belong to no word",
+                                 found - words)):
+            if addresses:
+                problems.append(
+                    (text + ", the first at %d:%d:%d")
+                    % ((len(addresses), name) + min(addresses)))
 
 
 def _decoded(data, where, problems):
