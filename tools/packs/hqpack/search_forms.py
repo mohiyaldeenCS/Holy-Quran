@@ -74,8 +74,8 @@ def _token_bounds(emlaey, where):
 
 def _two_token_word(words, tokens, where):
     """The index of the one word whose form is tokens j and j+1."""
-    word_letters = [_letters(w) for w in words]
-    token_letters = [_letters(t) for t in tokens]
+    word_letters = [compared_letters(w) for w in words]
+    token_letters = [compared_letters(t) for t in tokens]
     joined = [
         j
         for j in range(len(words))
@@ -104,7 +104,7 @@ def _unequal(word_letters, token_letters, j):
     return before + after
 
 
-def _letters(value):
+def compared_letters(value):
     return tuple(
         c
         for c in value

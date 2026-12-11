@@ -451,8 +451,8 @@ CREATE TABLE file (
   sample rate, nor with a whole frame of another version or rate that another frame
   header follows: the tail of a cut frame. One whole frame of another version or rate
   followed by bytes that are no frame header is accepted (D-220; Abdul Basit murattal
-  40:78 opens with one MPEG 2, 16 kHz frame of 145 bytes and 38 bytes of `0xFF` and
-  zeros before its 44.1 kHz stream). A mid-file tag: one 128-byte block starting
+  40:78 opens with one MPEG 2, 16 kHz frame of 145 bytes and, in bytes 145-182, five `0xFF` bytes
+  followed by other non-zero data before its 44.1 kHz stream). A mid-file tag: one 128-byte block starting
   `TAG`, met after at least one frame, is skipped when valid frames of the same
   version, sample rate and channels follow it to the end. A truncated last frame
   (D-218): the last frame of a file with no end tag may be cut short, when its header

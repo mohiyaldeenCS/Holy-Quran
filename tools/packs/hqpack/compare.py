@@ -60,6 +60,62 @@ class Trace:
     surah_opening_quarters: list = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class Alignment:
+    """One KFGQPC ayah under the table, aligned code point by code point with its Tanzil ayah.
+
+    `body` is the KFGQPC ayah once the presentation rules are removed, and `front`
+    the number of code points removed before it; `side` is `body` after the
+    equivalences, and `origin` the range of `body` each code point of `side` comes
+    from (None when no equivalence is active); `opcodes` are difflib's over `side`
+    and the Tanzil ayah."""
+
+    body: str
+    front: int
+    side: str
+    origin: object
+    opcodes: tuple
+
+
+class Aligner:
+    """Aligns ayat under `table`, the comparison's own way, and records over the run
+    how often each rule applied (and, for an equivalence, where), the presentation
+    problems and KFGQPC's quarter starts; `quarter_starts` are the metadata's, which
+    P-3 needs."""
+
+    def __init__(self, table, quarter_starts):
+        self.table = table
+        self.quarter_starts = quarter_starts
+        self.applied = {rule.id: 0 for rule in _rules(table)}
+        self.applied_at = {rule.id: set() for rule in table.equivalences}
+        self.presentation_problems = []
+        self.kfgqpc_quarters = set()
+        self.surah_opening_quarters = []
+
+    def align(self, address, kfgqpc_text, tanzil_text):
+        table = self.table
+        label = "hafs:%d:%d" % address
+        side = kfgqpc_text
+        if table.ayah_end is not None:
+            side = _ayah_end(table, side, address, label, self.presentation_problems, self.applied)
+        front = len(side)
+        if table.quarter_start is not None:
+            side = _opening(
+                table, side, address, label, self.quarter_starts, self.kfgqpc_quarters, self.presentation_problems,
+                self.applied, self.surah_opening_quarters,
+            )
+        front -= len(side)
+        body = side
+        side, origin = _equivalences(table.equivalences, body, address, self.applied, self.applied_at)
+        return Alignment(body=body, front=front, side=side, origin=origin, opcodes=_opcodes(side, tanzil_text))
+
+
+def _opcodes(side, tanzil_text):
+    if side == tanzil_text:
+        return (("equal", 0, len(side), 0, len(side)),) if side else ()
+    return tuple(difflib.SequenceMatcher(None, side, tanzil_text, autojunk=False).get_opcodes())
+
+
 def run_comparison(text, metadata, kfgqpc_path, table_path, profile, tanzil_sha256, trace=None):
     """Reads the KFGQPC file and the table, compares, and returns the report with
     every input recorded; `tanzil_sha256` is {"text": hex, "metadata": hex}."""
@@ -90,7 +146,7 @@ def compare(text, metadata, witness, table, trace=None):
     """The comparison of the parsed Tanzil text and metadata with the parsed KFGQPC ayat
     under `table`; with a Trace, also fills it."""
     tanzil = [(aya.surah, aya.number, aya.text.value) for sura in text.suras for aya in sura.ayat]
-    _check_addresses(tanzil, witness)
+    check_addresses(tanzil, witness)
     ayah_counts = {sura.index: len(sura.ayat) for sura in text.suras}
     for kind, points in (("juz", metadata.juzs), ("quarter", metadata.quarters), ("page", metadata.pages)):
         source_checks.check_points(kind, points, ayah_counts)
@@ -108,35 +164,24 @@ def compare(text, metadata, witness, table, trace=None):
     juz_of = _unit_of(metadata.juzs, tanzil)
     page_of = _unit_of(metadata.pages, tanzil)
     quarter_starts = {(p.sura, p.aya) for p in metadata.quarters}
-    kfgqpc_quarters = set()
-    applied = {rule.id: 0 for rule in _rules(table)}
-    applied_at = {rule.id: set() for rule in table.equivalences}
-    presentation_problems = []
+    aligner = Aligner(table, quarter_starts)
+    applied = aligner.applied
     differences = []
     patterns = OrderedDict()
     page_differences = []
     juz_differences = []
-    surah_opening_quarters = []
 
     for (surah, number, tanzil_text), aya in zip(tanzil, witness):
         address = (surah, number)
         label = "hafs:%d:%d" % address
-        side = aya.text
-        if table.ayah_end is not None:
-            side = _ayah_end(table, side, address, label, presentation_problems, applied)
-        front = len(side)
-        if table.quarter_start is not None:
-            side = _opening(
-                table, side, address, label, quarter_starts, kfgqpc_quarters, presentation_problems, applied,
-                surah_opening_quarters,
-            )
-        front -= len(side)
-        side, origin = _equivalences(table.equivalences, side, address, applied, applied_at)
-        if side != tanzil_text:
+        alignment = aligner.align(address, aya.text, tanzil_text)
+        if alignment.side != tanzil_text:
             place = None
             if trace is not None:
-                place = _place_recorder(trace, address, aya.text, tanzil_text, side, front, origin)
-            _differences(label, side, tanzil_text, differences, patterns, place)
+                place = _place_recorder(
+                    trace, address, aya.text, tanzil_text, alignment.side, alignment.front, alignment.origin
+                )
+            _differences(label, alignment, tanzil_text, differences, patterns, place)
         for kind, found, expected, problems in (
             ("page", aya.page, page_of[address], page_differences),
             ("juz", aya.juz, juz_of[address], juz_differences),
@@ -156,9 +201,10 @@ def compare(text, metadata, witness, table, trace=None):
             )
         )
     else:
-        quarter_differences = _quarter_differences(kfgqpc_quarters, quarter_starts)
+        quarter_differences = _quarter_differences(aligner.kfgqpc_quarters, quarter_starts)
     if trace is not None:
-        trace.surah_opening_quarters.extend(surah_opening_quarters)
+        trace.surah_opening_quarters.extend(aligner.surah_opening_quarters)
+    presentation_problems = aligner.presentation_problems
     for rule in table.equivalences:
         if rule.applies_to == EVERY_AYAH:
             if not applied[rule.id]:
@@ -167,7 +213,7 @@ def compare(text, metadata, witness, table, trace=None):
                 )
         else:
             for address in rule.applies_to:
-                if address not in applied_at[rule.id]:
+                if address not in aligner.applied_at[rule.id]:
                     table_problems.append(
                         OrderedDict(
                             [("rule", rule.id), ("address", "hafs:%d:%d" % address), ("problem", "not applied in this listed ayah")]
@@ -263,7 +309,8 @@ def encode_report(report):
     return data.encode("ascii")
 
 
-def _check_addresses(tanzil, witness):
+def check_addresses(tanzil, witness):
+    """Refuses unless the (surah, ayah, text) list and the KFGQPC ayat name the same ayat in the same order."""
     if len(tanzil) != len(witness):
         raise PackError(
             "the Tanzil text has %d ayat, the KFGQPC file %d" % (len(tanzil), len(witness))
@@ -446,10 +493,10 @@ def _place_recorder(trace, address, kfgqpc_text, tanzil_text, side, front, origi
     return record
 
 
-def _differences(label, side, tanzil_text, differences, patterns, place=None):
+def _differences(label, alignment, tanzil_text, differences, patterns, place=None):
+    side = alignment.side
     words = _word_numbers(tanzil_text)
-    matcher = difflib.SequenceMatcher(None, side, tanzil_text, autojunk=False)
-    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+    for tag, i1, i2, j1, j2 in alignment.opcodes:
         if tag == "equal":
             continue
         word, in_mark = words[j1]
