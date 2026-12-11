@@ -1,12 +1,29 @@
 import json
 import unittest
+from pathlib import Path
 
 from hqpack.errors import PackError
 from hqpack.mark_table import read_mark_table
+from hqpack.tokens import JOINED_MARKS
+
+BASE_MARKS = Path(__file__).resolve().parents[1] / "base_marks.json"
 
 
 def table(entries):
     return json.dumps({"code_points": entries}).encode("utf-8")
+
+
+class BaseMarkTableTest(unittest.TestCase):
+    """D-209: the base pack's mark table is the marks tokens.JOINED_MARKS cuts from words."""
+
+    def test_it_equals_the_joined_marks(self):
+        self.assertEqual(read_mark_table(BASE_MARKS.read_bytes()), JOINED_MARKS)
+
+    def test_it_is_the_pause_marks_and_the_sajda_sign(self):
+        listed = json.loads(BASE_MARKS.read_text(encoding="ascii"))["code_points"]
+        self.assertEqual(
+            listed, ["U+06D6", "U+06D7", "U+06D8", "U+06D9", "U+06DA", "U+06DB", "U+06E9"]
+        )
 
 
 class ReadMarkTableTest(unittest.TestCase):

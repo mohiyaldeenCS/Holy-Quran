@@ -33,6 +33,9 @@ class Profile:
     # and P2 compares the page list with the KFGQPC file (compare.py, D-175);
     # a build of a profile that needs it takes the KFGQPC file and the table.
     needs_kfgqpc_comparison: bool
+    # A KFGQPC text of this riwaya must be the files KFGQPC published, each
+    # checked by its SHA-256, and the font its own (kfgqpc_release.py).
+    kfgqpc_as_published: bool
 
 
 PROFILES = {
@@ -44,6 +47,7 @@ PROFILES = {
         forbidden_code_points=frozenset({RUB_EL_HIZB}),
         required_code_points=(frozenset(PAUSE_MARKS), frozenset({SAJDA_SIGN})),
         needs_kfgqpc_comparison=True,
+        kfgqpc_as_published=True,
     ),
     # The shape of synthetic_source.py, so that every build check runs in CI
     # without any Quran text.
@@ -55,6 +59,7 @@ PROFILES = {
         forbidden_code_points=frozenset({RUB_EL_HIZB}),
         required_code_points=(frozenset(PAUSE_MARKS), frozenset({SAJDA_SIGN})),
         needs_kfgqpc_comparison=False,
+        kfgqpc_as_published=False,
     ),
 }
 

@@ -16,6 +16,7 @@ void defineRecitationPackIntegritySuite(
   String description,
   Future<String> Function() packDirectory, {
   Future<String?> Function()? textPackDirectory,
+  bool requireSignature = false,
 }) => definePackFileSuite(
   description,
   recitationFileName,
@@ -26,6 +27,7 @@ void defineRecitationPackIntegritySuite(
         recitationTextProblems,
   },
   textPackDirectory: textPackDirectory,
+  requireSignature: requireSignature,
 );
 
 final recitationPackChecks = <String, PackFileCheck>{

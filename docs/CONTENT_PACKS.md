@@ -1,4 +1,4 @@
-# Content packs — formats 1 and 2
+# Content packs — formats 1, 2 and 3
 
 This file defines what a content pack is on disk, so that the app (stream A) and the
 pipeline in `tools/packs/` (stream B) agree without sharing code (D-035, D-064). The
@@ -9,6 +9,10 @@ Version 1 defines the text pack (`kind: "text"`), which carries the Hafs base te
 its word offsets, surah metadata and the reference edition's divisions. Version 2
 (P1-06, D-110) adds the source's search forms to the text pack and the kinds `tafsir`
 and `recitation`; see "Format version 2" below, which amends the sections before it.
+Version 3 (T9, D-206) stores a text pack's ayat with their presentation, the way
+KFGQPC publishes them, as separate spans of the stored text that are never shown,
+copied or searched, and lets the pack carry its font; see "Format version 3" at the
+end of this file, which amends the sections before it.
 Other kinds (pages, timing, tajweed, linguistic) are added with their milestones as
 new `kind` values and new versions of this file.
 
@@ -23,6 +27,7 @@ Nothing in this file is Quran text. Every value shown below is a placeholder.
   text.sqlite          kind "text": exactly one data file with this name
   tafsir.sqlite        kind "tafsir" (format 2), in place of text.sqlite
   recitation.sqlite    kind "recitation" (format 2), in place of text.sqlite
+  font.ttf             kind "text", format 3 only: the font the text is drawn with; not in `files`
 ```
 
 ## Manifest (`manifest.json`)
@@ -61,7 +66,7 @@ apply. Unknown fields are rejected.
 Rules:
 
 - `format` is `holyquran-pack`. `format_version` outside the versions the app knows
-  (today `1` and `2`) makes the pack unsupported: it is hidden, not opened.
+  (today `1`, `2` and `3`) makes the pack unsupported: it is hidden, not opened.
 - `kind` is one of the known kinds (today `text`, and from format 2 `tafsir` and
   `recitation`). `trust_grade` is `A`, `B` or `C`.
 - Every hash is lowercase hexadecimal SHA-256: `^[0-9a-f]{64}$`.
@@ -243,6 +248,8 @@ A pack built by the pipeline is accepted when the app's integrity suite passes o
 ```
 flutter test test/integrity --dart-define=HOLYQURAN_PACK_DIR=<path to pack-id/version>
 ```
+
+Add `--dart-define=HOLYQURAN_REQUIRE_SIGNATURE=true` once the pack is signed: the suite then also fails any real pack whose manifest signature is not valid for `manifestPublicKeys`.
 
 The suite takes its expected values from the manifest, which the pipeline checked
 against the source (PRD §9.4) and the signature binds. No count of surahs or ayat is
@@ -540,7 +547,9 @@ that task.
 
 - The per-surah digest covers the basmala and the ayat. Word and mark offsets,
   divisions and surah facts are covered by the file hash only, which is checked at
-  install and not per session. That is enough: they cannot change the text shown.
+  install and not per session. That is enough for formats 1 and 2: they cannot change
+  the text shown. In format 3 the offsets decide which stored characters are shown, so
+  the app also checks the layout of the spans on each surah's first read (below).
 - Search forms (`SR-03`) come with M1.8 as another `sources[]` role and their own
   table; stream B builds the mapping in B0.4.
 - Tanzil's text has no character outside the Basic Multilingual Plane, so UTF-16
@@ -557,3 +566,164 @@ that task.
 | B0.2 | The base pack built from the downloaded Tanzil files; the proofreader's sign-off in `reviews` |
 | B0.3 | `testing/reference/kfgqpc-hafs-counts.json` (P5) |
 | B0.4 | The mark table of code points; mapping tables from the word index to KFGQPC words, search forms and timing data |
+
+## Format version 3
+
+Written in T9 (D-206), for the KFGQPC base text (D-195, D-198, D-203). The app reads
+it; the pipeline writes it from `tools/packs` (the `presentation` table below is the
+one it writes). Nothing in this section is Quran text; every value is a placeholder.
+
+### Version rules
+
+- The app reads `format_version` 1, 2 and 3. Only a text pack has format 3. A
+  `tafsir` or `recitation` manifest with `format_version` 3 is refused; they stay
+  format 2. Formats 1 and 2 are read exactly as before.
+- `user_version` of `text.sqlite` is 3, equal to `format_version`; `application_id`
+  and every file rule of "Text pack" stand.
+- Unknown fields are refused. The differences from format 2 are the ones below.
+
+### Manifest
+
+```json
+{
+  "format": "holyquran-pack", "format_version": 3, "id": "<text pack id>", "kind": "text",
+  "version": 1, "changelog": [], "riwaya": "hafs", "edition": "<edition>",
+  "font": {"family": "<family>", "version": "<font version>", "sha256": "<hex>",
+           "copyright": "<the font's copyright line, or null>"},
+  "sources": [
+    {"role": "text", "...": "the fields of format 1"},
+    {"role": "edition_map", "...": "same fields"},
+    {"role": "witness", "...": "same fields"},
+    {"role": "search_forms", "...": "same fields, when the pack has forms"}
+  ],
+  "files": [{"name": "text.sqlite", "sha256": "<hex>", "bytes": 0}],
+  "surah_sha256": {"1": "<hex>"},
+  "counts": {"surahs": 0, "ayat": 0, "words": 0, "marks": 0, "presentations": 0,
+             "divisions": {"juz": 0, "hizb": 0, "rub": 0, "page": 0}, "sajdas": 0,
+             "search_forms": {}},
+  "reviews": []
+}
+```
+
+- `counts` is format 2's, with `presentations` after `marks`: the number of rows of
+  `presentation`. `search_forms` is required as in format 2 and may be `{}`; a
+  `search_forms` source is listed exactly when it is not empty.
+- Source roles of a text pack: `text` (required), `edition_map`, `witness` and
+  `search_forms`. A `witness` is a source the build compared the text with. It is
+  recorded for its licence and credit; none of its text is stored in the pack.
+- `font` has `family`, `version`, `sha256` and `copyright`, a string or `null`; format
+  1 and 2 manifests have no `copyright`, and a format 3 manifest that lacks it is
+  refused.
+- `files` is exactly `text.sqlite`. The font file is not in it (below).
+
+### Format 3 as the app defines it (D-206 (3))
+
+Format 3 is the app's definition; the pipeline (task T3) conforms to it, not the other
+way round. A format 3 pack is, field by field:
+
+| Part | Format 3 |
+| --- | --- |
+| Tables of `text.sqlite` | format 2's seven tables, each with the columns of format 2, plus `presentation` |
+| `search_form` table and the `search_forms` source | as in format 2; the table may hold no rows, and then no `search_forms` source is listed |
+| `counts.search_forms` | required object; `{}` when the pack has no search forms |
+| `counts.presentations` | required non-negative integer, the rows of `presentation`; `0` when none |
+| `font.family`, `font.version`, `font.sha256` | required strings, as in format 1 and 2 |
+| `font.copyright` | required key. A string, or `null` when the font gives no copyright line. A manifest **without** the key is refused; `null` is accepted and read as absent (the app shows no copyright line). An empty or guessed string is never to be written in its place. Formats 1 and 2 have no such key |
+| `files` | exactly `text.sqlite`; the font file is not listed |
+| Witness source | may carry `options.comparison_sha256`, the SHA-256 of the comparison report published beside the pack; it binds the signed report to the manifest and is the one option not given by the source itself (D-208) |
+| Font file | `font.ttf`, beside `manifest.json`, hashed by `font.sha256` only |
+| `user_version`, `format_version` | both 3 |
+
+The app refuses any other key in `font` and in `counts`.
+
+The pack font has no consumer in the app yet: the reader's text widget
+(`quran_text.dart`) still draws with the font the app holds (`AppFonts.quran`).
+`PackFontRepository` loads and checks the font and exposes its state, and task T11
+connects that font and state to the drawing of text. Until then a format 3 pack's text
+is drawn in the app's font.
+
+### The font file
+
+The pack's font is `font.ttf`, beside `manifest.json` in the pack directory and outside
+`files`. Its SHA-256 is `font.sha256`; the signed manifest therefore binds it. The app
+reads the file once, checks the bytes it read against `font.sha256`, and registers those
+same bytes with Flutter's `FontLoader` under `font.family`. A missing, unreadable or
+changed file is a failure of the pack (`FileHashMismatch` naming `font.ttf`), as is a
+font the engine refuses. The text of the pack is drawn only after the font is loaded:
+the app exposes the loaded state (`PackFontRepository`), so that no Quran text paints in
+a fallback font. Formats 1 and 2 carry no font file; their text is drawn with the font
+the app holds.
+
+The bundled base pack's directory in the assets holds `font.ttf` as well, and it is
+copied with the pack.
+
+### Text pack, format 3: presentation
+
+The seven tables of format 2, unchanged, plus:
+
+```sql
+CREATE TABLE presentation (
+  surah        INTEGER NOT NULL,
+  ayah         INTEGER NOT NULL,
+  number       INTEGER NOT NULL,   -- 1..n per ayah, contiguous, in text order
+  after_word   INTEGER NOT NULL,   -- number of the last word before it; 0 when none
+  start_offset INTEGER NOT NULL,   -- UTF-16 code units into ayah.text, half-open
+  end_offset   INTEGER NOT NULL,
+  PRIMARY KEY (surah, ayah, number),
+  FOREIGN KEY (surah, ayah) REFERENCES ayah(surah, number)
+) STRICT, WITHOUT ROWID;
+```
+
+A KFGQPC ayah is stored as KFGQPC publishes it. What it publishes around the ayah is
+stored but is not the ayah: the ayah-end separator with its number glyph, and, on the
+first ayah of a quarter, the quarter sign with its separator. Each is a presentation
+span of the ayah, cut by the pipeline's table of rules. Rules, all checked by the app on
+the first read of a surah:
+
+- An ayah has at most two spans: an **opening** span that starts at offset 0 and follows
+  no word (`after_word` 0), and an **ending** span that ends where the stored text
+  ends and follows every word (`after_word` is the ayah's word count). Numbers run from
+  1 in text order, so an opening span, when there is one, is number 1.
+- Each span is not empty, lies within the stored text and does not start or end inside
+  a surrogate pair. No span lies in the middle of the ayah.
+- The ayah's **own span** is what lies between them: from the end of the opening span
+  (or 0) to the start of the ending span (or the end of the text). It is not empty.
+- Every word and mark lies inside the own span. Their offsets are stored into the whole
+  stored text; the app returns them shifted by the start of the own span, so that they
+  count from the start of what it shows.
+
+What is shown, copied, searched and shared is the own span, byte for byte. Nothing is
+trimmed, rejoined, normalised or split by the app: it cuts only at the stored offsets
+(`PackText.slice`). The identity's own ayah marker and margin mark are drawn in place of
+the presentation. A pause mark that KFGQPC joins to its letter is, as in the pipeline, a
+mark of its own, cut from its word at its offset, with no space between them.
+
+The surah digest is unchanged: it covers the characters stored, presentation spans
+included, so a changed character fails it. It does not cover the offsets; the file hash
+covers them at install, and the first read of each surah checks them by the layout
+rules above and by one more rule: in a format 3 pack nothing but U+0020 lies outside
+the words and marks of an ayah's own span, at its edges too, as in the pipeline's
+verifier. A presentation offset moved into the own span then leaves a sign or glyph
+uncovered, and the pack is refused instead of showing it as Quran text.
+
+Verification steps 1 to 4 are unchanged (the font is not among the files, so its hash is
+the font service's, above). Step 5 also compares the rows of `presentation` with
+`counts.presentations`; step 6 also checks the spans of each ayah by the rules above,
+and a failure disables the pack as before (`PackInconsistent`).
+
+### Signature
+
+A release build accepts a bundled base pack only when its manifest signature is `valid`
+for one of the embedded keys (D-108); with no signature, no key, or another key it is a
+failed pack (`SignatureRejected`). Debug and profile builds accept a pack whose
+signature was not checked.
+
+### The bundled base pack
+
+The base pack is bundled as assets under `assets/packs/<id>/<version>/` (`manifest.json`,
+`manifest.json.sig`, `text.sqlite`, `font.ttf`), named when the app is built with
+`--dart-define=HOLYQURAN_BASE_PACK=<id>/<version>`. The folder is never committed. A
+pubspec cannot read a define, so the build job lists the folder under `flutter: assets:`
+in its own checkout and gives `flutter build` the same define. A build without the
+define bundles no base pack. The define together with the test copy's
+(`HOLYQURAN_TEST_PACK`) is an error at start, and an `unapproved-` id is refused.

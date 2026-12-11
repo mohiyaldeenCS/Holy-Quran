@@ -10,6 +10,7 @@ import json
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 from collections import OrderedDict
 from pathlib import Path
 
@@ -17,6 +18,7 @@ import synthetic_source as synthetic
 from hqpack import compare
 from hqpack.errors import PackError
 from hqpack.kfgqpc import read_kfgqpc
+from hqpack.kfgqpc_divisions import JOZZ_EXCEPTIONS
 from hqpack.known_differences import read_table
 from hqpack.profiles import PROFILES
 from hqpack.tanzil_metadata import read_tanzil_metadata
@@ -502,6 +504,21 @@ class PageAndJuzTest(CompareCase):
         report = self.run_compare(entries)
         self.assert_fails_with(report, "juz_differences")
         self.assertEqual(report["juz_differences"], [{"address": "hafs:1:4", "kfgqpc": 2, "tanzil_metadata": 1}])
+
+    def test_a_reviewed_jozz_exception_is_reported_and_marked(self):
+        entries = synthetic.synthetic_kfgqpc_entries()
+        entries[_id(1, 4)]["jozz"] = 2
+        with mock.patch.dict(JOZZ_EXCEPTIONS, {(1, 4): (2, 1)}):
+            report = self.run_compare(entries)
+        self.assertEqual(
+            report["juz_differences"],
+            [{"address": "hafs:1:4", "kfgqpc": 2, "tanzil_metadata": 1, "reviewed": "D-207"}],
+        )
+        self.assertTrue(report["passed"])
+        with mock.patch.dict(JOZZ_EXCEPTIONS, {(1, 4): (3, 1)}):
+            report = self.run_compare(entries)
+        self.assertEqual(report["juz_differences"], [{"address": "hafs:1:4", "kfgqpc": 2, "tanzil_metadata": 1}])
+        self.assertFalse(report["passed"])
 
     def test_a_metadata_list_that_does_not_start_at_1_1_stops(self):
         for kind, points in (
