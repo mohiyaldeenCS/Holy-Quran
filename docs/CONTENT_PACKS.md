@@ -446,9 +446,13 @@ CREATE TABLE file (
   unchanged. Leading bytes: a file with no ID3v2 tag whose strict frame walk fails may
   start at the smallest offset from which the walk reaches the end tags exactly, if
   that offset is shorter than the frame found there, the bytes before it do not begin
-  with a whole Layer III frame (any version or rate) and do not begin with a container or
-  tag signature (`RIFF`, `ID3`, `TAG`, `APETAGEX`, `fLaC`, `OggS`): the tail of a cut
-  frame. A mid-file tag: one 128-byte block starting
+  with a container or tag signature (`RIFF`, `ID3`, `TAG`, `APETAGEX`, `fLaC`, `OggS`),
+  and do not begin with a whole Layer III frame of the stream's own MPEG version and
+  sample rate, nor with a whole frame of another version or rate that another frame
+  header follows: the tail of a cut frame. One whole frame of another version or rate
+  followed by bytes that are no frame header is accepted (D-220; Abdul Basit murattal
+  40:78 opens with one MPEG 2, 16 kHz frame of 145 bytes and 38 bytes of `0xFF` and
+  zeros before its 44.1 kHz stream). A mid-file tag: one 128-byte block starting
   `TAG`, met after at least one frame, is skipped when valid frames of the same
   version, sample rate and channels follow it to the end. A truncated last frame
   (D-218): the last frame of a file with no end tag may be cut short, when its header
@@ -456,6 +460,15 @@ CREATE TABLE file (
   precedes it; a cut frame followed by an ID3v1 or APEv2 tag, or alone, is refused.
   The cut frame is not audio: it is counted in neither the frames nor the mean rate.
   `pack.py recitation` lists every file that used any of the three rules.
+- The release gate (D-220): `tools/release/recitations.json` holds, per recitation
+  folder, the exact list of its irregular files, each as `file`, `shape` (`lead_in`,
+  `inner_tag` or `truncated_tail`) and `bytes` (`lead_in_bytes`, `inner_tag_offset` or
+  `truncated_tail_bytes`), in file-name order, empty for none. `recitation.sh` compares
+  the pack build's listing with it and stops on any difference, missing or extra, before
+  anything is written to OUT. The lists were measured by reading every file of each
+  folder: Minshawy murattal none; Abdul Basit murattal 14 `lead_in`; Abdul Basit mujawwad
+  4 `inner_tag`; Minshawy mujawwad one `truncated_tail`. A new file shape or a changed
+  upstream file is a new decision, not an edit of the list.
 - Ayah and word timing wait for registry row 6 and come as their own kind.
 
 ### Verification by kind

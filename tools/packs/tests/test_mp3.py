@@ -357,6 +357,36 @@ class IrregularFileTest(unittest.TestCase):
         mpeg2 = f.frame(version="2", sample_rate=22050, kbps=64, mode="stereo")
         self.assert_refused(mpeg2 + good, "MPEG 1, the first frame MPEG 2")
 
+    def test_a_lead_in_that_opens_with_a_whole_frame_of_another_version_and_rate_is_accepted(self):
+        """D-220, the shape of the measured file 040078: one MPEG 2, 16 kHz frame of 145 bytes, 38 junk bytes."""
+        big = f.stream(f.pattern((f.LOUD, 20)), sample_rate=44100, kbps=128, mode="stereo")
+        stub = f.frame(version="2", sample_rate=16000, kbps=32, padding=1)
+        self.assertEqual(len(stub), 145)
+        data = stub + b"\xff" * 5 + bytes(33) + big
+        for read in (read_mp3, measure_frames):
+            with self.subTest(read=read.__name__):
+                self.assertEqual(read(data).lead_in_bytes, 183)
+        audio = read_mp3(data)
+        self.assertEqual((audio.version, audio.sample_rate, audio.frames), ("1", 44100, 10))
+        self.assertEqual(_facts(audio), _facts(read_mp3(big)))
+
+    def test_a_lead_in_that_opens_with_a_whole_frame_of_another_rate_alone_is_accepted(self):
+        big = f.stream(f.pattern((f.LOUD, 20)), sample_rate=44100, kbps=128, mode="stereo")
+        stub = f.frame(sample_rate=32000, kbps=64, mode="stereo")
+        self.assertEqual(read_mp3(stub + b"\xff\xff\xff" + bytes(30) + big).lead_in_bytes, len(stub) + 33)
+
+    def test_a_lead_in_that_opens_with_a_whole_frame_of_the_streams_own_version_and_rate_is_refused(self):
+        big = f.stream(f.pattern((f.LOUD, 20)), sample_rate=44100, kbps=128, mode="stereo")
+        stub = f.frame(sample_rate=44100, kbps=64, mode="stereo")
+        for junk in (b"\xff" * 5 + bytes(33), bytes(38)):
+            with self.subTest(junk=junk[:1]):
+                self.assert_refused(stub + junk + big, "at byte %d" % len(stub))
+
+    def test_a_lead_in_of_a_whole_frame_of_another_version_that_another_frame_follows_is_refused(self):
+        big = f.stream(f.pattern((f.LOUD, 20)), sample_rate=44100, kbps=128, mode="stereo")
+        stub = f.frame(version="2", sample_rate=16000, kbps=32, padding=1)
+        self.assert_refused(stub + stub + bytes(10) + big, "lost sync at byte %d" % (2 * len(stub)))
+
     def test_a_layer_1_or_2_header_in_a_lead_in_is_chance_in_a_cut_frame(self):
         for layer_bits in (0b11, 0b10):
             with self.subTest(layer_bits=layer_bits):
@@ -365,11 +395,11 @@ class IrregularFileTest(unittest.TestCase):
 
     def test_a_whole_frame_then_junk_is_refused(self):
         big = f.stream(f.pattern((f.LOUD, 20)), sample_rate=44100, kbps=128, mode="stereo")  # 417-byte frames
-        frame = self.audio[:self.FRAME]
+        frame = f.frame(sample_rate=44100, kbps=64, mode="stereo")  # the stream's own version and rate
         self.assertEqual(read_mp3(bytes(338) + big).lead_in_bytes, 338)
         for junk in (bytes(50), b"\x55" * 50):
             with self.subTest(junk=junk[:1]):
-                self.assert_refused(frame + junk + big, "lost sync at byte %d" % self.FRAME)
+                self.assert_refused(frame + junk + big, "lost sync at byte %d" % len(frame))
 
     def test_a_lead_in_that_opens_with_a_container_or_tag_signature_is_refused(self):
         big = f.stream(f.pattern((f.LOUD, 20)), sample_rate=44100, kbps=128, mode="stereo")
