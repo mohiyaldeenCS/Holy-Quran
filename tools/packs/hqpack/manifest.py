@@ -164,6 +164,45 @@ def build_tafsir_manifest(
     }
 
 
+def build_recitation_manifest(
+    *,
+    pack_id,
+    version,
+    changelog,
+    riwaya,
+    sources,
+    recitation_sha256,
+    recitation_bytes,
+    files,
+    reviews,
+) -> dict:
+    """Format 2, kind `recitation`: no edition, font or surah digests, and only
+    `recitation` sources (docs/CONTENT_PACKS.md, "Manifest by kind")."""
+    if riwaya is None:
+        raise PackError("manifest: riwaya of a recitation pack is null")
+    if type(files) is not int or files < 1:
+        raise PackError("manifest: counts.files is not a positive integer")
+    sources = [_source(s, "sources[%d]" % i) for i, s in enumerate(sources)]
+    if not sources:
+        raise PackError("manifest: a recitation pack has no recitation source")
+    for index, source in enumerate(sources):
+        if source["role"] != "recitation":
+            raise PackError("manifest: sources[%d].role of a recitation pack is not recitation" % index)
+    return {
+        "format": "holyquran-pack",
+        "format_version": 2,
+        "id": pack_id,
+        "kind": "recitation",
+        "version": version,
+        "changelog": _ordered_list(changelog, _CHANGE_KEYS, "changelog"),
+        "riwaya": riwaya,
+        "sources": sources,
+        "files": [{"name": "recitation.sqlite", "sha256": recitation_sha256, "bytes": recitation_bytes}],
+        "counts": {"files": files},
+        "reviews": _ordered_list(reviews, _REVIEW_KEYS, "reviews"),
+    }
+
+
 def encode_manifest(manifest: dict) -> bytes:
     """UTF-8 without BOM, two-space indent, non-ASCII unescaped, final line break."""
     _check_value(manifest, "manifest")

@@ -1,9 +1,9 @@
-"""The command line: build, tafsir, verify, sign, verify-signature, compare, review-page, kfgqpc-counts,
-kfgqpc-measure and drift.
+"""The command line: build, tafsir, recitation, catalogue, verify, sign, verify-signature, verify-catalogue,
+compare, review-page, kfgqpc-counts, kfgqpc-measure and drift.
 
 `verify` and `sign` choose their checks by the manifest's kind: a text pack
 with its font and mark table, a tafsir pack with the P5 ayah counts and its
-font.
+font, a recitation pack with the P5 ayah counts.
 
 Output is paths, counts, hashes and `U+XXXX` only, never a text value. Exit
 codes: 0 done, 64 usage, 65 a source or a pack breaks a rule, 70 anything
@@ -13,12 +13,14 @@ else (printed by its type alone, since its message might hold text).
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 from . import compare, drift, kfgqpc_measure, review_page
 from .ayah_counts import read_ayah_counts
 from .build import build_pack
+from .catalogue import build_catalogue
 from .database import PRESENTED_FORMAT_VERSION
 from .digest import sha256_bytes
 from .errors import PackError
@@ -28,11 +30,14 @@ from .kfgqpc_counts import encode_counts, kfgqpc_counts
 from .known_differences import presentation, read_table
 from .mark_table import read_mark_table
 from .profiles import PROFILES
+from .recitation_build import build_recitation_pack
 from .tafsir_build import TAFSIR_FONT_SHA256, build_tafsir_pack
 from .tanzil_metadata import read_tanzil_metadata
 from .tanzil_text import read_tanzil_text
 from .signing import SIGNATURE_FILE, OpenSslEd25519Signer, sign_pack, verify_signature
 from .verify import FONT_FILE, pack_format_version, pack_kind, verify_pack
+from .verify_catalogue import verify_catalogue
+from .verify_recitation import verify_recitation_pack
 from .verify_tafsir import verify_tafsir_pack
 
 EX_USAGE = 64
@@ -120,6 +125,29 @@ def _parser():
         "surah-level hashes (numbers, reasons and hashes only)",
     )
     tafsir.set_defaults(run=_tafsir)
+
+    recitation = commands.add_parser(
+        "recitation",
+        help="build an unsigned recitation pack that indexes one folder of per-ayah MP3 files (AU-13)",
+    )
+    recitation.add_argument("--config", required=True, type=Path, help="the recitation description (JSON)")
+    recitation.add_argument("--ayah-counts", required=True, type=Path, help="the P5 counts file (KFGQPC Hafs)")
+    recitation.add_argument("--out", required=True, type=Path, help="where <id>/<version>/ is written")
+    recitation.set_defaults(run=_recitation)
+
+    catalogue = commands.add_parser(
+        "catalogue", help="write catalogue.json from built packs and their published URLs (docs/PACK_CATALOGUE.md)"
+    )
+    catalogue.add_argument("--config", required=True, type=Path, help="the catalogue description (JSON)")
+    catalogue.add_argument("--out", required=True, type=Path, help="the new catalogue.json; never overwritten")
+    catalogue.set_defaults(run=_catalogue)
+
+    verify_cat = commands.add_parser("verify-catalogue", help="verify a catalogue.json")
+    verify_cat.add_argument("catalogue", type=Path, help="the catalogue.json")
+    verify_cat.add_argument(
+        "--packs", type=Path, help="the folder holding <id>/<version>/ of every listed pack: check each against it"
+    )
+    verify_cat.set_defaults(run=_verify_catalogue)
 
     verify = commands.add_parser("verify", help="verify a pack directory <id>/<version>")
     _pack_inputs(verify)
@@ -222,7 +250,10 @@ def _pack_inputs(parser):
         "spans are checked with",
     )
     parser.add_argument(
-        "--ayah-counts", type=Path, help="tafsir pack, required: the P5 counts file, to check every passage's range"
+        "--ayah-counts",
+        type=Path,
+        help="tafsir or recitation pack, required: the P5 counts file, to check every passage's range, or that "
+        "every ayah has a file",
     )
 
 
@@ -306,6 +337,65 @@ def _tafsir(args, out):
     print("verified", file=out)
     print(UNSIGNED, file=out)
     return 0
+
+
+def _recitation(args, out):
+    result = build_recitation_pack(args.config, args.ayah_counts, args.out)
+    print("pack %s" % result.directory, file=out)
+    print("sqlite %s" % result.sqlite_version, file=out)
+    print("counts files %d, audio bytes %d, quality %d kbps" % (result.files, result.audio_bytes, result.quality_kbps), file=out)
+    for kbps, count in result.rate_counts:
+        print("measured %d kbps: %d files" % (kbps, count), file=out)
+    for name, kbps in result.variable_files:
+        print("variable rate %s: mean %d kbps" % (name, kbps), file=out)
+    print("audio listing sha256 %s" % result.listing_sha256, file=out)
+    print("recitation.sqlite sha256 %s" % result.recitation_sha256, file=out)
+    print("manifest.json sha256 %s" % result.manifest_sha256, file=out)
+    print("verified", file=out)
+    print(UNSIGNED, file=out)
+    return 0
+
+
+def _catalogue(args, out):
+    result = build_catalogue(args.config, args.out)
+    print("catalogue %s" % result.path, file=out)
+    print("packs %d recitations %d" % (result.packs, result.recitations), file=out)
+    print("catalogue.json sha256 %s" % result.sha256, file=out)
+    print("verified", file=out)
+    print("signature: none, catalogue.json.sig is made by the CI task that signs (docs/PACK_CATALOGUE.md)", file=out)
+    return 0
+
+
+def _verify_catalogue(args, out):
+    try:
+        data = args.catalogue.read_bytes()
+    except OSError:
+        raise PackError("%s cannot be read" % args.catalogue) from None
+    directories = None
+    if args.packs is not None:
+        directories = _listed_directories(data, args.packs)
+    problems = verify_catalogue(data, directories)
+    for problem in problems:
+        print("problem: %s" % problem, file=out)
+    if problems:
+        print("%d problems" % len(problems), file=out)
+        return EX_DATAERR
+    print("verified", file=out)
+    return 0
+
+
+def _listed_directories(data, root):
+    """{pack id: root/id/version} for each listed pack that has both, read leniently: the verifier reports the rest."""
+    try:
+        packs = json.loads(data.decode("utf-8")).get("packs")
+        return {
+            p["id"]: root / p["id"] / str(p["version"])
+            for p in packs
+            if isinstance(p, dict) and isinstance(p.get("id"), str) and type(p.get("version")) is int
+            and "/" not in p["id"] and "\\" not in p["id"] and ".." not in p["id"]
+        }
+    except (ValueError, AttributeError, TypeError):
+        return {}
 
 
 def _verify(args, out):
@@ -452,6 +542,13 @@ def _drift(args, out):
 def _report(args, signing):
     """Usage is checked for the pack's kind before any input is read."""
     kind = pack_kind(args.pack)
+    if kind == "recitation":
+        for flag, value in (("--font", args.font), ("--mark-table", args.mark_table), ("--table", args.table)):
+            if value is not None:
+                raise _Usage("%s is not for a recitation pack, which has no font or text" % flag)
+        if args.ayah_counts is None:
+            raise _Usage("a recitation pack needs --ayah-counts")
+        return verify_recitation_pack(args.pack, read_ayah_counts(args.ayah_counts.read_bytes()))
     tafsir = kind == "tafsir"
     presented = False
     if kind is None and args.ayah_counts is not None:
@@ -492,6 +589,8 @@ def _report(args, signing):
 
 
 def _counts_line(counts):
+    if "files" in counts:
+        return "counts files %d" % counts["files"]
     if "passages" in counts:
         return "counts passages %d" % counts["passages"]
     presentations = ""
