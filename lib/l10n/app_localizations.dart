@@ -1306,6 +1306,24 @@ abstract class AppLocalizations {
   /// **'تعذّر الاتصال'**
   String get connectionFailed;
 
+  /// Shown in the player when the recitation has no file on the device and none could be fetched (PlayerError.fileMissing). Same voice as connectionFailed. Source: D-219.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر العثور على الملف'**
+  String get playerFileMissing;
+
+  /// Shown in the player when the recitation could not be decoded or played (PlayerError.playbackFailed). Same voice as connectionFailed. Source: D-219.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر تشغيل التلاوة'**
+  String get playerPlaybackFailed;
+
+  /// Title of the alert on a recitation file that failed its integrity check, beside the re-download action (RecitationFileRejected). Same voice as downloadNotSaved. Source: D-219.
+  ///
+  /// In ar, this message translates to:
+  /// **'الملف لم يجتز التحقق'**
+  String get resourceFileRejected;
+
   /// One of the identity's short empty-state sentences: no bookmarks yet. Source: docs/prd/PRD.ar.md (§7.5).
   ///
   /// In ar, this message translates to:

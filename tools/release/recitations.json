@@ -12,7 +12,8 @@
       "style": "مرتل",
       "credit": "تلاوة الشيخ محمد صديق المنشاوي، مرتل — بإذن ورثته",
       "rights_complete": true,
-      "word_timing": false
+      "word_timing": false,
+      "irregular_files": []
     },
     {
       "id": "abdulbasit-murattal",
@@ -25,7 +26,23 @@
       "style": "مرتل",
       "credit": "تلاوة الشيخ عبد الباسط عبد الصمد، مرتل — بإذن ورثته",
       "rights_complete": true,
-      "word_timing": false
+      "word_timing": false,
+      "irregular_files": [
+        {"file": "002076.mp3", "shape": "lead_in", "bytes": 183},
+        {"file": "002098.mp3", "shape": "lead_in", "bytes": 182},
+        {"file": "004048.mp3", "shape": "lead_in", "bytes": 182},
+        {"file": "004109.mp3", "shape": "lead_in", "bytes": 182},
+        {"file": "005016.mp3", "shape": "lead_in", "bytes": 183},
+        {"file": "006047.mp3", "shape": "lead_in", "bytes": 183},
+        {"file": "009012.mp3", "shape": "lead_in", "bytes": 485},
+        {"file": "017025.mp3", "shape": "lead_in", "bytes": 182},
+        {"file": "021111.mp3", "shape": "lead_in", "bytes": 182},
+        {"file": "025020.mp3", "shape": "lead_in", "bytes": 182},
+        {"file": "027077.mp3", "shape": "lead_in", "bytes": 183},
+        {"file": "040008.mp3", "shape": "lead_in", "bytes": 418},
+        {"file": "040078.mp3", "shape": "lead_in", "bytes": 183},
+        {"file": "044053.mp3", "shape": "lead_in", "bytes": 183}
+      ]
     },
     {
       "id": "abdulbasit-mujawwad",
@@ -38,7 +55,13 @@
       "style": "مجوّد",
       "credit": "تلاوة الشيخ عبد الباسط عبد الصمد، مجوّد — بإذن ورثته",
       "rights_complete": true,
-      "word_timing": false
+      "word_timing": false,
+      "irregular_files": [
+        {"file": "003049.mp3", "shape": "inner_tag", "bytes": 2249752},
+        {"file": "003052.mp3", "shape": "inner_tag", "bytes": 18686},
+        {"file": "003153.mp3", "shape": "inner_tag", "bytes": 22029},
+        {"file": "031005.mp3", "shape": "inner_tag", "bytes": 17016}
+      ]
     },
     {
       "id": "minshawy-mujawwad",
@@ -51,7 +74,10 @@
       "style": "مجوّد",
       "credit": "تلاوة الشيخ محمد صديق المنشاوي، مجوّد — بإذن ورثته",
       "rights_complete": true,
-      "word_timing": false
+      "word_timing": false,
+      "irregular_files": [
+        {"file": "030051.mp3", "shape": "truncated_tail", "bytes": 231}
+      ]
     }
   ]
 }

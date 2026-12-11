@@ -9,6 +9,8 @@ reads every frame. Nothing here reads, edits or prints Quran text.
     recitation_release.py describe FOLDER QUALITY WORK DATE writes WORK/recitation.json
     recitation_release.py download BASE COUNTS DEST [--full-edition] [--need-bytes N]
                                                             fetches every SSSAAA.mp3 of COUNTS
+    recitation_release.py check-irregular FOLDER BUILD [--list FILE]
+                                                            the pack build's irregular files against the list
     recitation_release.py collect PACKS OUT ID VERSION      the four release files
     recitation_release.py check-out OUT ID VERSION
 """
@@ -45,7 +47,18 @@ PERMISSION_REF = "Permission paper dated 2026-10-30, held by the owner (docs/con
 
 ENTRY_KEYS = frozenset(
     ("id", "pack", "version", "folder", "quality_kbps", "riwaya", "reciter", "style", "credit",
-     "rights_complete", "word_timing")
+     "rights_complete", "word_timing", "irregular_files")
+)
+# The three shapes the MP3 reader accepts (D-217, D-218) and what its byte count means (D-220).
+SHAPES = ("lead_in", "inner_tag", "truncated_tail")
+IRREGULAR_KEYS = frozenset(("file", "shape", "bytes"))
+AUDIO_NAME = re.compile(r"^\d{6}\.mp3$")
+# The lines `pack.py recitation` prints (hqpack/cli.py): "irregular file NAME: A, B".
+LISTING_LINE = re.compile(r"^irregular file (\S+): (.+)$")
+LISTING_PARTS = (
+    (re.compile(r"^(\d+) leading bytes skipped$"), "lead_in"),
+    (re.compile(r"^TAG block at byte (\d+) skipped$"), "inner_tag"),
+    (re.compile(r"^truncated last frame of (\d+) bytes skipped$"), "truncated_tail"),
 )
 ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 FOLDER = re.compile(r"^[A-Za-z0-9_]+$")
@@ -111,6 +124,31 @@ def _check_entry(entry):
         fail("%s: rights_complete is not true; a pack is built only for a complete rights record" % name)
     if type(entry["word_timing"]) is not bool:
         fail("%s: word_timing must be true or false" % name)
+    _check_irregular_list(name, entry["irregular_files"])
+
+
+def _check_irregular_list(name, listed):
+    if not isinstance(listed, list):
+        fail("%s: irregular_files must be a list (empty for none)" % name)
+    for item in listed:
+        if not isinstance(item, dict) or set(item) != IRREGULAR_KEYS:
+            fail("%s: an irregular file does not have exactly file, shape and bytes" % name)
+        if not isinstance(item["file"], str) or not AUDIO_NAME.match(item["file"]):
+            fail("%s: an irregular file is not named SSSAAA.mp3" % name)
+        if item["shape"] not in SHAPES:
+            fail("%s: %s has a shape that is none of %s" % (name, item["file"], ", ".join(SHAPES)))
+        if type(item["bytes"]) is not int or item["bytes"] < 1:
+            fail("%s: %s must have a positive byte count" % (name, item["file"]))
+    files = [item["file"] for item in listed]
+    if files != sorted(set(files)):
+        fail("%s: irregular_files must name each file once, in file-name order" % name)
+
+
+def entry_of_folder(folder, path=CATALOGUE):
+    for entry in read_catalogue(path):
+        if entry["folder"] == folder:
+            return entry
+    fail("%s is not a recitation of recitations.json" % folder)
 
 
 def tag_of(entry):
@@ -316,6 +354,78 @@ def download(base, counts_path, dest, expect_files=None, need_bytes=0, workers=W
     return len(names)
 
 
+# The irregular files of a folder (D-220) --------------------------------------
+
+
+def parse_listing(text):
+    """The irregular files the pack build printed, as {file: (shape, bytes)}. A line that does not
+    parse, a file named twice, or a file with two shapes stops the release: the reader accepts at
+    most one irregularity in a file."""
+    found = {}
+    for line in text.splitlines():
+        if not line.startswith("irregular file"):
+            continue
+        match = LISTING_LINE.match(line)
+        if not match:
+            fail("the pack build printed an irregular-file line this tool does not know: %r" % line)
+        name, parts = match.groups()
+        shapes = []
+        for part in parts.split(", "):
+            for pattern, shape in LISTING_PARTS:
+                hit = pattern.match(part)
+                if hit:
+                    shapes.append((shape, int(hit.group(1))))
+                    break
+            else:
+                fail("the pack build printed an irregularity this tool does not know: %r" % line)
+        if len(shapes) != 1 or name in found:
+            fail("the pack build lists %s with %d irregularities, or lists it twice" % (name, len(shapes)))
+        found[name] = shapes[0]
+    return found
+
+
+def compare_irregular(entry_id, listed, built):
+    """Stops on any difference between the committed list and the pack build's, missing or extra."""
+    expected = {item["file"]: (item["shape"], item["bytes"]) for item in listed}
+    problems = []
+    for name in sorted(set(built) - set(expected)):
+        problems.append("%s is irregular (%s, %d) and is not in the list" % ((name,) + built[name]))
+    for name in sorted(set(expected) - set(built)):
+        problems.append("%s is in the list (%s, %d) and the folder's file is regular" % ((name,) + expected[name]))
+    for name in sorted(set(built) & set(expected)):
+        if built[name] != expected[name]:
+            problems.append(
+                "%s is %s, %d in the folder and %s, %d in the list" % ((name,) + built[name] + expected[name])
+            )
+    if problems:
+        fail(
+            "%s: the folder's irregular MP3 files are not the committed list (tools/release/recitations.json): %s"
+            % (entry_id, "; ".join(problems))
+        )
+    return len(expected)
+
+
+def read_list_file(path):
+    try:
+        with open(path, "rb") as handle:
+            listed = json.loads(handle.read().decode("utf-8"))
+    except (OSError, ValueError) as error:
+        fail("the irregular-file list cannot be read: %s" % type(error).__name__)
+    _check_irregular_list(path, listed)
+    return listed
+
+
+def check_irregular(entry, build_output, listed=None):
+    try:
+        with open(build_output, "rb") as handle:
+            text = handle.read().decode("utf-8")
+    except (OSError, ValueError) as error:
+        fail("the pack build's output cannot be read: %s" % type(error).__name__)
+    return compare_irregular(
+        entry["id"], entry["irregular_files"] if listed is None else listed, parse_listing(text)
+    )
+
+
 # The files a release may hold --------------------------------------------------
 
 
@@ -398,6 +508,10 @@ def main(argv):
                 backoff=float(os.environ.get("RECITATION_BACKOFF", "1")),
             )
             print("recitation: %d files downloaded" % count)
+        elif command == "check-irregular" and len(args) in (2, 4) and args[2:3] in ([], ["--list"]):
+            listed = read_list_file(args[3]) if len(args) == 4 else None
+            count = check_irregular(entry_of_folder(args[0]), args[1], listed)
+            print("recitation: the %d irregular files are the committed list" % count)
         elif command == "collect" and len(args) == 4:
             collect(args[0], args[1], args[2], int(args[3]))
         elif command == "check-out" and len(args) == 3:
