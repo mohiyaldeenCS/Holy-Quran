@@ -13,7 +13,7 @@ corrected first.
 | Stream A — app | Phase 1 runs as the 40 tasks of `docs/plans/PHASE1.md`. **All 40 merged** (P1-35 as #91, 2026-11-09), of which 20 are partial (P1-12, P1-14, P1-15, P1-17, P1-22 to P1-34, P1-36, P1-37, P1-40). The composition root is wired (#72, D-151). **A local test copy with real text runs on the owner's phone (`HANDOFF.md` section 0); no real content is in `main` or any APK built from it** |
 | Stream B — content | In progress, by the planning session and the owner |
 | Working branch | One branch per task (`agent/*`), worked by agents in GitHub Actions (D-159) |
-| Last session | 2026-12-11, cloud lead: the new Console key in slot 1 works; agents run in GitHub Actions again (D-202). Before that, 2026-11-20, local lead: base text is KFGQPC (D-195, D-198); D-196 to D-200 under the owner's delegation; merged #116, #125, #114, #123; open #115, #117 to #122, #124, drafts #126, #127 (see "Next actions — stream A"). Before that, 2026-11-06 to 2026-11-11, local lead |
+| Last session | 2026-12-11, cloud session: the new Console key works (D-202); the owner handed the project to an autonomous lead in GitHub Actions with a 199 USD cap (D-203), followed in issue #130. The cloud session wrote the lead and release workflows and stopped. Before that, 2026-11-20, local lead: base text is KFGQPC (D-195, D-198); D-196 to D-200 under the owner's delegation; merged #116, #125, #114, #123; open #115, #117 to #122, #124, drafts #126, #127 (see "Next actions — stream A"). Before that, 2026-11-06 to 2026-11-11, local lead |
 
 ## What is in the repository
 
@@ -433,7 +433,7 @@ Stream B: the owner is extracting book 466. B0.11 (the pack pipeline) is on `mai
 
 ## Next actions — stream A (the implementing account)
 
-Since 2026-12-11: slot 1 (`ANTHROPIC_API_KEY`) holds a working key from the owner's Console organisation, with a $200 credit; slot 2 is untested. Agents run in GitHub Actions again, as `HANDOFF.md` section 2 says (D-202). Spend so far on the new key: $0.06.
+Since 2026-12-11 the autonomous lead runs the work (D-203): `HANDOFF.md` section 1, issue #130. Slot 1 (`ANTHROPIC_API_KEY`) holds a working key from the owner's Console organisation, with a $200 credit; slot 2 is untested. Agents run in GitHub Actions again, as `HANDOFF.md` section 2 says (D-202). Spend so far on the new key: $0.06.
 
 State on 2026-11-20 (local lead). Both API secrets were then dated 2026-10-11, so agents ran locally (D-191). The owner asked for as many parallel agents as the machine allows; about 4 GB of 31.7 GB was free, so nine ran. The Agent tool's worktree isolation refuses this repository (it resolves `d:` and `D:` as different paths), so the lead makes worktrees by hand in `D:/projects/hq-wt/<name>` (`git worktree add D:/projects/hq-wt/<name> -b agent/<name> origin/main`) and points each agent there.
 
@@ -669,6 +669,7 @@ Newest first. One line per session.
 
 | Date | Session | What was done | Where |
 | --- | --- | --- | --- |
+| 2026-12-11 | Cloud session | Three rounds of questions to the owner (D-203); wrote `lead.yml`, `lead.mjs`, `release.yml`, `tools/release/README.md`; tracking issue #130; started the first lead cycle | This branch |
 | 2026-12-11 | Cloud lead | The owner asked how to spend his $200 Console credit on the project. Advised the existing `agent.yml` route rather than Console's Managed Agents environments; he replaced the `ANTHROPIC_API_KEY` secret; a read-only test run passed ($0.06). D-202 | This branch |
 | 2026-11-20 | Local lead | Fetched: `main` equal to GitHub, no open pull requests. Owner's answers: base text KFGQPC (D-195); the site font downloaded; up to many agents in parallel. P5 counts file committed; linker rerun and review pages (unchanged counts); honorific drawings; five code agents and one planning agent started (branches in "Next actions — stream A") | `claude/records-2026-11-20` |
 | 2026-11-10–11 | Local lead, continued | Merged #103 to #111: the B0.7 plan and decisions D-184 to D-194, linker outcomes, the tafsir pack format with surah-level passages, `pack.py tafsir` (two reviews; the surah-level review gate D-193), the app reading and showing surah passages under «عن السورة» (owner's choice), footnotes; also #106 (second mark row, D-183) and #107 (tafsir reader alert, D-192). All agents ran locally (D-191) | `main` |

@@ -1,4 +1,6 @@
 name: Agent
+# The lead's ledger reads the agent, branch and cap from this name (D-203).
+run-name: "agent ${{ inputs.agent }} on ${{ inputs.branch }} cap $${{ inputs.budget_usd }} model ${{ inputs.model }}"
 
 # Runs one task with the Claude Agent SDK (.github/agent.mjs) on a branch of
 # its own, checks the result, pushes it and opens a pull request. Started by
