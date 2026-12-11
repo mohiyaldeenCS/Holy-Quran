@@ -72,12 +72,18 @@ class PinTest(Base):
             {k: document[k] for k in ("tag", "id", "version")},
             {"tag": "text-hafs-kfgqpc-1", "id": "hafs-kfgqpc", "version": 1},
         )
-        try:
-            pin = apk_pack.read_pin(RELEASE / "base_pack.json")
-        except apk_pack.ApkError as error:
-            self.assertIn("K1 not done", str(error))
-        else:
-            self.assertRegex(pin["manifest_sha256"], "^[0-9a-f]{64}$")
+        pin = apk_pack.read_pin(RELEASE / "base_pack.json")
+        self.assertRegex(pin["manifest_sha256"], "^[0-9a-f]{64}$")
+        manifest = RELEASE.parents[1] / "testing/packs/release_text_hafs_kfgqpc_1/hafs-kfgqpc-1-manifest.json"
+        self.assertEqual(pin["manifest_sha256"], support.sha(manifest.read_bytes()))
+
+    def test_a_placeholder_pin_is_refused_as_k1_not_done(self):
+        document = json.loads((RELEASE / "base_pack.json").read_text())
+        document["manifest_sha256"] = "pending-K1"
+        path = self.root / "placeholder.json"
+        path.write_text(json.dumps(document))
+        with self.assertRaisesRegex(apk_pack.ApkError, "K1 not done"):
+            apk_pack.read_pin(path)
 
 
 class PubspecTest(Base):
@@ -260,6 +266,21 @@ class ReleaseTest(Base):
         (self.root / self.pin["tag"] / "SHA256SUMS").unlink()
         with self.assertRaisesRegex(apk_pack.ApkError, "404"):
             apk_pack.download_release(self.pin, str(later), base=base)
+
+    def test_the_comparison_report_has_its_own_larger_cap(self):
+        limits = {}
+
+        def fetch(url, path, limit):
+            limits[url.rsplit("/", 1)[1]] = limit
+            open(path, "wb").close()
+
+        dest = self.root / "caps"
+        dest.mkdir()
+        apk_pack.download_release(self.pin, str(dest), base="http://x", fetch=fetch)
+        names = apk_pack.asset_names(self.pin)
+        self.assertGreater(limits[names["comparison"]], 15_556_377)
+        self.assertGreater(limits[names["comparison"]], 8 * 1024 * 1024)
+        self.assertEqual(limits[names["manifest"]], apk_pack.SMALL_LIMIT)
 
     def test_download_into_a_folder_that_is_not_empty(self):
         with self.assertRaisesRegex(apk_pack.ApkError, "not an empty folder"):

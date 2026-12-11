@@ -52,6 +52,7 @@ TAG = re.compile(r"^[A-Za-z0-9._-]+$")
 PACK_ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 SMALL_LIMIT = 8 * 1024 * 1024
+COMPARISON_LIMIT = 64 * 1024 * 1024
 DATABASE_LIMIT = 1024 * 1024 * 1024
 ED25519_SPKI_PREFIX = bytes.fromhex("302a300506032b6570032100")
 
@@ -135,7 +136,7 @@ def download_release(pin, dest, base=DOWNLOAD_BASE, fetch=fetch_sources.download
     if os.path.islink(dest) or not os.path.isdir(dest) or os.listdir(dest):
         fail("%s is not an empty folder" % dest)
     for key, name in asset_names(pin).items():
-        limit = DATABASE_LIMIT if key == "database" else SMALL_LIMIT
+        limit = {"database": DATABASE_LIMIT, "comparison": COMPARISON_LIMIT}.get(key, SMALL_LIMIT)
         try:
             fetch("%s/%s/%s" % (base, pin["tag"], name), os.path.join(dest, name), limit)
         except fetch_sources.SourceError as error:

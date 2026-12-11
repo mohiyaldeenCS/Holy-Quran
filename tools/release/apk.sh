@@ -86,6 +86,8 @@ finish() {
   fi
 }
 trap finish EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
 
 if [ -z "$DRY_RUN" ]; then
   step "1/10 unit tests of tools/release"
@@ -117,7 +119,10 @@ fi
 
 if [ -z "$DRY_RUN" ]; then
   step "4/10 fetching the KFGQPC zip for the font"
-  python3 -I tools/release/fetch_sources.py "$WORK/src" || fail "a pinned source did not match; nothing was built"
+  # Only the KFGQPC pin: a change at Tanzil must not stop the APK build.
+  python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1], encoding="utf-8")); d["sources"]=[x for x in d["sources"] if x["id"]=="kfgqpc-hafs"]; assert len(d["sources"])==1; json.dump(d, open(sys.argv[2], "w", encoding="utf-8"), indent=2)' \
+    tools/release/sources.json "$WORK/kfgqpc-sources.json" || fail "cannot read the KFGQPC pin"
+  python3 -I tools/release/fetch_sources.py "$WORK/src" --sources "$WORK/kfgqpc-sources.json" || fail "a pinned source did not match; nothing was built"
 else
   step "4/10 copying the synthetic font source (dry run)"
   cp -R -- "$DRY_RUN/src" "$WORK/src" || fail "cannot copy the synthetic sources"
@@ -141,7 +146,8 @@ cp -R -- "$WORK/pack" "$PACKS_ASSETS/$PACK_FOLDER_NAME" || fail "cannot place th
 
 if [ -z "$DRY_RUN" ]; then
   step "7/10 the app's integrity suite on the bundled pack, signature required"
-  flutter test test/integrity \
+  # One run: only the HOLYQURAN_PACK_DIR suite; the installed-pack one repeats it.
+  flutter test test/integrity --plain-name "HOLYQURAN_PACK_DIR" \
     --dart-define=HOLYQURAN_PACK_DIR="$PACKS_ASSETS/$PACK_FOLDER_NAME" \
     --dart-define=HOLYQURAN_REQUIRE_SIGNATURE=true \
     || fail "the integrity suite failed on the signed pack; is the Release's public key in manifestPublicKeys (K1)?"

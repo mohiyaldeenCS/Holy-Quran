@@ -14,3 +14,4 @@ design/identity-boards/** -text
 *.ttf binary
 *.woff2 binary
 assets/licenses/** -text
+*.sig binary

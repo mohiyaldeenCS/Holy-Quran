@@ -141,14 +141,14 @@ and has nothing to do with the pack key. The build passes `--build-name=0.1.0
 
 ### The K1 dependency
 
-The script needs two things that K1 provides, and stops without them:
+K1 is done (D-212). The script relies on two things it provided:
 
 1. `tools/release/base_pack.json`, the pin: `tag` (`text-hafs-kfgqpc-1`), `id`,
    `version` and `manifest_sha256`, the SHA-256 of the signed manifest published in
-   that Release. It holds a placeholder until K1 pins the hash; the script then stops
-   at once with "K1 not done".
+   that Release. A placeholder in its place stops the script at once with
+   "K1 not done".
 2. The Release's public key (`pack-signing-public-key.b64`) in `manifestPublicKeys`
-   of `lib/config/signing_keys.dart`. Until then step 7 (the integrity suite with the
+   of `lib/config/signing_keys.dart`. Without it step 7 (the integrity suite with the
    signature required) fails, which is correct.
 
 ### Steps
@@ -164,7 +164,8 @@ The script needs two things that K1 provides, and stops without them:
    are 64 bytes and verify (with `openssl`) under the Release's key. That last check
    only shows the Release is consistent: the trust anchor is the app's embedded key,
    checked in step 7.
-4. `fetch_sources.py` re-fetches the KFGQPC zip; the font member's SHA-256 is checked
+4. `fetch_sources.py` re-fetches only the KFGQPC zip (`--sources` with a file holding
+   just that pin, so a change at Tanzil cannot stop the build); the font member's SHA-256 is checked
    against the manifest's `font.sha256` (D-206 (2): the font is never committed or a
    loose Release asset).
 5. `apk_pack.py assemble` builds a pack folder in the work folder with exactly the
