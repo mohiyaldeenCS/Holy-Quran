@@ -369,5 +369,44 @@ class FilesOfARelease(unittest.TestCase):
         self.collect()
 
 
+class ThrottledAnswers(unittest.TestCase):
+    def answer(self, code, headers):
+        import http.server
+        import urllib.request
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(code)
+                for key, value in headers.items():
+                    self.send_header(key, value)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        with tempfile.TemporaryDirectory() as folder:
+            url = "http://127.0.0.1:%d/001001.mp3" % server.server_port
+            return rr._fetch(url, os.path.join(folder, "x.part"), urllib.request.build_opener())
+
+    def test_429_with_retry_after(self):
+        result = self.answer(429, {"Retry-After": "7"})
+        self.assertIsInstance(result, rr.Throttled)
+        self.assertEqual(result.pause, 7)
+        self.assertEqual(rr._pause(result, 1, 1), 7)
+
+    def test_503_without_retry_after(self):
+        result = self.answer(503, {})
+        self.assertIsInstance(result, rr.Throttled)
+        self.assertIsNone(result.pause)
+        self.assertEqual(rr._pause(result, 1, 1), rr.PAUSES[0])
+
+
 if __name__ == "__main__":
     unittest.main()
