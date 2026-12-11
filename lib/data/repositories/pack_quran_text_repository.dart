@@ -369,7 +369,9 @@ final class PackQuranTextRepository implements QuranTextRepository {
   /// numbered from 1, every span non-empty, on character boundaries within
   /// the ayah and after the span before it, and every mark after the word
   /// its after_word names (D-078). With [spacesBetween], nothing but U+0020
-  /// lies outside them, at the edges included: for a format 3 pack, whose
+  /// lies outside them, at the edges included, and only a mark may touch the
+  /// span before it, which must be a word (the token rule of the integrity
+  /// suite): for a format 3 pack, whose
   /// presentation spans are the one place another character may stand, so
   /// that an offset of a presentation span moved into the ayah's own span
   /// shows at once.
@@ -380,7 +382,7 @@ final class PackQuranTextRepository implements QuranTextRepository {
     List<MarkRow> marks, {
     bool spacesBetween = false,
   }) {
-    var previous = (kind: 'word', end: 0);
+    ({String kind, int end})? previous;
     var w = 0;
     var m = 0;
     while (w < words.length || m < marks.length) {
@@ -391,14 +393,22 @@ final class PackQuranTextRepository implements QuranTextRepository {
           ? ('word', w + 1, words[w].number, words[w].start, words[w].end)
           : ('mark', m + 1, marks[m].number, marks[m].start, marks[m].end);
       final problem =
-          _spanProblem(kind, expected, number, start, end, text, previous) ??
+          _spanProblem(
+            kind,
+            expected,
+            number,
+            start,
+            end,
+            text,
+            previous ?? (kind: 'word', end: 0),
+          ) ??
           (isWord || marks[m].afterWord == w
               ? null
               : 'mark $number has after_word ${marks[m].afterWord}, not $w');
       if (problem != null) {
         throw PackInconsistent(_id, '$ayah: $problem: [$start, $end)');
       }
-      if (spacesBetween) _expectSpaces(ayah, text, previous.end, start);
+      if (spacesBetween) _expectToken(ayah, text, previous, kind, start);
       previous = (kind: kind, end: end);
       if (isWord) {
         w++;
@@ -406,7 +416,28 @@ final class PackQuranTextRepository implements QuranTextRepository {
         m++;
       }
     }
-    if (spacesBetween) _expectSpaces(ayah, text, previous.end, text.length);
+    if (spacesBetween)
+      _expectSpaces(ayah, text, previous?.end ?? 0, text.length);
+  }
+
+  /// What lies between [previous] and the span of [kind] at [start]: nothing
+  /// but U+0020, and at least one, except that a mark may touch the word
+  /// before it. The first span may begin the ayah.
+  void _expectToken(
+    QuranAddress ayah,
+    PackText text,
+    ({String kind, int end})? previous,
+    String kind,
+    int start,
+  ) {
+    if (previous == null) return _expectSpaces(ayah, text, 0, start);
+    if (previous.end == start && !(previous.kind == 'word' && kind == 'mark')) {
+      throw PackInconsistent(
+        _id,
+        '$ayah: ${previous.kind} touches the $kind after it: [$start]',
+      );
+    }
+    _expectSpaces(ayah, text, previous.end, start);
   }
 
   void _expectSpaces(QuranAddress ayah, PackText text, int start, int end) {
