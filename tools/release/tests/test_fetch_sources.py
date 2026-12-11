@@ -1,10 +1,14 @@
 import hashlib
+import http.client
 import io
 import json
 import os
 import stat
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from unittest import mock
 import urllib.error
 import warnings
 import zipfile
@@ -350,6 +354,92 @@ class MainTest(unittest.TestCase):
             out = os.path.join(parent, "out")
             self.assertEqual(fs.main([out, "--sources", pins]), 1)
             self.assertEqual(os.listdir(parent), ["bad.json"])
+
+    def test_missing_parent_is_a_clean_stop(self):
+        with tempfile.TemporaryDirectory() as parent:
+            pins = os.path.join(parent, "pins.json")
+            entry = {
+                "id": "a", "url": "https://example.invalid/a", "size": 1,
+                "sha256": "0" * 64, "kind": "file", "file": "a.bin",
+            }
+            with open(pins, "w") as handle:
+                json.dump({"format": 1, "sources": [entry]}, handle)
+            out = os.path.join(parent, "missing", "out")
+            self.assertEqual(fs.main([out, "--sources", pins]), 1)
+
+    def test_incomplete_read_is_a_clean_stop(self):
+        with mock.patch.object(fs, "load_sources", return_value=[]), mock.patch.object(
+            fs, "run", side_effect=http.client.IncompleteRead(b"x")
+        ):
+            self.assertEqual(fs.main(["out"]), 1)
+
+
+class _Handler(BaseHTTPRequestHandler):
+    hits = {}
+
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        _Handler.hits[self.path] = _Handler.hits.get(self.path, 0) + 1
+        if self.path == "/ok":
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(SYNTHETIC)))
+            self.end_headers()
+            self.wfile.write(SYNTHETIC)
+        elif self.path == "/short":
+            self.send_response(200)
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            self.wfile.write(b"64\r\n" + SYNTHETIC)
+            self.close_connection = True
+        else:
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+
+class DownloadTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = HTTPServer(("127.0.0.1", 0), _Handler)
+        cls.base = f"http://127.0.0.1:{cls.server.server_port}"
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def setUp(self):
+        _Handler.hits = {}
+        patch = mock.patch.object(fs.time, "sleep")
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def fetch(self, path, limit):
+        with tempfile.TemporaryDirectory() as folder:
+            dest = os.path.join(folder, "f")
+            fs.download(self.base + path, dest, limit)
+            with open(dest, "rb") as handle:
+                return handle.read()
+
+    def test_success(self):
+        self.assertEqual(self.fetch("/ok", 1000), SYNTHETIC)
+
+    def test_size_limit_exceeded(self):
+        with self.assertRaises(fs.SourceError):
+            self.fetch("/ok", len(SYNTHETIC) - 1)
+
+    def test_404_is_not_retried(self):
+        with self.assertRaises(fs.SourceError):
+            self.fetch("/missing", 1000)
+        self.assertEqual(_Handler.hits["/missing"], 1)
+
+    def test_incomplete_read_is_retried(self):
+        with self.assertRaises(fs.SourceError):
+            self.fetch("/short", 1000)
+        self.assertEqual(_Handler.hits["/short"], fs.ATTEMPTS)
 
 
 class RedirectTest(unittest.TestCase):

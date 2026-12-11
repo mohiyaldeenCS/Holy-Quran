@@ -8,6 +8,7 @@ again, so a folder without SOURCES-VERIFIED.json is never a good result.
 """
 
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -171,7 +172,11 @@ def download(url, dest, limit):
                         fail(f"{url}: longer than the pinned size of {limit} bytes")
                     out.write(chunk)
             return
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                fail(f"{url}: not found (HTTP 404)")
+            last = error
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as error:
             last = error
     fail(f"{url}: download failed after {ATTEMPTS} attempts: {last}")
 
@@ -309,6 +314,9 @@ def main(argv):
     try:
         run(load_sources(pins), argv[0])
     except SourceError as error:
+        print(f"fetch_sources: STOP: {error}", file=sys.stderr)
+        return 1
+    except (OSError, http.client.HTTPException) as error:
         print(f"fetch_sources: STOP: {error}", file=sys.stderr)
         return 1
     return 0
