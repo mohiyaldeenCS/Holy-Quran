@@ -38,7 +38,7 @@ rules that ask the owner or cap a session at 100 USD: the cap is the ledger's 19
 lead, cancel its run and disable the workflow in the Actions tab; to restart it after
 `finish`, start the workflow with `resume`. `.github/` can be changed only from outside
 Actions: agents and the lead cannot push it.
-Pull requests opened before D-203 (#113, #115, #119, #120, #126, #127, #128) cannot take a merge
+The agent workflow also refuses a push whose commits include golden images, so no agent can merge `main` into a branch after `main` gained golden images: port such a branch the same way (`docs/PROJECT_STATUS.md`, lead cycle 1). Pull requests opened before D-203 (#113, #115, #119, #120, #126, #127, #128) cannot take a merge
 of `main` from Actions for the same reason: an agent moves each one's own changes to a new
 branch started from `main` (`git diff origin/main...origin/<old> -- . ':(exclude)*.png'`), and
 the golden images are remade with the CI `goldens` task.

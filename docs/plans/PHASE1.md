@@ -421,7 +421,7 @@ LX-10, ST-02 to ST-05, SR-09, SR-11, NF-16 (account deletion comes with accounts
 | --- | --- | --- |
 | RD-03 | Waits | B0.3 (page fonts and 1421H layout), spike S2, and a `pages` pack kind. Rows 2 and 3 are `Ready`, so it is planned as soon as B0.3 lands and S2 has run |
 | RD-04 | Waits | Needs page mode (as above) |
-| RD-19 | Waits | B0.3 and B0.4: the KFGQPC Hafs text pack with its font and its word mapping. Row 2 is `Ready`. KFGQPC's permission for shipping its font is to be confirmed (`docs/SOURCES.md`) |
+| RD-19 | Deferred to Phase 2 (D-205) | KFGQPC is the base text and the only Phase 1 script (D-195); the Tanzil script enters Phase 2 on D-205's conditions |
 | WQ-02 | Blocked | Registry row 19 is `Verify` (B0.8: meanings transcribed from the appendix and reviewed). The six example sentences on the Mushaf board are illustration |
 | WQ-03 | Blocked | Registry row 19, as above |
 | SY-02 | Blocked | Registry row 6 is `Verify` (word timing, drift measured per recitation, B0.5) |
