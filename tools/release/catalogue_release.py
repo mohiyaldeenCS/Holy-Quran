@@ -93,28 +93,33 @@ def fetch(work, keys_path, base=apk_pack.DOWNLOAD_BASE):
     recitation's Release, and checks them. Stops at the first difference; nothing is repaired."""
     keys = read_keys(keys_path)
     for entry in rr.read_catalogue():
-        tag = rr.tag_of(entry)
-        manifest_name, database_name = rr.release_names(entry["pack"], entry["version"])
-        release = os.path.join(work, "releases", tag)
-        os.makedirs(release)
-        names = {
-            manifest_name: SMALL_LIMIT, manifest_name + ".sig": SMALL_LIMIT, database_name: DATABASE_LIMIT,
-            apk_pack.SUMS_FILE: SMALL_LIMIT, KEY_FILE: SMALL_LIMIT,
-        }
-        for name, limit in names.items():
-            _fetch(base, tag, name, os.path.join(release, name), limit)
-        key = _release_key(os.path.join(release, KEY_FILE), keys, tag)
-        signature = os.path.join(release, manifest_name + ".sig")
-        if os.path.getsize(signature) != 64:
-            fail("%s: the signature is not 64 bytes" % tag)
-        if not apk_pack.verify_signature(key, os.path.join(release, manifest_name), signature):
-            fail("%s: the signature does not verify against the app's key; nothing was catalogued" % tag)
-        sums = apk_pack._sums(os.path.join(release, apk_pack.SUMS_FILE))
-        for name in (manifest_name, database_name):
-            if sums.get(name) != apk_pack.sha256_file(os.path.join(release, name)):
-                fail("%s: SHA256SUMS does not match %s" % (tag, name))
-        _check_index(entry, os.path.join(release, database_name), tag)
-        _lay_out(entry, release, os.path.join(work, "packs", entry["pack"], str(entry["version"])))
+        fetch_one(entry, work, keys, base)
+
+
+def fetch_one(entry, work, keys, base=apk_pack.DOWNLOAD_BASE):
+    """One recitation's Release, checked and laid out under WORK/packs/<pack>/<version>/."""
+    tag = rr.tag_of(entry)
+    manifest_name, database_name = rr.release_names(entry["pack"], entry["version"])
+    release = os.path.join(work, "releases", tag)
+    os.makedirs(release)
+    names = {
+        manifest_name: SMALL_LIMIT, manifest_name + ".sig": SMALL_LIMIT, database_name: DATABASE_LIMIT,
+        apk_pack.SUMS_FILE: SMALL_LIMIT, KEY_FILE: SMALL_LIMIT,
+    }
+    for name, limit in names.items():
+        _fetch(base, tag, name, os.path.join(release, name), limit)
+    key = _release_key(os.path.join(release, KEY_FILE), keys, tag)
+    signature = os.path.join(release, manifest_name + ".sig")
+    if os.path.getsize(signature) != 64:
+        fail("%s: the signature is not 64 bytes" % tag)
+    if not apk_pack.verify_signature(key, os.path.join(release, manifest_name), signature):
+        fail("%s: the signature does not verify against the app's key; nothing was catalogued" % tag)
+    sums = apk_pack._sums(os.path.join(release, apk_pack.SUMS_FILE))
+    for name in (manifest_name, database_name):
+        if sums.get(name) != apk_pack.sha256_file(os.path.join(release, name)):
+            fail("%s: SHA256SUMS does not match %s" % (tag, name))
+    _check_index(entry, os.path.join(release, database_name), tag)
+    _lay_out(entry, release, os.path.join(work, "packs", entry["pack"], str(entry["version"])))
 
 
 def _lay_out(entry, release, pack):

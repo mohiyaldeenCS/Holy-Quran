@@ -342,7 +342,7 @@ class LoadSourcesTest(unittest.TestCase):
     def test_the_real_pins_load(self):
         sources = fs.load_sources(os.path.join(os.path.dirname(HERE), "sources.json"))
         self.assertEqual(
-            [s["id"] for s in sources], ["kfgqpc-hafs", "tanzil-text", "tanzil-metadata"]
+            [s["id"] for s in sources], ["kfgqpc-hafs", "tanzil-text", "tanzil-metadata", "quran-align"]
         )
 
 

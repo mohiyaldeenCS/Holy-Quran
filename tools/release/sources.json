@@ -45,6 +45,28 @@
       "url": "https://tanzil.net/res/text/metadata/quran-data.xml",
       "size": 77234,
       "sha256": "8867c1d88191472adec9db694b3cd9f135b1a2ef580574d32cf888dcb22c5c7a"
+    },
+    {
+      "id": "quran-align",
+      "kind": "zip",
+      "url": "https://github.com/cpfair/quran-align/releases/download/release-2016-11-24/quran-align-data-2016-11-24.zip",
+      "size": 5807871,
+      "sha1": "6fcd48c0f8320ed1ae5fef58184a3924ae1fd264",
+      "sha256": "5eeb045d8a7895208c94d2d7ec243567f8f550728835411527c4ffa1e789c9b7",
+      "members": [
+        {
+          "path": "Minshawy_Murattal_128kbps.json",
+          "out": "Minshawy_Murattal_128kbps.json",
+          "size": 2329090,
+          "sha256": "5fb1f51734790ce3a477c2c413897028ebf5d60a0e369c527a2c779ee0dd206d"
+        },
+        {
+          "path": "Abdul_Basit_Mujawwad_128kbps.json",
+          "out": "Abdul_Basit_Mujawwad_128kbps.json",
+          "size": 2351242,
+          "sha256": "44035a30a535a6b4af548603b9bc134383e18a4580952d24535a2b0340f56558"
+        }
+      ]
     }
   ]
 }
