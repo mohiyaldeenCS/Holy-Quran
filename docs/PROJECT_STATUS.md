@@ -8,7 +8,7 @@ corrected first.
 
 | | |
 | --- | --- |
-| Updated | 2026-12-11 (lead cycle 7) |
+| Updated | 2026-12-12 (lead cycle 8) |
 | Phase | 1 — opened before Gate 0's content items by the owner (D-099). Phase 0's engineering is merged |
 | Stream A — app | Phase 1 runs as the 40 tasks of `docs/plans/PHASE1.md`. **All 40 merged** (P1-35 as #91, 2026-11-09), of which 20 are partial (P1-12, P1-14, P1-15, P1-17, P1-22 to P1-34, P1-36, P1-37, P1-40). The composition root is wired (#72, D-151). **A local test copy with real text runs on the owner's phone (`HANDOFF.md` section 0); no real content is in `main` or any APK built from it** |
 | Stream B — content | In progress, by the planning session and the owner |
@@ -432,6 +432,13 @@ Stream B: the owner is extracting book 466. B0.11 (the pack pipeline) is on `mai
 (D-098).
 
 ## Next actions — stream A (the implementing account)
+
+**Lead cycle 8, 2026-12-11/12 (autonomous lead, D-203).** Ledger at the start: $186.04 of $199 spent.
+- Merged: #172 (cycle 7's records, first); #173 (W1b, after fix run 48891440444 and merge-main run 48893946799; review READY run 48895917369 (opus, $0.37); its should-fix: `tools/packs/tests/test_manifest.py:354` `TimingManifestRefusalTest` sits after `unittest.main()`, so it runs only under discover; notes: `timing_build.py:289-292` `left_out_segments` does not count defects in dropped ayat, `timing_build.py:317-319` a redundant variable).
+- W1c (#174, `agent/w1c-timing-release`, run 48897349230, sonnet, $2.47): pins, `timings.json` with D-222's lists, `timing.sh` and the two wrappers, `catalogue-2.sh`; 298 release tests, 1,318 pack tests, full `flutter test` passed; both wrappers ran end to end on the real files without publishing; signing stays in the publish job. **Not reviewed yet.**
+- W1d (`agent/w1d-timing-reader`, run 48897375319, sonnet, $2.59): format-4 manifest and `TimingPackDatabase`, `timingBinds`, `PackWordTimingRepository` (not yet wired in `lib/config`), catalogue format 2, installer refusal, `docs/PACK_CATALOGUE.md` format 2. It touched one line of `lib/ui/features/resources/views/sections/pack_category_section.dart` (a `PackKind.timing` switch case) and `testing/packs/raw_pack.dart`, so it needs an identity audit as well as review. The agent did not re-run `test/ui` outside `features/resources`; CI decides. `docs/CONTENT_PACKS.md` still says the reader is a later task (fix in the records once W1d merges). **No pull request seen yet, not reviewed.**
+- Decided: D-223 (lead: the timing pack's catalogue title is the recitation's attribution line; W1c and W1d details).
+- **Stopped by the ledger:** after W1c and W1d it showed $191.67 spent and $15 reserved with no active run, so `available_for_new_runs_usd` was negative and the W1c review was refused. **Next cycle first:** merge this records PR; then, if the ledger allows, opus review of #174 (behind-main check first), and review plus identity audit of W1d (its PR, merging `main` first if behind); then C2/Releases per D-221 (4).
 
 **Lead cycle 7, 2026-12-11 (autonomous lead, D-203).** Ledger at the start: $172.16 of $199 spent; about $19 left for agent runs, so the whole of W1 does not fit in the remaining cap.
 - Merged: #169 (cycle 6's records, first), #170 (A8: the 040078 description, `tools/release/README.md`'s APK values, `test_irregular_list.py` checks each entry; review READY run 48867906270).
