@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "timings": [
+    {
+      "folder": "Minshawy_Murattal_128kbps",
+      "member": "Minshawy_Murattal_128kbps.json",
+      "version": 1,
+      "recitation_pack": {"id": "minshawy-murattal", "version": 1},
+      "dropped": [
+        {"address": "hafs:10:1", "kind": "past_the_ayah"},
+        {"address": "hafs:28:27", "kind": "lone_mark"},
+        {"address": "hafs:2:182", "kind": "out_of_order"},
+        {"address": "hafs:20:135", "kind": "out_of_order"},
+        {"address": "hafs:22:41", "kind": "out_of_order"},
+        {"address": "hafs:28:79", "kind": "out_of_order"}
+      ]
+    },
+    {
+      "folder": "Abdul_Basit_Mujawwad_128kbps",
+      "member": "Abdul_Basit_Mujawwad_128kbps.json",
+      "version": 1,
+      "recitation_pack": {"id": "abdulbasit-mujawwad", "version": 1},
+      "dropped": [
+        {"address": "hafs:14:1", "kind": "past_the_ayah"},
+        {"address": "hafs:2:194", "kind": "lone_mark"},
+        {"address": "hafs:3:51", "kind": "lone_mark"},
+        {"address": "hafs:4:32", "kind": "lone_mark"},
+        {"address": "hafs:4:148", "kind": "lone_mark"},
+        {"address": "hafs:6:97", "kind": "lone_mark"},
+        {"address": "hafs:7:29", "kind": "lone_mark"},
+        {"address": "hafs:11:50", "kind": "lone_mark"},
+        {"address": "hafs:11:86", "kind": "lone_mark"},
+        {"address": "hafs:28:28", "kind": "lone_mark"},
+        {"address": "hafs:34:23", "kind": "lone_mark"},
+        {"address": "hafs:64:2", "kind": "lone_mark"}
+      ]
+    }
+  ]
+}
