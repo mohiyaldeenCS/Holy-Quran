@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:holyquran/data/repositories/app_settings_repository.dart';
+import 'package:holyquran/data/repositories/chosen_recitation_repository.dart';
 import 'package:holyquran/data/repositories/recitation_repository.dart';
 import 'package:holyquran/domain/models/catalogue_entry.dart';
 import 'package:holyquran/routing/routes.dart';
@@ -18,11 +19,10 @@ final onboardingRoutes = FeatureRoutes(
       builder: (context, state) => ChangeNotifierProvider(
         create: (context) {
           final settings = context.read<AppSettingsRepository>();
-          final recitations = readyRecitations(context);
           return OnboardingViewModel(
             settings: settings,
-            steps: setupSteps(settings, recitations: recitations),
-            recitations: recitations,
+            steps: setupSteps(settings, recitations: readyRecitations(context)),
+            chosen: context.read<ChosenRecitationRepository?>(),
           );
         },
         child: const OnboardingScreen(),

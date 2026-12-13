@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'package:holyquran/data/repositories/catalogue_repository.dart';
+import 'package:holyquran/data/repositories/chosen_recitation_repository.dart';
 import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/data/repositories/pack_install_repository.dart';
 import 'package:holyquran/data/repositories/recitation_download_repository.dart';
@@ -40,11 +41,15 @@ final class RecitationPickerViewModel extends ChangeNotifier {
     this._installs,
     this._downloads,
     this._settings,
+    this._chosen,
     this._countEvery = recitationCountEvery,
   }) {
     if (_downloads case final downloads?) _look(downloads);
     _changes.addListener(_onChange);
     unawaited(_readAudio());
+    if (_chosen case final chosen? when chosen.recitations.isEmpty) {
+      unawaited(chosen.refresh());
+    }
   }
 
   final RecitationRepository? _recitations;
@@ -52,6 +57,7 @@ final class RecitationPickerViewModel extends ChangeNotifier {
   final PackInstallRepository? _installs;
   final RecitationDownloadRepository? _downloads;
   final DownloadSettingsRepository? _settings;
+  final ChosenRecitationRepository? _chosen;
 
   /// How often the files on the device are counted again while a download
   /// adds to them.
@@ -62,6 +68,7 @@ final class RecitationPickerViewModel extends ChangeNotifier {
     _installs,
     _downloads,
     _settings,
+    _chosen,
   ]);
 
   /// How much of each installed recitation is on the device, by pack id, as
@@ -83,6 +90,16 @@ final class RecitationPickerViewModel extends ChangeNotifier {
         in _recitations?.recitations ?? const <CatalogueRecitation>[])
       if (listed.recitation.rightsComplete) _listing(listed),
   ];
+
+  /// Whether a recitation can be chosen: only where the app keeps a choice.
+  bool get canChoose => _chosen != null;
+
+  /// The id of the recitation the app plays with (`AU-01`), or null.
+  String? get currentId => _chosen?.current?.id;
+
+  /// Makes [recitationId] the recitation the app plays with.
+  Future<Result<void>> choose(String recitationId) async =>
+      await _chosen?.choose(recitationId) ?? const Ok(null);
 
   RecitationListing _listing(CatalogueRecitation listed) {
     final state = _stateOf(listed);

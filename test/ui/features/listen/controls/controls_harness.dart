@@ -4,6 +4,7 @@ import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:holyquran/data/repositories/chosen_recitation_repository.dart';
 import 'package:holyquran/data/repositories/player_repository.dart';
 import 'package:holyquran/data/repositories/quran_index_repository.dart';
 import 'package:holyquran/domain/models/edition_map.dart';
@@ -125,15 +126,18 @@ FakeQuranIndexRepository longIndex(int surahs) {
 }
 
 /// The app with the control sheets' routes over an empty home, its
-/// dependencies provided; [open] pushes [location] from home.
+/// dependencies provided, the chosen recitation only when given; [open]
+/// pushes [location] from home.
 final class ControlsApp {
   ControlsApp({
     required this.player,
     required this.builder,
     required this.index,
+    this.chosen,
   });
 
   final PlayerRepository player;
+  final ChosenRecitationRepository? chosen;
   final PlaybackPlanBuilder builder;
   final QuranIndexRepository index;
 
@@ -167,6 +171,8 @@ final class ControlsApp {
           ListenableProvider<PlayerRepository>.value(value: player),
           Provider<PlaybackPlanBuilder>.value(value: builder),
           Provider<QuranIndexRepository>.value(value: index),
+          if (chosen case final chosen?)
+            ListenableProvider<ChosenRecitationRepository>.value(value: chosen),
         ],
         child: MaterialApp.router(
           routerConfig: router,

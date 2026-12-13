@@ -26,6 +26,7 @@ import 'package:holyquran/ui/features/listen/views/recitation_picker_screen.dart
 import 'package:holyquran/utils/result.dart';
 
 import '../../../../testing/fakes/fake_catalogue_repository.dart';
+import '../../../../testing/fakes/fake_chosen_recitation_repository.dart';
 import '../../../../testing/fakes/fake_pack_install_repository.dart';
 import '../../../../testing/fakes/fake_recitation_repository.dart';
 import '../resources/recitation_downloads_fixtures.dart';
@@ -84,6 +85,7 @@ RecitationPickerViewModel _viewModel({
   DownloadSettingsRepository? settings,
   bool withCatalogue = true,
   Duration countEvery = Duration.zero,
+  FakeChosenRecitationRepository? chosen,
 }) {
   final viewModel = RecitationPickerViewModel(
     recitations: FakeRecitationRepository(
@@ -93,6 +95,7 @@ RecitationPickerViewModel _viewModel({
     installs: installs ?? FakePackInstallRepository(),
     downloads: downloads,
     settings: settings,
+    chosen: chosen,
     countEvery: countEvery,
   );
   addTearDown(viewModel.dispose);
@@ -156,6 +159,41 @@ void main() {
     expect(find.text(_listedReciter), findsOneWidget);
     expect(find.text(_pendingReciter), findsNothing);
     expect(find.byType(RecitationCard), findsOneWidget);
+  });
+
+  testWidgets('a tap on a card chooses its recitation and goes back to the '
+      'player, the one in use marked selected (AU-01, D-224)', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final recitations = [..._catalogue.recitations, _timed()];
+    final chosen = FakeChosenRecitationRepository(recitations: recitations);
+    final router = await _pump(
+      tester,
+      _viewModel(recitations: recitations, chosen: chosen),
+    );
+    String selected(String reciter) => tester
+        .getSemantics(find.bySemanticsLabel(RegExp(reciter)))
+        .getSemanticsData()
+        .flagsCollection
+        .isSelected
+        .name;
+    expect(selected(_listedReciter), 'isTrue');
+    expect(selected(_timed().recitation.reciter), 'isFalse');
+
+    await tester.tap(find.text(_timed().recitation.reciter));
+    await tester.pumpAndSettle();
+
+    expect(chosen.calls, [('choose', 'synthetic-timed')]);
+    expect(router.state.uri.path, Routes.listen);
+    semantics.dispose();
+  });
+
+  testWidgets('asks for the catalogue when it lists nothing (D-224)', (
+    tester,
+  ) async {
+    final chosen = FakeChosenRecitationRepository();
+    await _pump(tester, _viewModel(recitations: const [], chosen: chosen));
+
+    expect(chosen.calls, [('refresh', null)]);
   });
 
   testWidgets('shows the style and the download state', (tester) async {

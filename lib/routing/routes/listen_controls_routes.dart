@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import 'package:holyquran/data/repositories/chosen_recitation_repository.dart';
 import 'package:holyquran/data/repositories/player_repository.dart';
 import 'package:holyquran/data/repositories/quran_index_repository.dart';
 import 'package:holyquran/domain/models/playback_plan_builder.dart';
@@ -51,6 +52,7 @@ final listenControlsRoutes = FeatureRoutes(
             player: context.read(),
             builder: context.read(),
             index: context.read(),
+            chosen: context.read<ChosenRecitationRepository?>(),
           ),
           builder: (viewModel) => PlayOptionsSheet(viewModel: viewModel),
         ),

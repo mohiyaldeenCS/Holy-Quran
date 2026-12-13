@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:holyquran/data/repositories/app_settings_repository.dart';
 import 'package:holyquran/data/repositories/category_repository.dart';
+import 'package:holyquran/data/repositories/chosen_recitation_repository.dart';
 import 'package:holyquran/data/repositories/note_repository.dart';
 import 'package:holyquran/data/repositories/pack_integrity_repository.dart';
 import 'package:holyquran/data/repositories/player_repository.dart';
@@ -12,6 +13,7 @@ import 'package:holyquran/data/repositories/quran_index_repository.dart';
 import 'package:holyquran/data/repositories/quran_text_repository.dart';
 import 'package:holyquran/data/repositories/tafsir_repository.dart';
 import 'package:holyquran/data/repositories/tag_repository.dart';
+import 'package:holyquran/domain/models/catalogue_entry.dart';
 import 'package:holyquran/domain/models/edition_map.dart';
 import 'package:holyquran/domain/models/installed_pack.dart';
 import 'package:holyquran/domain/models/mark_span.dart';
@@ -24,6 +26,7 @@ import 'package:holyquran/domain/models/playback_range.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/domain/models/quran_structure.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
+import 'package:holyquran/domain/models/recitation.dart';
 import 'package:holyquran/domain/models/surah_info.dart';
 import 'package:holyquran/domain/models/tafsir_book.dart';
 import 'package:holyquran/domain/models/tafsir_position.dart';
@@ -36,6 +39,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../testing/fakes/fake_app_settings_repository.dart';
 import '../../../../testing/fakes/fake_category_repository.dart';
+import '../../../../testing/fakes/fake_chosen_recitation_repository.dart';
 import '../../../../testing/fakes/fake_note_repository.dart';
 import '../../../../testing/fakes/fake_pack_integrity_repository.dart';
 import '../../../../testing/fakes/fake_player_repository.dart';
@@ -133,6 +137,9 @@ final class SheetsWorld {
 
   /// The text pack, which can be made to stop serving.
   late final text = SwitchableText(fixture.quran);
+
+  /// The app's chosen recitation; it lists none unless a test sets some.
+  final chosen = FakeChosenRecitationRepository();
 
   /// A player holding a plan, as one that has played before.
   late FakePlayerRepository player = playerAt(planOf(builder, WholeSurah(1)));
@@ -242,6 +249,9 @@ Future<GoRouter> pumpSheetsApp(
         if (player) ...[
           ChangeNotifierProvider<PlayerRepository>.value(value: world.player),
           Provider<PlaybackPlanBuilder>.value(value: world.builder),
+          ListenableProvider<ChosenRecitationRepository>.value(
+            value: world.chosen,
+          ),
         ],
       ],
       child: QuranApp(router: router),
@@ -346,3 +356,19 @@ final class GatedTafsirRepository implements TafsirRepository {
     return result;
   }
 }
+
+/// A recitation the app could play with, listed by [SheetsWorld.chosen]
+/// when a test sets it.
+CatalogueRecitation currentRecitation() => CatalogueRecitation(
+  recitation: Recitation(
+    id: 'synthetic-current',
+    reciter: 'Synthetic current reciter',
+    riwaya: 'hafs',
+    style: 'Synthetic style',
+    unit: RecitationUnit.ayah,
+    hasWordTiming: false,
+    rightsComplete: true,
+  ),
+  qualities: const [64],
+  packId: 'synthetic-current-pack',
+);

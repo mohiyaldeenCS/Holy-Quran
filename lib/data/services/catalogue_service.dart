@@ -27,7 +27,7 @@ final class UnexpectedStatus implements Exception {
 /// later (NF-15). Release assets redirect to a storage host, so redirects
 /// are followed by hand: each hop must pass the policy and keep the scheme
 /// of the first URL, at most five times.
-final class CatalogueService {
+class CatalogueService {
   const CatalogueService();
 
   static const _maxRedirects = 5;

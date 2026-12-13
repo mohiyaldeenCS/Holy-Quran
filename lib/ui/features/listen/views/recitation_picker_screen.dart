@@ -9,14 +9,17 @@ import 'package:holyquran/ui/core/theme/theme_context.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
 import 'package:holyquran/ui/core/widgets/icon_button.dart';
 import 'package:holyquran/ui/core/widgets/icon_paths.g.dart';
+import 'package:holyquran/ui/core/widgets/pressable.dart';
 import 'package:holyquran/ui/core/widgets/recitation_card.dart';
 import 'package:holyquran/ui/features/listen/view_models/recitation_picker_view_model.dart';
 
 /// The recitation picker (`AU-01`), an extension screen that follows the
 /// listen screen of the Screens2 board: each recitation is the board's
 /// reciter card, with its style, download state and «توقيت كلمات» where it
-/// has word timing. With no recitation the list is empty: the empty
-/// state's sentence is not written yet.
+/// has word timing. A tap chooses the recitation and goes back to the
+/// player; the one in use is marked selected for screen readers. With no
+/// recitation the list is empty: the empty state's sentence is not written
+/// yet.
 class RecitationPickerScreen extends StatelessWidget {
   const RecitationPickerScreen({required this.viewModel, super.key});
 
@@ -67,13 +70,23 @@ class RecitationPickerScreen extends StatelessWidget {
                   itemBuilder: (context, index) {
                     final (:recitation, :state, :partial) = listings[index];
                     final details = recitation.recitation;
-                    return RecitationCard(
-                      reciter: details.reciter,
-                      details: [
-                        details.style,
-                        ?_stateWord(l10n, state, partial: partial),
-                        if (details.hasWordTiming) l10n.wordTimingTag,
-                      ].join(l10n.dataSeparator),
+                    return Semantics(
+                      container: true,
+                      selected: details.id == viewModel.currentId,
+                      child: Pressable(
+                        onPressed: viewModel.canChoose
+                            ? () => _choose(context, details.id)
+                            : null,
+                        focusRadius: PlayerMetrics.reciterCardRadius,
+                        child: RecitationCard(
+                          reciter: details.reciter,
+                          details: [
+                            details.style,
+                            ?_stateWord(l10n, state, partial: partial),
+                            if (details.hasWordTiming) l10n.wordTimingTag,
+                          ].join(l10n.dataSeparator),
+                        ),
+                      ),
                     );
                   },
                 );
@@ -83,6 +96,11 @@ class RecitationPickerScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _choose(BuildContext context, String recitationId) async {
+    await viewModel.choose(recitationId);
+    if (context.mounted && context.canPop()) context.pop();
   }
 }
 
