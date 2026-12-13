@@ -1,11 +1,15 @@
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/data/models/catalogue_json.dart';
 import 'package:holyquran/data/repositories/chosen_recitation_repository.dart';
 import 'package:holyquran/data/repositories/download_settings_repository.dart';
+import 'package:holyquran/data/repositories/pack_install_repository.dart';
 import 'package:holyquran/data/repositories/recitation_repository.dart';
 import 'package:holyquran/domain/models/catalogue.dart';
+import 'package:holyquran/domain/models/download_progress.dart';
 import 'package:holyquran/domain/models/install_job.dart';
 import 'package:holyquran/domain/models/installed_pack.dart';
 import 'package:holyquran/domain/models/pack_manifest.dart';
@@ -70,6 +74,49 @@ final class _UnwritableSettings extends DownloadSettingsRepository {
   @override
   Future<Result<void>> setRecitation(String recitationId) async =>
       Failure(Exception('synthetic'));
+}
+
+/// The installer whose install() completes with [_result], as the device's
+/// does only when the job ends; the rest is [_inner]'s.
+final class _HeldInstaller implements PackInstallRepository {
+  _HeldInstaller(this._inner, this._result);
+
+  final FakePackInstallRepository _inner;
+  final Future<Result<InstalledPack>> _result;
+
+  @override
+  Future<Result<InstalledPack>> install(InstallRequest request) => _result;
+
+  @override
+  Future<Result<void>> get started => _inner.started;
+
+  @override
+  List<InstalledPack> get installed => _inner.installed;
+
+  @override
+  List<InstallJob> get jobs => _inner.jobs;
+
+  @override
+  void addListener(VoidCallback listener) => _inner.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => _inner.removeListener(listener);
+
+  @override
+  Future<void> pause(String packId) => _inner.pause(packId);
+
+  @override
+  Future<void> resume(String packId) => _inner.resume(packId);
+
+  @override
+  Future<void> cancel(String packId) => _inner.cancel(packId);
+
+  @override
+  Future<Result<InstalledPack>> rollback(String packId) =>
+      _inner.rollback(packId);
+
+  @override
+  Future<Result<void>> delete(String packId) => _inner.delete(packId);
 }
 
 void main() {
@@ -275,6 +322,116 @@ void main() {
       installs.jobs = const [];
 
       expect(await result, isA<Failure<void>>());
+    });
+
+    for (final (name, state) in [
+      ('waits for a network', const InstallWaitingForNetwork(wifiOnly: true)),
+      (
+        'is paused',
+        const InstallPaused(
+          DownloadProgress(receivedBytes: 0, totalBytes: null),
+        ),
+      ),
+      (
+        'lacks space',
+        const InstallStoppedLowSpace(neededBytes: 2, freeBytes: 1),
+      ),
+    ]) {
+      test('fails at once, leaving it queued, when the job $name', () async {
+        final request = catalogue
+            .pack(_firstPack)!
+            .installRequest(wifiOnly: true);
+        installs.jobs = [InstallJob(request, state)];
+
+        expect(
+          await chosen().prepare(_first),
+          isA<Failure<void>>().having(
+            (f) => f.error,
+            'error',
+            isA<RecitationPackNotReady>(),
+          ),
+        );
+        expect(installs.listenerCount, 0);
+        expect(installs.calls.where((c) => c.$1 == 'cancel'), isEmpty);
+      });
+    }
+
+    test('fails at once when the job waits behind another pack', () async {
+      final other = catalogue.pack(_secondPack)!.installRequest(wifiOnly: true);
+      final request = catalogue
+          .pack(_firstPack)!
+          .installRequest(wifiOnly: true);
+      installs.jobs = [
+        InstallJob(other, const InstallVerifying()),
+        InstallJob(request, const InstallQueued()),
+      ];
+
+      expect(
+        await chosen().prepare(_first),
+        isA<Failure<void>>().having(
+          (f) => f.error,
+          'error',
+          isA<RecitationPackNotReady>(),
+        ),
+      );
+    });
+
+    test('a new install that cannot reach a network ends the wait', () async {
+      // The real installer completes install() only when the job ends; its
+      // job tells that it waits for a network.
+      final never = Completer<Result<InstalledPack>>();
+      final repository = LocalChosenRecitationRepository(
+        recitations: recitations,
+        catalogue: catalogues,
+        installs: _HeldInstaller(installs, never.future),
+        settings: settings,
+      );
+      final result = repository.prepare(_first);
+      await pumpEventQueue();
+      installs.jobs = [
+        InstallJob(
+          catalogue.pack(_firstPack)!.installRequest(wifiOnly: false),
+          const InstallWaitingForNetwork(wifiOnly: false),
+        ),
+      ];
+
+      expect(
+        await result,
+        isA<Failure<void>>().having(
+          (f) => f.error,
+          'error',
+          isA<RecitationPackNotReady>(),
+        ),
+      );
+      expect(installs.listenerCount, 0);
+    });
+
+    test('gives up after the time limit while the job runs', () {
+      fakeAsync((async) {
+        final request = catalogue
+            .pack(_firstPack)!
+            .installRequest(wifiOnly: true);
+        installs.jobs = [InstallJob(request, const InstallVerifying())];
+        Result<void>? result;
+        chosen().prepare(_first).then((r) => result = r);
+
+        async.elapse(
+          LocalChosenRecitationRepository.preparationLimit -
+              const Duration(seconds: 1),
+        );
+        expect(result, isNull);
+        async.elapse(const Duration(seconds: 1));
+
+        expect(
+          result,
+          isA<Failure<void>>().having(
+            (f) => f.error,
+            'error',
+            isA<RecitationPackNotReady>(),
+          ),
+        );
+        expect(installs.listenerCount, 0);
+      });
     });
 
     test('fails when the install fails', () async {

@@ -30,9 +30,23 @@ abstract interface class ChosenRecitationRepository implements Listenable {
 
   /// Makes sure the pack of [recitationId] is installed, installing it from
   /// the catalogue when it is not, and completes once it is ([Ok]) or cannot
-  /// be ([Failure]). A job already queued for the pack is waited for. A
-  /// [Failure] when it is not listed.
+  /// be ([Failure]). A job already queued for the pack is waited for while
+  /// it runs; one that cannot run now, or a wait past a time limit, is a
+  /// [Failure] at once, since the player waits for this. A [Failure] when it
+  /// is not listed.
   Future<Result<void>> prepare(String recitationId);
+}
+
+/// The pack of a recitation cannot be installed now: its job waits for a
+/// network, for Wi-Fi, for space, for the user, or behind another pack, or
+/// took longer than the player waits. The job stays queued.
+final class RecitationPackNotReady implements Exception {
+  const RecitationPackNotReady(this.packId);
+
+  final String packId;
+
+  @override
+  String toString() => 'RecitationPackNotReady($packId)';
 }
 
 /// [ChosenRecitationRepository] over the recitations, the catalogue, the
@@ -51,6 +65,9 @@ final class LocalChosenRecitationRepository
   final PackInstallRepository _installs;
   final DownloadSettingsRepository _settings;
   final Listenable _changes;
+
+  /// How long a play waits for a pack's index before it gives up.
+  static const preparationLimit = Duration(seconds: 60);
 
   /// One preparation per pack, shared by every caller while it runs.
   final _preparing = <String, Future<Result<void>>>{};
@@ -105,44 +122,63 @@ final class LocalChosenRecitationRepository
     if (_installed(packId)) return const Ok(null);
     final entry = _catalogue.catalogue?.pack(packId);
     if (entry == null) return Failure(RecitationNotListed(recitationId));
-    // The index is small and is all that streaming needs, so it does not
-    // wait for Wi-Fi.
-    return switch (await _installs.install(
-      entry.installRequest(wifiOnly: false),
-    )) {
-      Ok() || Failure(error: AlreadyInstalled()) => const Ok(null),
-      Failure(error: AlreadyQueued()) => _queued(packId),
-      Failure(:final error) => Failure(error),
-    };
-  }
-
-  /// Waits for the job queued for [packId], until the pack is installed or
-  /// the job failed or is gone.
-  Future<Result<void>> _queued(String packId) {
+    // The player waits for this, its controls with it, so a job that cannot
+    // go on now ends the wait: it stays queued and installs later.
     final done = Completer<Result<void>>();
+    void finish(Result<void> outcome) {
+      if (!done.isCompleted) done.complete(outcome);
+    }
+
+    var queued = false;
     void check() {
-      if (done.isCompleted) return;
-      final Result<void>? outcome;
-      if (_installed(packId)) {
-        outcome = const Ok(null);
-      } else {
-        outcome = switch (_installs.jobs
-            .where((job) => job.request.packId == packId)
-            .firstOrNull
-            ?.state) {
-          null => Failure(InstallCancelled(packId)),
-          InstallFailed(:final failure) => Failure(failure),
-          _ => null,
-        };
+      if (_installed(packId)) return finish(const Ok(null));
+      final jobs = _installs.jobs;
+      final job = jobs.where((j) => j.request.packId == packId).firstOrNull;
+      if (job == null) {
+        if (queued) finish(Failure(InstallCancelled(packId)));
+        return;
       }
-      if (outcome == null) return;
-      _installs.removeListener(check);
-      done.complete(outcome);
+      queued = true;
+      switch (job.state) {
+        case InstallFailed(:final failure):
+          finish(Failure(failure));
+        case InstallWaitingForNetwork() ||
+            InstallPaused() ||
+            InstallStoppedLowSpace():
+          finish(Failure(RecitationPackNotReady(packId)));
+        case InstallQueued() when !identical(jobs.first, job):
+          finish(Failure(RecitationPackNotReady(packId)));
+        case _:
+          break;
+      }
     }
 
     _installs.addListener(check);
-    check();
-    return done.future;
+    final limit = Timer(
+      preparationLimit,
+      () => finish(Failure(RecitationPackNotReady(packId))),
+    );
+    // The index is small and is all that streaming needs, so it does not
+    // wait for Wi-Fi.
+    unawaited(
+      _installs.install(entry.installRequest(wifiOnly: false)).then((result) {
+        switch (result) {
+          case Ok() || Failure(error: AlreadyInstalled()):
+            finish(const Ok(null));
+          case Failure(error: AlreadyQueued()):
+            queued = true;
+            check();
+          case Failure(:final error):
+            finish(Failure(error));
+        }
+      }),
+    );
+    try {
+      return await done.future;
+    } finally {
+      _installs.removeListener(check);
+      limit.cancel();
+    }
   }
 
   bool _installed(String packId) =>

@@ -15,6 +15,7 @@ import 'package:holyquran/data/repositories/quran_index_repository.dart';
 import 'package:holyquran/data/repositories/recitation_repository.dart';
 import 'package:holyquran/data/services/catalogue_service.dart';
 import 'package:holyquran/data/services/download_service.dart';
+import 'package:holyquran/domain/models/catalogue.dart';
 import 'package:holyquran/domain/models/install_job.dart';
 import 'package:holyquran/domain/models/playback_plan_builder.dart';
 import 'package:holyquran/domain/models/playback_segment.dart';
@@ -70,16 +71,26 @@ void main() {
     addTearDown(installs.dispose);
   });
 
-  Future<_Served> served({required bool signed}) async {
+  /// The catalogue with its signature: made with the test's key when
+  /// [signed], with another key when not, and none at all when
+  /// [withSignature] is false.
+  Future<_Served> served({
+    required bool signed,
+    bool withSignature = true,
+  }) async {
     final catalogue = catalogueBytes(syntheticCatalogueJson());
     final signature = signed
         ? (await Ed25519().sign(catalogue, keyPair: key)).bytes
-        : List<int>.filled(64, 0);
+        : (await Ed25519().sign(
+            catalogue,
+            keyPair: await Ed25519().newKeyPair(),
+          )).bytes;
     return _Served({
       _address: catalogue,
-      _address.replace(path: '${_address.path}.sig'): Uint8List.fromList(
-        signature,
-      ),
+      if (withSignature)
+        _address.replace(path: '${_address.path}.sig'): Uint8List.fromList(
+          signature,
+        ),
     });
   }
 
@@ -164,20 +175,27 @@ void main() {
     expect(located, isNull, reason: 'the install failed');
   });
 
-  test(
-    'lists nothing when the catalogue\'s signature is not the key\'s',
-    () async {
-      final service = await served(signed: false);
-      final dependencies = await start(service);
-      final catalogue = dependencies.read<CatalogueRepository>();
+  for (final (name, signature, refusal) in [
+    ('made with another key', true, isA<CatalogueSignatureRejected>()),
+    ('missing', false, isA<CatalogueSignatureNotChecked>()),
+  ]) {
+    test(
+      'lists nothing when the catalogue\'s signature is $name (D-108)',
+      () async {
+        final service = await served(signed: false, withSignature: signature);
+        final dependencies = await start(service);
+        final catalogue = dependencies.read<CatalogueRepository>();
 
-      await settle(() => service.asked.length == 2);
-      // The refusal changes nothing to wait for; the check is given time.
-      await settle(() => false, rounds: 20);
+        // Joins the start's fetch while it runs, or fetches once more.
+        expect(
+          await catalogue.refresh(),
+          isA<Failure<Catalogue>>().having((f) => f.error, 'error', refusal),
+        );
 
-      expect(catalogue.catalogue, isNull);
-      expect(dependencies.read<RecitationRepository>().recitations, isEmpty);
-      expect(dependencies.read<ChosenRecitationRepository>().current, isNull);
-    },
-  );
+        expect(catalogue.catalogue, isNull);
+        expect(dependencies.read<RecitationRepository>().recitations, isEmpty);
+        expect(dependencies.read<ChosenRecitationRepository>().current, isNull);
+      },
+    );
+  }
 }
