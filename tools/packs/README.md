@@ -1196,8 +1196,8 @@ counts, the table and the record, and only then the book; each link below must h
   of kinds the builder knows (`ziydia_inputs.ENTRY_KINDS`), so output of a linker
   older than the kind `above_the_rule` is refused; every file names the same book.
 - `meta.json`: `id`, `url` `https://ziydia.com/book/<id>`, `title`, `author`,
-  `date_added` and the `card`, whose labels are only the five of D-187 (book,
-  author, publisher, edition, page count), none repeated; any other label, an
+  `date_added` and the `card`, whose labels are only the six of D-187 and D-225 (book,
+  author, publisher, edition, page count or volume count), none repeated; any other label, an
   editor's among them, stops the build. Title and author come from `meta.json`,
   publisher and edition from the card or NULL, and the editor is NULL (D-187). A fact
   is not empty, has no space at its edges and holds no U+000A, U+FEFF or U+FFFD.

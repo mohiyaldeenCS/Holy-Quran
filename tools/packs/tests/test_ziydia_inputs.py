@@ -64,6 +64,15 @@ class InputsTest(_Case):
         self.assertIsNone(facts.edition)
         self.assertIsNone(facts.editor)
 
+    def test_a_count_of_pages_or_volumes_is_known_and_not_stored(self):
+        for label in ("\u0639\u062f\u062f \u0627\u0644\u0635\u0641\u062d\u0627\u062a", "\u0639\u062f\u062f \u0627\u0644\u0623\u062c\u0632\u0627\u0621"):
+            with self.subTest(label=label):
+                self.book.meta["card"] = self.book.meta["card"][:3] + [{"label": label, "value": "3"}]
+                self.book.write()
+                facts = self.read().facts
+                self.assertEqual(facts.publisher, "Synthetic publisher")
+                self.assertEqual(facts.edition, "Synthetic edition 1")
+
     def test_the_description_hashes(self):
         with self.assertRaisesRegex(PackError, "pages.jsonl has SHA-256 [0-9a-f]{64}; the description's pages_sha256 is 0{64}"):
             self.read(pages_sha256="0" * 64)
