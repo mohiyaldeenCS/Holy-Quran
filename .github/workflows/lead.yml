@@ -41,9 +41,9 @@ env:
   # Pinned by D-154; also in ci.yml, agent.yml and .claude/hooks/session-start.sh.
   FLUTTER_VERSION: 3.47.9
   AGENT_SDK_VERSION: 0.3.296
-  # The owner's limits (D-203): the whole Console credit the agents may spend,
+  # The owner's limits (D-203, D-224): the whole Console credit the agents may spend,
   # counted from the first run on the new key, and the tracking issue.
-  LEAD_TOTAL_CAP_USD: '199'
+  LEAD_TOTAL_CAP_USD: '399'
   LEAD_START: '2026-12-11T01:30:00Z'
   LEAD_ISSUE: '130'
 

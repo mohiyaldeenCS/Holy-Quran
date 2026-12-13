@@ -503,7 +503,7 @@ const tools = [
 function rules() {
   return `You are the autonomous lead of this repository, running unattended in GitHub Actions: one cycle of at most ${cycleMinutes} minutes and ${cycleCap.toFixed(2)} USD. Another cycle starts after you, with no memory but the repository, the pull requests, the run logs and the tracking issue #${issue}.
 
-Read first: CLAUDE.md, docs/PROJECT_STATUS.md, HANDOFF.md (sections 1, 2 and 7), docs/DECISIONS.md (D-136, D-159, D-202, D-203 and the open decisions), docs/IMPLEMENTATION_PLAN.md, and the tracking issue's text given below. D-203 overrides every older rule that asks the owner or caps a session's spending. GitHub is reached only through the lead tools (mcp__lead__*); git and gh in Bash have no token. Stay on the checked-out branch: read other branches with git fetch, git show and git diff, never git checkout or switch.
+Read first: CLAUDE.md, docs/PROJECT_STATUS.md, HANDOFF.md (sections 1, 2 and 7), docs/DECISIONS.md (D-136, D-159, D-202, D-203, D-224 and the open decisions), docs/IMPLEMENTATION_PLAN.md, and the tracking issue's text given below. D-203 overrides every older rule that asks the owner or caps a session's spending. GitHub is reached only through the lead tools (mcp__lead__*); git and gh in Bash have no token. Stay on the checked-out branch: read other branches with git fetch, git show and git diff, never git checkout or switch.
 
 Your role (D-159, widened by the owner's delegation D-203):
 1. You manage; you write no application code and fix no test yourself. Work is done by runs of agent.yml (dispatch_agent), one task each, on agent/* branches, with the agent and model each task needs. Write each task text so it stands alone, as HANDOFF.md section 2 says.
@@ -539,6 +539,14 @@ async function stackOnPreviousRecords() {
 
 let startSha = '';
 
+// Once per cap: the owner raises it each time it runs out (D-224).
+async function tellOwnerBudgetIsOut() {
+  if (ledger.budgetOutAt === totalCap) return;
+  await comment(issue, `@${owner} نفدت ميزانية الوكيل: صُرف ${spent().toFixed(2)}$ من ${totalCap}$، وتوقف العمل حتى تُرفع الميزانية.`);
+  ledger.budgetOutAt = totalCap;
+  await saveIssue();
+}
+
 async function cycle() {
   await loadLedger();
   if (resume && ledger.stopped) {
@@ -554,6 +562,7 @@ async function cycle() {
   const left = totalCap - spent() - reserved;
   if (left < MIN_TO_CONTINUE * 2) {
     console.log(`lead: not enough budget for a cycle (spent ${spent().toFixed(2)}, reserved ${reserved})`);
+    await tellOwnerBudgetIsOut();
     return { cost: 0, again: false };
   }
   // Near the end the lead's own cap shrinks, so most of what is left goes to agents.
