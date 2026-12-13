@@ -55,7 +55,9 @@ _AUTHOR = "\u0627\u0644\u0645\u0624\u0644\u0641"
 PUBLISHER = "\u0627\u0644\u0646\u0627\u0634\u0631"
 EDITION = "\u0627\u0644\u0637\u0628\u0639\u0629"
 _PAGES = "\u0639\u062f\u062f \u0627\u0644\u0635\u0641\u062d\u0627\u062a"
-CARD_LABELS = (_TITLE, _AUTHOR, PUBLISHER, EDITION, _PAGES)
+# Books in several volumes give their volume count in place of the page count (D-225).
+_VOLUMES = "\u0639\u062f\u062f \u0627\u0644\u0623\u062c\u0632\u0627\u0621"
+CARD_LABELS = (_TITLE, _AUTHOR, PUBLISHER, EDITION, _PAGES, _VOLUMES)
 
 _META_KEYS = ("id", "url", "title", "author", "date_added", "card")
 _META_OPTIONAL = ("category", "author_id", "author_line", "category_id")

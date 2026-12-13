@@ -42,6 +42,11 @@ has `path` (the exact name inside the zip), `out` (the name written under
 The KFGQPC URL is the Internet Archive capture of KFGQPC's developer page; the
 Tanzil URLs are those of `tools/test_copy/README.md`, with no `rub` parameter.
 
+`quran-align` (W1c, D-222) is the zip of release 2016-11-24 of cpfair/quran-align (5,807,871 bytes, the
+SHA-1 and SHA-256 of D-222) with two members, `Minshawy_Murattal_128kbps.json` and
+`Abdul_Basit_Mujawwad_128kbps.json`, pinned by size and SHA-256 (bare names inside the zip). The text-pack and
+recitation scripts do not use it, but `text-pack.sh` fetches every pin, so it fetches this zip too.
+
 The tool refuses, naming the pin that failed and exiting non-zero:
 a size or hash (download or member) that differs; a redirect to plain http; a
 zip that cannot be read; anywhere in the zip an absolute path, a `..`, empty or
@@ -355,3 +360,97 @@ that does not verify, one by another key, a manifest changed after signing, a ke
 not hold, a missing Release, a changed index) with `tests/recitation_dry_support.py` and
 `tests/local_server.py`. All synthetic: tiny files of valid MPEG frames with zero audio and a
 three-surah edition; no real audio, no Quran text.
+
+## Word timing and catalogue format 2 (W1c, SY-02, D-221, D-222)
+
+Word timing is one pack per recitation, kind `timing`, format 4 (`docs/CONTENT_PACKS.md`), built from
+quran-align release 2016-11-24 for the two recitations of D-182 that passed the drift measurement.
+Release `timing-<recitation id>-<version>`; catalogue format 2 is Release `catalogue-2`; the Release `catalogue`
+(format 1) is not touched, so installed APKs keep reading it.
+
+`tools/release/timings.json` is the committed description: for each of the two folders, `folder`,
+`member` (`<folder>.json`, a pinned member of `sources.json`'s `quran-align`), `version` (the timing pack's),
+`recitation_pack` `{id, version}` (read against `recitations.json`, which must agree) and `dropped`: the ayat
+left without word timing, each `{"address": "hafs:S:A", "kind": ...}`, exactly the lists of D-222. A change of
+a list is a new decision. Any folder not in the file is refused before anything is created or downloaded.
+
+| Script | Folder | Pack | Tag |
+| --- | --- | --- | --- |
+| `timing-minshawy-murattal.sh` | `Minshawy_Murattal_128kbps` | `minshawy-murattal-timing` 1 | `timing-minshawy-murattal-1` |
+| `timing-abdulbasit-mujawwad.sh` | `Abdul_Basit_Mujawwad_128kbps` | `abdulbasit-mujawwad-timing` 1 | `timing-abdulbasit-mujawwad-1` |
+
+### `timing.sh FOLDER OUT` (the two scripts are one line over it)
+
+```
+bash tools/release/timing-<name>.sh OUT        # or: bash tools/release/timing.sh FOLDER OUT
+```
+
+`OUT` must be missing or empty and outside the repository; on any failure it is emptied and the work folder
+removed. Steps:
+
+1. The unit tests of `tools/release` and `tools/packs`.
+2. `fetch_sources.py` into the work folder: every pin (Tanzil, KFGQPC, the quran-align zip and its members).
+3. `timing_release.py check-source`: the folder's member is checked again against `sources.json`, by size and
+   SHA-256, whatever fetched it.
+4. `timing_release.py fetch`: the base text pack of `base_pack.json` (`apk_pack.py`'s checks: manifest pin,
+   hashes, both signatures; its font from the verified KFGQPC source, assembled as for the APK) and the
+   recitation pack of `recitations.json` (`catalogue_release.py`'s checks); each Release's public key must be
+   one in `lib/config/signing_keys.dart`.
+5. `timing_release.py describe` writes the description and the dropped list (`{"<folder>": [...]}`), taken from
+   `timings.json` and nothing else.
+6. `pack.py timing`, which stops on any problem that is not in the dropped list, and on any listed ayah in
+   which it finds no such problem (D-221 (2)); nothing is clamped or guessed.
+7. `pack.py verify --text-pack --recitation-pack`.
+8. `timing_release.py collect` and `check-out`: `OUT` holds exactly
+
+| File | What |
+| --- | --- |
+| `<pack>-<v>-manifest.json` | The pack's `manifest.json`, unsigned |
+| `<pack>-<v>-timing.sqlite` | Its `timing.sqlite` |
+| `<pack>-<v>-timing-report.json` | The report `holyquran-timing-report` (hashes, counts, joins, dropped ayat; ASCII, no text) |
+| `SHA256SUMS` | For those three |
+| `to-sign.txt` | The manifest and the report |
+
+Signing is the publish job's (`pack.py sign` needs the key, which a script never sees): it writes
+`<name>.sig` beside both files named in `to-sign.txt`. Dispatch with script `timing-<name>.sh` and tag
+`timing-<recitation id>-1`, after Releases `text-hafs-kfgqpc-2` and `recitation-<id>-1` exist.
+
+`TIMING_DRY_RUN=<folder>` and `TIMING_DRY_BASE=<url>` (both) run steps 3 to 8 on synthetic inputs served from a local
+server, skipping the unit tests and the network; the folder holds `sources.json`, `timings.json`,
+`recitations.json`, `base_pack.json`, `known_differences.json`, `word_boundaries.json`, `signing_keys.dart` and
+`src/`. `tests/timing_dry_support.py dry <folder>` writes one (the base text pack is `text-pack.sh`'s own dry run).
+
+### `catalogue-2.sh OUT`: catalogue format 2
+
+```
+bash tools/release/catalogue-2.sh OUT
+```
+
+Called with tag `catalogue-2`, after the four recitation Releases and the two timing Releases. `OUT` holds exactly
+`catalogue.json` and `to-sign.txt`. It fetches and checks the four recitation Releases as `catalogue.sh` does, and
+each timing Release (both signatures against the app's keys, `SHA256SUMS`, and the manifest: id, version, kind
+`timing`, format 4, exactly `timing.sqlite`, whose size and hash it records), builds format 1 with `pack.py catalogue`
+and `verify-catalogue`, then `catalogue2_release.py build` makes format 2 from it:
+
+- `packs[].kind` may be `timing` (`title` is the recitation's register credit, `source` is `quran-align`, `role` null);
+- each `recitations[]` has `timing_pack` (the id of a timing pack in `packs`, or null) after `pack`, and `word_timing` is
+  true exactly when it is not null (`recitations.json`'s own `word_timing` is not read);
+- a timing pack whose manifest's `recitation_pack` is not that recitation's pack id and version is refused.
+
+`catalogue2_release.py verify` checks these rules again on the file written, and each timing pack's listed manifest
+and files against the downloaded ones. The full verification of a timing pack against its text and recitation packs
+was done by `timing.sh` before it was published; the app checks the digests at install (D-221 (3)).
+`CATALOGUE_DRY_RUN_BASE`, `CATALOGUE_DRY_KEYS` and `CATALOGUE_DRY_COUNTS` give the same dry run as `catalogue.sh`;
+`tests/catalogue2_dry_support.py releases <dest> <keys>` writes the synthetic Releases.
+
+### Tests
+
+`tests/test_timing_release.py` (the committed `timings.json` and the D-222 lists and pins written out in the test,
+each refusal of the reader, the member check by size, hash, missing file, link and unpinned member, the description,
+the `OUT` allow-list), `tests/test_timing_script.py` (the whole script on synthetic packs: exactly the five files,
+same bytes twice, an unlisted folder, a member of another size or hash, a dropped list that lacks an ayah, lists one
+that is not found or has another kind, a base pack that is not the pinned one, a key the app does not hold, a missing
+Release), `tests/test_catalogue2_script.py` (synthetic signed Releases: format 2's content, `word_timing` and
+`timing_pack`, a timing pack bound to another recitation pack or version, a manifest of another id, kind or format, a
+database that is not the manifest's, a bad signature, an unknown key, a missing Release; and the format-2 rules on a
+hand-made catalogue). All synthetic: no real timing, no audio, no Quran text.
