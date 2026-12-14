@@ -200,6 +200,18 @@ void main() {
       expect(state, isA<IntegrityOk>());
     });
 
+    test('opens a pack afresh that left the installed packs and came '
+        'back', () async {
+      expect(await segments(at(1, 1)), isNotEmpty);
+      final timing = installed.last;
+      installed = [installed.first];
+      expect(await segments(at(1, 1)), isEmpty);
+
+      installed = [installed.first, timing];
+      expect(await segments(at(1, 1)), isNotEmpty);
+      expect(verifies, 2);
+    });
+
     test('refuses an address of another riwaya', () async {
       final result = await repository.segments(
         _recitationId,
@@ -339,6 +351,22 @@ void main() {
     test('whose file is not of user_version 4', () async {
       installed = [installed.first, await installTiming(userVersion: 3)];
       await expectFailure(isA<UnsupportedPackFormat>());
+    });
+
+    test('is checked afresh once installed again, which forgets its '
+        'failure', () async {
+      await File('${timingDirectory.path}/$timingFile')
+          .writeAsBytes([1, 2, 3], mode: FileMode.append);
+      expect(
+        await repository.segments(_recitationId, at(1, 1)),
+        isA<Failure<List<WordSegment>>>(),
+      );
+
+      installed = [installed.first, await installTiming()];
+      integrity = const IntegrityMissing();
+
+      expect(await segments(at(1, 1)), isNotEmpty);
+      expect(verifies, 2);
     });
 
     test('that integrity has already failed', () async {

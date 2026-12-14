@@ -69,18 +69,18 @@ final class PlayerSpokenRangeRepository extends ChangeNotifier
       _segments = const [];
       if (ayah != null) unawaited(_load(ayah));
     }
-    if (!changed &&
+    final sameReport =
+        !changed &&
         identical(state.segment, _segment) &&
-        state.position == _reported &&
-        moving == _moving &&
-        state.speed == _speed) {
-      return;
-    }
+        state.position == _reported;
+    if (sameReport && moving == _moving && state.speed == _speed) return;
     _segment = state.segment;
     _reported = state.position;
     _moving = moving;
     _speed = state.speed;
-    _place(state.position);
+    // A change of speed or of buffering brings no new position: the range
+    // stays where the timer took it since the last report.
+    _place(sameReport ? _at : state.position);
   }
 
   // The catalogue or the installed packs changed: the timing is read again,

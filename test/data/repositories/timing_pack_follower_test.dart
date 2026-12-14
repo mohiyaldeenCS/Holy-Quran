@@ -153,6 +153,49 @@ void main() {
     expect(installs.calls, [('delete', syntheticTimingPackId)]);
   });
 
+  test('brings the timing pack back when the recitation pack is installed '
+      'again after a delete', () async {
+    installs.installed = [_recitation()];
+    await follow();
+    installs.installed = [_recitation(), _timing()];
+    await pumpEventQueue();
+    requests.clear();
+
+    installs.installed = [_timing()];
+    await pumpEventQueue();
+    installs.installed = [];
+    installs.installed = [_recitation()];
+    await pumpEventQueue();
+
+    expect(installs.calls, contains(('delete', syntheticTimingPackId)));
+    expect([for (final r in requests) r.packId], [syntheticTimingPackId]);
+  });
+
+  test('keeps the timing pack while its recitation pack is queued, as a '
+      'download again does', () async {
+    installs.installed = [_timing()];
+    installs.jobs = [
+      InstallJob(
+        catalogue.catalogue!
+            .pack(_recitationPack)!
+            .installRequest(wifiOnly: false),
+        const InstallQueued(),
+      ),
+    ];
+    await follow();
+    expect(installs.calls, isEmpty);
+  });
+
+  test('tries a delete that failed no more this session', () async {
+    installs.deletes = (packId) => Failure(InstallCancelled(packId));
+    installs.installed = [_timing()];
+    await follow();
+    installs.notifyListeners();
+    await pumpEventQueue();
+
+    expect(installs.calls, [('delete', syntheticTimingPackId)]);
+  });
+
   test('does nothing once disposed', () async {
     final follower = await follow();
     follower.dispose();

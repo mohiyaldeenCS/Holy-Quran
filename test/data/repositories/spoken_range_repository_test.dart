@@ -221,6 +221,54 @@ void main() {
     });
   });
 
+  test('a change of speed after the timer moved the range keeps it where '
+      'the timer took it', () {
+    run((async, spoken) {
+      play(_segment(ayah), atMs: 400);
+      async.flushMicrotasks();
+      async.elapse(const Duration(milliseconds: 150));
+      expect(spoken.value, _range(ayah, 2, 3));
+
+      player.state = player.state.copyWith(speed: PlaybackSpeed.all.last);
+      expect(spoken.value, _range(ayah, 2, 3));
+      async.elapse(const Duration(milliseconds: 449));
+      expect(spoken.value, _range(ayah, 2, 3));
+      async.elapse(const Duration(milliseconds: 1));
+      expect(spoken.value, isNull);
+    });
+  });
+
+  test('a repeated ayah is followed again from its start, after a silence '
+      'or straight on', () {
+    run((async, spoken) {
+      for (final silence in [false, true]) {
+        play(_segment(ayah), atMs: 1700);
+        async.flushMicrotasks();
+        expect(spoken.value, _range(ayah, 5, 5));
+        if (silence) {
+          player.state = player.state.copyWith(inSilence: true);
+          expect(spoken.value, isNull);
+        }
+        player.state = PlayerState(
+          plan: _plan,
+          segment: PlaybackSegment(
+            kind: SegmentKind.ayah,
+            address: ayah,
+            source: AyahFile(ayah),
+            repeat: 2,
+          ),
+          segmentIndex: 1,
+          ayah: ayah,
+          playing: true,
+        );
+        async.flushMicrotasks();
+        expect(spoken.value, _range(ayah, 1, 1), reason: 'silence $silence');
+        async.elapse(const Duration(milliseconds: 500));
+        expect(spoken.value, _range(ayah, 2, 3), reason: 'silence $silence');
+      }
+    });
+  });
+
   test('a pause holds the range and stops the timer; buffering too', () {
     run((async, spoken) {
       play(_segment(ayah), atMs: 400, playing: false);

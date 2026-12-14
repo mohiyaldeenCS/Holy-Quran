@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../domain/models/pack_manifest.dart';
+import '../../utils/result.dart';
 import 'catalogue_repository.dart';
 import 'pack_install_repository.dart';
 
@@ -12,8 +13,11 @@ import 'pack_install_repository.dart';
 /// installed at the catalogue's version nor queued, it is installed over any
 /// network, as the recitation's small pack is (D-227 (2)). Each version is
 /// asked for once a session, so a refused install is not retried in a loop.
-/// A timing pack whose recitation pack is no longer installed is deleted: it
-/// serves nothing, and nothing else would delete it.
+/// A timing pack whose recitation pack is no longer installed nor queued is
+/// deleted, once a session: it serves nothing, and nothing else would delete
+/// it; a recitation pack installed again then brings it back. A recitation
+/// pack rolled back to a version the timing pack does not name keeps it, and
+/// plays with ayah highlighting only (D-221 (3)).
 final class TimingPackFollower {
   TimingPackFollower({required this._catalogue, required this._installs});
 
@@ -49,13 +53,19 @@ final class TimingPackFollower {
     final installed = {for (final pack in _installs.installed) pack.id: pack};
     final queued = {for (final job in _installs.jobs) job.request.packId};
     for (final pack in installed.values) {
-      if (pack.manifest.kind == PackKind.timing &&
-          !installed.containsKey(pack.manifest.recitationPack.id) &&
+      final recitationPack = pack.manifest.kind == PackKind.timing
+          ? pack.manifest.recitationPack.id
+          : null;
+      if (recitationPack != null &&
+          !installed.containsKey(recitationPack) &&
+          !queued.contains(recitationPack) &&
           !queued.contains(pack.id) &&
           _deleting.add(pack.id)) {
+        _asked.removeWhere((asked) => asked.$1 == pack.id);
         unawaited(
-          _installs.delete(pack.id).whenComplete(() {
-            _deleting.remove(pack.id);
+          _installs.delete(pack.id).then((result) {
+            // A delete that failed is not tried again this session.
+            if (result is Ok<void>) _deleting.remove(pack.id);
           }),
         );
       }
