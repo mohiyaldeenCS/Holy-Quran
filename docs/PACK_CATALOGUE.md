@@ -173,6 +173,11 @@ Format 2 is format 1 with these changes, and no other.
   recitation's own pack (`recitation_pack.id` equals the recitation's `pack`).
 - A timing pack is offered for download only with its recitation: it is not offered
   while the recitation's `rights_complete` is `false` (`AU-01`).
+- **In the app** (W1e) a timing pack is never a row of the resource manager and is
+  never asked for by the user. Once its recitation's pack is installed at the
+  catalogue's version, the app installs the timing pack at the catalogue's version, over
+  any connection as it installs that small pack (D-227 (2)), asking once a session; a
+  timing pack whose recitation pack is no longer installed is deleted.
 - **Install.** The installer refuses a `timing` pack whose manifest `recitation_pack.id`
   is not the `pack` of the recitation that names it in this catalogue, and refuses
   any other pack named as the pack a recitation pack is expected for. A refused
@@ -232,6 +237,13 @@ full (signature, manifest, file hash), checks that its ayat and segments are
 `counts.ayat` and `counts.segments` and that every row follows the order rules, and
 records the outcome with the integrity repository. A pack that fails serves nothing
 for the rest of the session. An ayah with no row has no word timing.
+
+The words being spoken (`SY-02`, D-221 (4)) are those of the segment of the playing
+ayah with `start_ms` ≤ the player's position in that ayah's file < `end_ms`; none
+between segments, without word timing, outside an ayah's own file (a basmala, an
+isti'adha, a silence) and once playback stops. A pause keeps them. Between the
+player's position reports the app moves them at each segment boundary, in real time
+divided by the playback speed (`SY-04`).
 
 ## Offline
 

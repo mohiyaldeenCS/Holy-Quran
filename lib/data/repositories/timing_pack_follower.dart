@@ -1,0 +1,79 @@
+import 'dart:async';
+
+import '../../domain/models/pack_manifest.dart';
+import 'catalogue_repository.dart';
+import 'pack_install_repository.dart';
+
+/// Keeps each recitation's timing pack with its recitation pack (`SY-02`,
+/// D-221 (4)): the user never asks for a timing pack, which no list shows.
+///
+/// When the catalogue names a timing pack for a listed recitation whose pack
+/// is installed at the catalogue's version, and that timing pack is not
+/// installed at the catalogue's version nor queued, it is installed over any
+/// network, as the recitation's small pack is (D-227 (2)). Each version is
+/// asked for once a session, so a refused install is not retried in a loop.
+/// A timing pack whose recitation pack is no longer installed is deleted: it
+/// serves nothing, and nothing else would delete it.
+final class TimingPackFollower {
+  TimingPackFollower({required this._catalogue, required this._installs});
+
+  final CatalogueRepository _catalogue;
+  final PackInstallRepository _installs;
+
+  final _asked = <(String, int)>{};
+  final _deleting = <String>{};
+  bool _ready = false;
+  bool _disposed = false;
+
+  /// Follows the catalogue and the installer once the installer has
+  /// started.
+  void start() {
+    _catalogue.addListener(_sync);
+    _installs.addListener(_sync);
+    unawaited(
+      _installs.started.then((_) {
+        _ready = true;
+        _sync();
+      }),
+    );
+  }
+
+  void dispose() {
+    _disposed = true;
+    _catalogue.removeListener(_sync);
+    _installs.removeListener(_sync);
+  }
+
+  void _sync() {
+    if (!_ready || _disposed) return;
+    final installed = {for (final pack in _installs.installed) pack.id: pack};
+    final queued = {for (final job in _installs.jobs) job.request.packId};
+    for (final pack in installed.values) {
+      if (pack.manifest.kind == PackKind.timing &&
+          !installed.containsKey(pack.manifest.recitationPack.id) &&
+          !queued.contains(pack.id) &&
+          _deleting.add(pack.id)) {
+        unawaited(
+          _installs.delete(pack.id).whenComplete(() {
+            _deleting.remove(pack.id);
+          }),
+        );
+      }
+    }
+    final catalogue = _catalogue.catalogue;
+    if (catalogue == null) return;
+    for (final recitation in catalogue.listedRecitations) {
+      final timingId = recitation.timingPackId;
+      final timing = timingId == null ? null : catalogue.pack(timingId);
+      final recitationPack = catalogue.pack(recitation.packId);
+      if (timing == null || recitationPack == null) continue;
+      if (installed[recitation.packId]?.version != recitationPack.version ||
+          (installed[timing.id]?.version ?? 0) >= timing.version ||
+          queued.contains(timing.id) ||
+          !_asked.add((timing.id, timing.version))) {
+        continue;
+      }
+      unawaited(_installs.install(timing.installRequest(wifiOnly: false)));
+    }
+  }
+}
