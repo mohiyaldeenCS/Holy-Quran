@@ -11,6 +11,7 @@ import '../../domain/models/quran_address.dart';
 import '../../domain/models/quran_structure.dart';
 import '../../domain/models/tafsir_book.dart';
 import '../../domain/models/tafsir_position.dart';
+import '../../domain/models/verified_pack.dart';
 import '../../utils/result.dart';
 import '../models/pack_manifest_json.dart';
 import '../services/daos/settings_dao.dart';
@@ -44,6 +45,21 @@ abstract interface class TafsirRepository implements Listenable {
   Future<Result<TafsirPosition>> positionAt(String packId, QuranAddress ayah);
 }
 
+/// The installed tafsir books that passed their checks, for the search of
+/// their passages (`TF-07`). Listeners hear of every change to the installed
+/// books, as the composition root provides it with [TafsirRepository].
+abstract interface class VerifiedTafsirBooks implements Listenable {
+  /// The installed tafsir packs that verified and are serving, in the
+  /// installer's order. A pack that fails its checks is left out, and has
+  /// been reported to the integrity repository.
+  Future<List<VerifiedPack>> verifiedBooks();
+
+  /// Stops serving the pack [failure] names, for the rest of the session, and
+  /// reports it to the integrity repository. Nothing for a pack that is not
+  /// installed or was never checked.
+  void disable(PackFailure failure);
+}
+
 /// [packId] is not an installed tafsir pack.
 final class TafsirNotInstalled implements Exception {
   const TafsirNotInstalled(this.packId);
@@ -67,7 +83,7 @@ final class TafsirNotInstalled implements Exception {
 /// for the rest of the session: every call for it fails with that failure.
 /// A new version of a pack is checked anew.
 final class LocalTafsirRepository extends ChangeNotifier
-    implements TafsirRepository {
+    implements TafsirRepository, VerifiedTafsirBooks {
   LocalTafsirRepository._(
     this._installs,
     this._integrity,
@@ -158,6 +174,30 @@ final class LocalTafsirRepository extends ChangeNotifier
         );
       });
 
+  @override
+  Future<List<VerifiedPack>> verifiedBooks() async {
+    final books = <VerifiedPack>[];
+    for (final pack in _installed) {
+      final opening = _books[pack.directory] ??= _check(pack);
+      final checked = await opening;
+      // The pack was removed, replaced or disabled meanwhile.
+      if (!identical(_books[pack.directory], opening)) continue;
+      if (checked case Ok(value: final book)) books.add(book.pack);
+    }
+    return books;
+  }
+
+  @override
+  void disable(PackFailure failure) {
+    final pack = _installedPack(failure.pack);
+    if (_disposed || pack == null) return;
+    final existing = _books[pack.directory];
+    if (existing == null) return;
+    _close(existing);
+    _books[pack.directory] = Future.value(Failure(failure));
+    _integrity.report(pack.id, IntegrityFailed(failure), version: pack.version);
+  }
+
   bool _isAyah(QuranAddress address) =>
       !address.isWord &&
       address.riwaya == _structure.riwaya &&
@@ -237,7 +277,7 @@ final class LocalTafsirRepository extends ChangeNotifier
     Result<_Book> checked;
     try {
       checked = switch (await _verifier.verify(pack.directory)) {
-        Ok(:final value) => Ok(await _open(value.directory, value.manifest)),
+        Ok(:final value) => Ok(await _open(value)),
         Failure(:final error) => Failure(error),
       };
     } on Exception catch (error) {
@@ -263,7 +303,9 @@ final class LocalTafsirRepository extends ChangeNotifier
 
   /// Checks every row of the pack on another isolate, so that decoding the
   /// whole book does not hold up the screen, then opens it for reading.
-  Future<_Book> _open(String directory, PackManifest manifest) async {
+  Future<_Book> _open(VerifiedPack pack) async {
+    final directory = pack.directory;
+    final manifest = pack.manifest;
     final id = manifest.id;
     final counts = manifest.kindCounts;
     final riwaya = _structure.riwaya;
@@ -296,6 +338,7 @@ final class LocalTafsirRepository extends ChangeNotifier
       ),
     );
     return _Book(
+      pack: pack,
       database: TafsirPackDatabase.open(
         path,
         formatVersion: formatVersion,
@@ -432,8 +475,14 @@ final class LocalTafsirRepository extends ChangeNotifier
 
 /// A pack that passed its checks this session.
 final class _Book {
-  _Book({required this.database, required this.facts, required this.units});
+  _Book({
+    required this.pack,
+    required this.database,
+    required this.facts,
+    required this.units,
+  });
 
+  final VerifiedPack pack;
   final TafsirPackDatabase database;
   final TafsirBook facts;
   final List<List<(int, int)>> units;

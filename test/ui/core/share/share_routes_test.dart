@@ -28,6 +28,7 @@ import 'package:holyquran/utils/result.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../testing/fakes/fake_app_settings_repository.dart';
+import '../../../../testing/fakes/fake_share_service.dart';
 import '../../../integrity/pack_integrity_suite.dart';
 import 'share_test_pack.dart';
 
@@ -43,14 +44,6 @@ final class _Clipboard implements ClipboardService {
     copied.add(text);
     return const Ok(null);
   }
-}
-
-final class _Share implements ShareService {
-  @override
-  Future<Result<void>> shareImage(
-    Uint8List png, {
-    required String fileName,
-  }) async => const Ok(null);
 }
 
 void main() {
@@ -73,7 +66,7 @@ void main() {
           ),
           Provider<QuranTextRepository>.value(value: pack.openRepository()),
           Provider<ClipboardService>.value(value: clipboard),
-          Provider<ShareService>.value(value: _Share()),
+          Provider<ShareService>.value(value: FakeShareService()),
         ],
         child: QuranApp(router: router),
       ),
