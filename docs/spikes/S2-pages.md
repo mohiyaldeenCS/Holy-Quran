@@ -193,3 +193,139 @@ All 6,235 digit forms lie inside a rosette.
   hafsData gives, on all 604 pages. The digit layer alone misses one (page 86).
   Line bands confirm hafsData's lines but split or miss a few, so spans should come
   from hafsData lines checked against marks, not from bands alone.
+
+# S2b Sizes of lossless encodings (D-264)
+
+Status: **measured; numbers only.** Task S2b-size of B0.3: candidate lossless
+encodings of all four layers of all 604 pages, before the `pages` pack encoding is
+frozen. Probe: `spike/pages_probe/s2b.py` with `flatten.py` and `codec.py` (standard
+library; round-trip tests on synthetic paths in `test_s2b.py`). Same inputs as S2a,
+fetched again 2026-12-14 into new directories outside the repository; size and
+SHA-256 of the zip and of hafsData matched before use. Nothing derived from the
+pages was written into the repository.
+
+## What is encoded
+
+- Each page is flattened in painting order: the page stream with every form's
+  operators in place (`Do` of a form becomes begin-form with its name, Matrix and
+  BBox, then the form's operators, then end-form; `Do` of an image carries its size,
+  bit depth, mask flag, Decode array and bytes). Then it is cut into five records:
+  the four layers (each from its `BDC` to its `EMC`) and a scaffold of the
+  operators outside every layer, holding where each layer's run belongs.
+- Path operands are integers at 0.001 pt (none was finer); every other number is
+  kept as its digits and decimal places. All fills (`k`, `cs`/`scn`, `g`), `gs`,
+  clips, `q`/`Q`, `cm`, `TL`, page 7's 8 image-mask draws and the white fills of
+  pages 50 and 77 are in the records. Nothing is rounded, merged or dropped.
+- Operators counted over the flattened pages equal S2a's table: `c` 10,366,236,
+  `m` 849,013, `l` 543,405, `y` 58,551, `v` 20,270, `h` 11,933, `re` 3,162, `f*`
+  14,500, `f` 1,939, `q`/`Q` 27,402, `cm` 15,843, `gs` 18,950, `k` 9,214, form draws
+  9,129 + image draws 8 = `Do` 9,137.
+- Every candidate decoded every record of all 604 pages and gave back the source
+  operators and operands exactly (the run stops on any difference); the layers of
+  each page join back into the page.
+- Parts: 30, cut at the first page of each juz in hafsData (`jozz`): 1–21, 22–41,
+  42–61, …, 582–604 (table below). Each record is compressed alone; a part's
+  dictionaries or shared table are built from its own pages, stored in the part and
+  counted in its size.
+- Two full runs gave the same sizes for every candidate (the second run, after
+  making (c)'s dictionary order independent of hashing, is reported). About 215 s
+  wall time each on four cores. Times below are Python CPU seconds summed over all
+  records on one core; they include compression and, for (c) and (d), building the
+  part tables.
+
+## Candidates
+
+- (a) S2a's layout: operator byte followed by its operands, coordinates as zigzag
+  varints of the difference from the previous point; zlib level 9.
+- (b) The same values split into three streams per record: operators, path
+  coordinates, other operands; zlib 9. Uncompressed: 126,132,059 bytes.
+- (c) (b) with a zlib preset dictionary per part and layer (up to 32 KB, from byte
+  pieces of 24 that recur across the part's pages; 120 dictionaries, stored
+  deflated). The scaffold has no dictionary.
+- (d) (b) where a subpath that recurs exactly (same operators, same coordinates
+  relative to its start, at least 8 numbers after the `m`) anywhere in the part is
+  stored once in a part table and referenced by index and start point; the rest
+  stays as in (b); zlib 9. 7,012 table entries over the 30 parts; 31,225 of 849,013
+  subpaths are references. Uncompressed: 119,880,437 bytes.
+- (e) (b) and (d) with xz (LZMA2, preset 9 extreme, raw stream without the xz
+  container), for comparison.
+
+## Results (bytes)
+
+| Candidate | Total | vs (d) | Page median | Page max | Encode CPU s | Decode CPU s | Decode per page, median / max s |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| (a) S2a layout, zlib 9 | 78,351,887 | +11.5 % | 129,263 | 175,180 | 22.5 | 32.8 | 0.052 / 0.089 |
+| (b) split streams, zlib 9 | 74,846,926 | +6.5 % | 123,614.5 | 167,305 | 24.1 | 32.3 | 0.051 / 0.102 |
+| (c) (b) + dictionary per part | 73,179,502 | +4.1 % | 119,379.5 | 163,708 | 58.7 | 31.8 | 0.051 / 0.097 |
+| (d) (b) + shared subpaths | 70,270,283 | 0 | 114,978.5 | 158,413 | 53.4 | 32.3 | 0.051 / 0.083 |
+| (e) (b) with xz | 56,085,245 | −20.2 % | 92,550 | 121,956 | 148.2 | 37.0 | 0.060 / 0.090 |
+| (e) (d) with xz | 52,423,404 | −25.4 % | 85,781 | 114,963 | 177.6 | 36.7 | 0.058 / 0.091 |
+
+Page sizes are the five records of a page; part tables are not shared out to pages.
+
+| Candidate | Scaffold | Ornaments | Header | Marks | Text | Part tables |
+| --- | --- | --- | --- | --- | --- | --- |
+| (a) | 16,728 | 3,869,143 | 4,823,644 | 1,309,044 | 68,333,328 | 0 |
+| (b) | 17,294 | 3,727,693 | 4,540,897 | 1,256,738 | 65,304,304 | 0 |
+| (c) | 17,294 | 3,039,517 | 3,286,814 | 1,033,152 | 65,102,301 | 700,424 |
+| (d) | 17,294 | 1,320,388 | 1,767,547 | 1,255,149 | 65,257,696 | 652,209 |
+| (e) (b) | 15,520 | 2,745,304 | 3,956,019 | 1,082,309 | 48,286,093 | 0 |
+| (e) (d) | 15,520 | 1,006,737 | 1,596,943 | 1,081,619 | 48,264,330 | 458,255 |
+
+| Part | Pages | (a) | (b) | (c) | (d) | (e) (b) | (e) (d) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1–21 | 2,396,832 | 2,291,162 | 2,217,092 | 2,153,820 | 1,721,157 | 1,611,375 |
+| 2 | 22–41 | 2,482,126 | 2,372,600 | 2,305,147 | 2,226,613 | 1,767,992 | 1,652,011 |
+| 3 | 42–61 | 2,501,316 | 2,390,564 | 2,334,802 | 2,240,133 | 1,780,594 | 1,662,507 |
+| 4 | 62–81 | 2,512,133 | 2,401,700 | 2,335,586 | 2,250,191 | 1,792,784 | 1,672,237 |
+| 5 | 82–101 | 2,474,661 | 2,365,356 | 2,290,680 | 2,217,035 | 1,769,241 | 1,651,401 |
+| 6 | 102–120 | 2,390,285 | 2,285,973 | 2,238,343 | 2,141,001 | 1,709,210 | 1,593,708 |
+| 7 | 121–141 | 2,716,578 | 2,595,990 | 2,525,517 | 2,440,175 | 1,936,292 | 1,811,742 |
+| 8 | 142–161 | 2,569,045 | 2,452,064 | 2,387,833 | 2,301,702 | 1,834,522 | 1,713,807 |
+| 9 | 162–181 | 2,528,656 | 2,416,035 | 2,348,815 | 2,262,262 | 1,808,420 | 1,684,679 |
+| 10 | 182–201 | 2,507,475 | 2,393,517 | 2,343,185 | 2,245,190 | 1,793,503 | 1,675,804 |
+| 11 | 202–221 | 2,593,474 | 2,477,666 | 2,417,017 | 2,319,609 | 1,842,953 | 1,717,098 |
+| 12 | 222–241 | 2,617,578 | 2,499,338 | 2,439,577 | 2,348,241 | 1,863,889 | 1,743,240 |
+| 13 | 242–261 | 2,570,520 | 2,454,243 | 2,411,963 | 2,300,088 | 1,840,088 | 1,716,187 |
+| 14 | 262–281 | 2,566,777 | 2,451,588 | 2,393,809 | 2,296,496 | 1,850,317 | 1,725,607 |
+| 15 | 282–301 | 2,651,793 | 2,532,256 | 2,484,197 | 2,374,559 | 1,897,724 | 1,769,355 |
+| 16 | 302–321 | 2,620,488 | 2,504,028 | 2,454,333 | 2,350,294 | 1,882,962 | 1,758,958 |
+| 17 | 322–341 | 2,534,622 | 2,419,409 | 2,360,040 | 2,256,581 | 1,829,799 | 1,699,430 |
+| 18 | 342–361 | 2,730,349 | 2,607,958 | 2,557,569 | 2,447,843 | 1,955,896 | 1,827,677 |
+| 19 | 362–381 | 2,714,197 | 2,592,959 | 2,547,599 | 2,427,935 | 1,951,725 | 1,818,645 |
+| 20 | 382–401 | 2,531,931 | 2,418,328 | 2,359,082 | 2,271,135 | 1,815,296 | 1,698,195 |
+| 21 | 402–421 | 2,615,063 | 2,498,214 | 2,453,300 | 2,344,324 | 1,877,254 | 1,751,874 |
+| 22 | 422–441 | 2,623,702 | 2,506,596 | 2,455,146 | 2,347,187 | 1,874,281 | 1,746,395 |
+| 23 | 442–461 | 2,749,407 | 2,625,531 | 2,585,488 | 2,477,081 | 1,976,347 | 1,856,270 |
+| 24 | 462–481 | 2,553,621 | 2,439,375 | 2,385,302 | 2,272,229 | 1,832,174 | 1,697,109 |
+| 25 | 482–501 | 2,696,410 | 2,574,834 | 2,516,615 | 2,413,017 | 1,929,895 | 1,800,699 |
+| 26 | 502–521 | 2,765,109 | 2,640,777 | 2,591,842 | 2,488,131 | 1,975,126 | 1,851,006 |
+| 27 | 522–541 | 2,754,695 | 2,631,262 | 2,595,693 | 2,490,767 | 1,959,544 | 1,847,086 |
+| 28 | 542–561 | 2,788,962 | 2,662,053 | 2,606,463 | 2,496,756 | 1,984,163 | 1,850,728 |
+| 29 | 562–581 | 2,796,914 | 2,671,911 | 2,624,046 | 2,527,099 | 2,008,883 | 1,893,947 |
+| 30 | 582–604 | 2,797,168 | 2,673,639 | 2,613,421 | 2,542,789 | 2,023,214 | 1,924,627 |
+| min / max | | 2,390,285 / 2,797,168 | 2,285,973 / 2,673,639 | 2,217,092 / 2,624,046 | 2,141,001 / 2,542,789 | 1,709,210 / 2,023,214 | 1,593,708 / 1,924,627 |
+
+## Against the target
+
+- Target 60,000,000 bytes or less: no zlib candidate meets it. The smallest zlib
+  layout is (d), 70,270,283 bytes (17.1 % over).
+- A codec other than zlib counts only at 15 % or more below the best zlib layout:
+  xz is 20.2 % below with (b) and 25.4 % below with (d), so both are admitted.
+- **Smallest admitted candidate: (e) with (d), shared subpaths per part with xz,
+  52,423,404 bytes** (median page 85,781, largest page 114,963, parts 1,593,708 to
+  1,924,627). It needs an LZMA2 decoder in pure Dart; that decoder's speed and size
+  are not measured here. The xz container would add a few dozen bytes per record
+  (3,020 records).
+
+## Surprises
+
+1. The text layer is 86–93 % of every candidate, and neither a dictionary
+   (−0.3 %) nor shared subpaths (−0.07 %) shrink it: exact repeats of a glyph
+   outline are rare in the text body. Most of xz's gain is in the text layer
+   (65.3 MB to 48.3 MB), from its larger window.
+2. Shared subpaths do their work in the ornaments and header layers (−65 % and
+   −61 % against (b)): the frame, rosettes and header pieces recur exactly. The
+   digit forms do not (marks −0.1 %).
+3. Page 7's image masks are FlateDecode with a `DecodeParms` that names no
+   predictor; they are kept as their decoded bytes.

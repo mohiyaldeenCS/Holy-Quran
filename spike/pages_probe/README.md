@@ -27,10 +27,13 @@ curl -L --fail -o /tmp/src/1441-mushaf-hafs-ai.zip https://qurancomplex.gov.sa/f
 python3 -I tools/release/fetch_sources.py /tmp/hafs --sources /tmp/pins/sources.json
 python3 -I spike/pages_probe/probe.py --zip /tmp/src/1441-mushaf-hafs-ai.zip \
   --hafs /tmp/hafs/kfgqpc-hafs/data/hafsData_v2-0.json --out /tmp/out/report.json
+python3 -I spike/pages_probe/s2b.py --zip /tmp/src/1441-mushaf-hafs-ai.zip \
+  --hafs /tmp/hafs/kfgqpc-hafs/data/hafsData_v2-0.json --out /tmp/out/s2b.json
 python3 -I -m unittest discover -s spike/pages_probe -p 'test_*.py'
 ```
 
-About 70 s on four cores. Output: one JSON file of counts, sizes and spreads.
+`probe.py` (S2a) takes about 70 s on four cores, `s2b.py` (S2b) about 215 s. Each
+writes one JSON file of counts, sizes, spreads and times.
 
 ## What it does
 
@@ -42,6 +45,9 @@ About 70 s on four cores. Output: one JSON file of counts, sizes and spreads.
 | `encode.py` | A lossless fixed-point encoding (numbers scaled by 10^D, path points delta-coded, zigzag varints, one byte per operator) used only to estimate size; every stream is decoded again and compared. |
 | `lines.py` | Line bands from the text layer's ink profile; nearest line slot; reading order of marks. |
 | `probe.py` | Checks the inputs, runs all pages in parallel, compares with hafsData, writes the report. |
+| `flatten.py` | S2b: one page as exact operator records in painting order (forms inlined, image masks kept), cut into a scaffold and the four layers; `join` puts them back. |
+| `codec.py` | S2b: the candidate encodings (interleaved or split streams, shared-subpath table, preset dictionary, zlib, xz) and their decoders. |
+| `s2b.py` | S2b: cuts the pages into the 30 juz parts from hafsData's `jozz`, encodes and decodes every record with every candidate (any difference stops the run), writes sizes and times. |
 
 A structure the probe was not written for is reported page by page and the run
 stops; it is never worked around silently.
