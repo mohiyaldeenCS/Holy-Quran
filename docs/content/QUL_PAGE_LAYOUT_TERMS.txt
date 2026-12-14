@@ -2,6 +2,7 @@ QUL statements for the 1421H page-mode resources (B0.3, D-243)
 
 Generated from the fetched pages by a script; every quoted value is copied
 byte for byte from the page's embedded data or text, never retyped.
+The sizes and MD5s above are QUL's statements, not measurements: nothing was downloaded, so no SHA-256 was taken.
 Fetched (UTC): 2026-12-14T08:53:19Z
 
 ========================================================================
