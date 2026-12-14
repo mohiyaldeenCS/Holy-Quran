@@ -273,6 +273,53 @@ void main() {
     expect(copied.single, contains(defaultSyntheticBook.title));
   });
 
+  tafsirTest('shares the passage with its attribution', (
+    tester,
+    fixture,
+  ) async {
+    final shared = <String>[];
+    final model = await openModel(
+      tester,
+      fixture,
+      at(fixture, 2, 1),
+      shared: shared,
+    );
+    await pumpScreen(tester, reader(model));
+
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is IconButton && widget.label == tafsirL10n.toolbarShare,
+      ),
+    );
+    await settle(tester);
+
+    expect(shared, hasLength(1));
+    expect(shared.single, contains(defaultSyntheticPassages[1].text));
+    expect(shared.single, contains(defaultSyntheticBook.title));
+    expect(shared.single, contains('Synthetic tafsir source'));
+  });
+
+  tafsirTest('offers no share where the passage is missing or no share '
+      'service is provided', (tester, fixture) async {
+    final missing = await openModel(
+      tester,
+      fixture,
+      at(fixture, 1, 4),
+      shared: [],
+    );
+    await pumpScreen(tester, reader(missing));
+    Finder share() => find.byWidgetPredicate(
+      (widget) =>
+          widget is IconButton && widget.label == tafsirL10n.toolbarShare,
+    );
+    expect(share(), findsNothing);
+
+    final unserved = await openModel(tester, fixture, at(fixture, 2, 1));
+    await pumpScreen(tester, reader(unserved));
+    expect(share(), findsNothing);
+  });
+
   tafsirTest('offers no copy for an ayah without a passage', (
     tester,
     fixture,

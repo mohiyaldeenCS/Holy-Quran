@@ -365,6 +365,10 @@
   "@searchFieldHint": {
     "description": "SearchField's placeholder and spoken name, as the identity's reference writes it."
   },
+  "searchFieldHintTafsir": "ابحث في التفاسير",
+  "@searchFieldHintTafsir": {
+    "description": "The search field's placeholder and spoken name while the tafsir mode is selected (TF-07). Wording approved by the lead under the owner's delegation, D-128 (5), D-249."
+  },
   "searchFieldClear": "مسح",
   "@searchFieldClear": {
     "description": "Spoken name of the button that clears the search field while it holds text (D-089, 5)."

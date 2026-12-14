@@ -34,6 +34,7 @@ Future<TafsirViewModel> openModel(
   TafsirFixture fixture,
   QuranAddress address, {
   List<String>? copied,
+  List<String>? shared,
   TafsirRepository? tafsirs,
   CatalogueRepository? catalogue,
   bool withPicker = true,
@@ -56,6 +57,12 @@ Future<TafsirViewModel> openModel(
         copied?.add(text);
         return const Ok(null);
       },
+      shareText: shared == null
+          ? null
+          : (text) async {
+              shared.add(text);
+              return const Ok(null);
+            },
       withPicker: withPicker,
     );
     bool ready() =>
