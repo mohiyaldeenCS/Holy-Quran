@@ -136,7 +136,8 @@ Builds the pre-release APK with the pack named by the pin bundled (`hafs-kfgqpc`
 2). `OUT` must be missing or empty and outside
 the repository. The lead runs it with `dispatch_release`: script `apk.sh`, tag
 `apk-<apk_version>`, pre-release (the tag follows `apk_version` from the pin; today `apk-0.3.0`). It writes into
-`OUT` exactly `holyquran-<version>.apk` and `holyquran-<version>.apk.sha256` (no
+`OUT` exactly `holyquran-<version>.apk`, `holyquran-<version>.apk.sha256` and
+`holyquran-<version>.size.json` (the size check, below; no
 `to-sign.txt`: nothing in it is signed by the publish job). The pack, its font
 and the KFGQPC zip are never written to `OUT`; the script refuses them.
 
@@ -194,23 +195,74 @@ K1 is done (D-212). The script relies on two things it provided:
 8. `flutter build apk --release --dart-define=HOLYQURAN_BASE_PACK=hafs-kfgqpc/1`.
 9. `apk_pack.py check-apk`: the APK holds the four pack files, byte for byte, and no
    other pack asset. Then the checkout is restored.
-10. `apk_pack.py collect` writes the two files into `OUT`; `check-out` refuses
+10. The size check (NF-06, below): `apk_size.py fetch-catalogue`, then `apk_size.py measure`.
+11. `apk_pack.py collect` writes the three files into `OUT`; `check-out` refuses
     anything else, any `.ttf`, `.zip`, `.sqlite` or `manifest.json`.
 
 The script stops at the first failure with its reason and empties `OUT`; the work
 folder (`mktemp -d`, never inside the repository) is always removed.
 
-`APK_DRY_RUN=<folder>` runs steps 2, 3 (from `release/`), 4 (from `src/`), 5, 6, 9
-and 10 on synthetic files, skipping the unit tests, the network, the integrity suite
+`APK_DRY_RUN=<folder>` runs steps 2, 3 (from `release/`), 4 (from `src/`), 5, 6, 9,
+10 (from `catalogue.json` and `size_targets.json`, signature not checked) and 11 on
+synthetic files, skipping the unit tests, the network, the integrity suite
 and the build. The folder holds `base_pack.json`, `release/`, `src/`,
-`app/pubspec.yaml` and `app.apk`; the dry run edits `app/`, never the repository's
+`app/pubspec.yaml`, `app.apk`, `catalogue.json` and `size_targets.json`; the dry run edits `app/`, never the repository's
 `pubspec.yaml` or `assets/`. `tests/apk_support.py` makes such a folder with a
 throwaway Ed25519 key (`openssl`).
+
+### The size check (NF-06)
+
+NF-06 gives 60 MB for «حجم تنزيل التطبيق الأساسي» as a **target**, to be fixed after the
+Phase 0 measurement (D-247). `size_targets.json` holds it twice, one for each figure kind,
+both `60000000` (decimal megabytes). The check never stops a release for size: a figure over
+its target is printed as a `WARNING:` line (naming `NF-06`) and recorded as
+`over_target: true`; a test APK still publishes. What stops it is an APK that cannot be
+measured (not a zip). A catalogue that is missing, unreachable, badly signed, unreadable or
+lacking a field does not stop it: a `WARNING:` names the cause, and the size file holds the APK
+and per-ABI figures with `base_download: null` and a short `base_download_error`; base-download
+figures are never taken from an unverified catalogue.
+The file is reviewed like code; there is no environment override.
+
+- **The APK's size** is the byte size of the built (universal) file.
+- **The base download** is what a new user fetches before first reading: the APK, plus the
+  packs the app installs by itself before the user chooses anything (D-227): the *default
+  recitation*, which is the first recitation of the catalogue (`catalogue-2`) whose
+  `rights_complete` is true, its signed recitation pack, and its timing pack when it has
+  one (D-242 (2)). A pack counts as its manifest's bytes plus its data files' bytes as the
+  catalogue states them; the 64-byte signature is left out. The first-use tafsir
+  (`role: first-use-tafsir`, TF-06) is fetched only when the user opens a tafsir, after first
+  reading: it is reported in the file beside the base download and not added to it.
+- **Per ABI (an estimate).** The universal APK holds every ABI's native libraries; a store
+  delivers one. For `arm64-v8a` and `armeabi-v7a` the script sums the compressed sizes of
+  all entries except the other ABIs' `lib/<abi>/` ones, plus the zip overhead (local header,
+  central record, end record). It is not a built split APK, and the JSON says so. The base
+  download per ABI is that figure plus the same packs.
+- **The catalogue** is downloaded from the Release `catalogue-2` with `catalogue.json.sig`
+  and the Release's key; the key must be one in `lib/config/signing_keys.dart` and the
+  signature must verify.
+- **`holyquran-<version>.size.json`** is published with the APK:
+
+```
+{"format": "holyquran-apk-size", "format_version": 2, "apk_version": "0.3.0",
+ "catalogue_date": "YYYY-MM-DD",
+ "apk": FIGURE, "base_download": FIGURE,
+ "per_abi_estimate": {"note": "estimate: ...",
+   "abis": {"arm64-v8a": {"apk": FIGURE, "base_download": FIGURE}, "armeabi-v7a": {...}}},
+ "components": [{"role": "apk" | "recitation-pack" | "timing-pack", "id", "kind", "version", "bytes"}],
+ "first_use_tafsir": {same shape} | null}
+FIGURE = {"bytes": N, "target_bytes": N, "over_target": true | false}
+```
+
+  Keys are sorted, so the same inputs give the same bytes. It is not signed (the APK's own
+  checksum is not either); it is a report, not a trust anchor.
+
+Code: `apk_size.py`; tests: `tests/test_apk_size.py` (synthetic catalogues, targets, the per-ABI estimate on synthetic zips, the signed
+fetch from a local server) and the size cases of `tests/test_apk_script.py`.
 
 Tests (no network beyond a local HTTP server): `tests/test_apk_pack.py` (the pin, the
 pubspec helper, the Release checks, the download, the assembled pack, the APK and the
 `OUT` allow-list) and `tests/test_apk_script.py` (the whole script on the synthetic
-folder: exactly the two files, same bytes twice, `pubspec.yaml` and the pack folder
+folder: exactly the three files, same bytes twice, `pubspec.yaml` and the pack folder
 back as before, each refusal leaves `OUT` empty).
 
 ## Recitation packs and the catalogue (A2, AU-13, D-167, D-203 (9), D-211, D-213)

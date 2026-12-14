@@ -111,7 +111,9 @@ final class PlayerSpokenRangeRepository extends ChangeNotifier
     };
     if (listEquals(segments, _segments)) return;
     _segments = segments;
-    _place(_at);
+    // A first read verifies the whole pack and may take hundreds of ms: the
+    // player has moved on meanwhile.
+    _place(_playedTo());
   }
 
   /// Places the range at [position] and, while the player moves, sets the

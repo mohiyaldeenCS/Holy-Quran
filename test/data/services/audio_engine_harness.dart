@@ -120,6 +120,15 @@ final class _FakePlayer extends Fake implements AudioPlayer {
   Stream<Duration?> get durationStream => const Stream.empty();
 
   @override
+  PlaybackEvent playbackEvent = PlaybackEvent();
+
+  /// The platform reports the length of the track at [index] of its
+  /// playlist, as just_audio's playback event carries it.
+  void reportLength(int index, Duration duration) => _playbackEvents.add(
+    playbackEvent = PlaybackEvent(currentIndex: index, duration: duration),
+  );
+
+  @override
   Stream<Duration> createPositionStream({
     int steps = 800,
     Duration minPeriod = const Duration(milliseconds: 200),
@@ -616,9 +625,9 @@ final class _SpyEngine implements AudioEngineService {
   Future<void> setVolume(double volume) => _inner.setVolume(volume);
 
   @override
-  Future<void> seek(Duration position) {
+  Future<void> seek(Duration position, {required int track}) {
     onSeek?.call();
-    return _inner.seek(position);
+    return _inner.seek(position, track: track);
   }
 
   @override
@@ -771,6 +780,13 @@ final class _Race {
     }
   }
 
+  /// The player reports the length of the track the repository is at, if
+  /// it holds it, so that a seek there may apply (D-245).
+  void _reportLength() {
+    final at = player.names.indexOf(_segmentName ?? '');
+    if (at >= 0) player.reportLength(at, const Duration(seconds: 5));
+  }
+
   bool can(String step) => switch (step) {
     'end' => player.audible != null,
     'see' => player.hasUnseen,
@@ -830,6 +846,8 @@ final class _Race {
       case 'resume':
         unawaited(repository.resume());
       case 'seek':
+        _reportLength();
+        await _flush();
         unawaited(repository.seek(const Duration(seconds: 1)));
       case 'play':
         _replayed = true;
