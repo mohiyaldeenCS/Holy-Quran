@@ -1,14 +1,22 @@
 import 'edition_map.dart';
 
-enum PackKind { text, tafsir, recitation }
+enum PackKind { text, tafsir, recitation, timing }
 
 enum TrustGrade { a, b, c }
 
 /// What a pack takes from a source: its text, its edition's divisions, the
 /// search forms of its words, a tafsir book or a recitation. A [witness] is a
 /// source the build compared the text with (format 3); none of its text is
-/// stored.
-enum SourceRole { text, editionMap, witness, searchForms, tafsir, recitation }
+/// stored. [timing] is the word times of a timing pack (format 4).
+enum SourceRole {
+  text,
+  editionMap,
+  witness,
+  searchForms,
+  tafsir,
+  recitation,
+  timing,
+}
 
 /// A pack's `manifest.json` (docs/CONTENT_PACKS.md). Dates are kept as the
 /// manifest writes them, `YYYY-MM-DD`.
@@ -17,6 +25,9 @@ enum SourceRole { text, editionMap, witness, searchForms, tafsir, recitation }
 /// only: a text manifest has all of them, any other none, and reading one
 /// of another kind's manifest is a [StateError]. [kindCounts] holds the
 /// counts of every kind.
+///
+/// [recitationPack] and [textPack] belong to a timing pack only, as the
+/// others belong to a text pack: a timing manifest has both, any other none.
 final class PackManifest {
   PackManifest({
     required this.formatVersion,
@@ -30,6 +41,8 @@ final class PackManifest {
     required List<PackSource> sources,
     required List<PackFile> files,
     Map<int, String>? surahSha256,
+    TimingRecitationRef? recitationPack,
+    TimingTextRef? textPack,
     required PackKindCounts counts,
     required List<PackReview> reviews,
   }) : changelog = List.unmodifiable(changelog),
@@ -40,16 +53,23 @@ final class PackManifest {
        _surahSha256 = surahSha256 == null
            ? null
            : Map.unmodifiable(surahSha256),
+       _recitationPack = recitationPack,
+       _textPack = textPack,
        kindCounts = counts,
        reviews = List.unmodifiable(reviews) {
     final textFields = [edition, font, surahSha256];
+    final timingFields = [recitationPack, textPack];
     final matches = switch ((kind, counts)) {
-      (PackKind.text, PackCounts()) => !textFields.contains(null),
+      (PackKind.text, PackCounts()) =>
+        !textFields.contains(null) &&
+            timingFields.every((field) => field == null),
       (PackKind.tafsir, TafsirCounts()) ||
-      (
-        PackKind.recitation,
-        RecitationCounts(),
-      ) => textFields.every((field) => field == null),
+      (PackKind.recitation, RecitationCounts()) =>
+        textFields.every((field) => field == null) &&
+            timingFields.every((field) => field == null),
+      (PackKind.timing, TimingCounts()) =>
+        textFields.every((field) => field == null) &&
+            !timingFields.contains(null),
       _ => false,
     };
     if (!matches) {
@@ -70,6 +90,8 @@ final class PackManifest {
   final List<PackSource> sources;
   final List<PackFile> files;
   final Map<int, String>? _surahSha256;
+  final TimingRecitationRef? _recitationPack;
+  final TimingTextRef? _textPack;
   final PackKindCounts kindCounts;
   final List<PackReview> reviews;
 
@@ -78,6 +100,13 @@ final class PackManifest {
   PackFont get font => _font ?? _notText('font');
 
   Map<int, String> get surahSha256 => _surahSha256 ?? _notText('surahSha256');
+
+  /// The recitation pack a timing pack times.
+  TimingRecitationRef get recitationPack =>
+      _recitationPack ?? _notText('recitationPack');
+
+  /// The text pack whose words a timing pack numbers.
+  TimingTextRef get textPack => _textPack ?? _notText('textPack');
 
   PackCounts get counts => switch (kindCounts) {
     final PackCounts counts => counts,
@@ -239,6 +268,35 @@ final class RecitationCounts extends PackKindCounts {
   const RecitationCounts({required this.files});
 
   final int files;
+}
+
+final class TimingCounts extends PackKindCounts {
+  const TimingCounts({required this.ayat, required this.segments});
+
+  /// The ayat that have a segment.
+  final int ayat;
+
+  /// The rows of `segment`.
+  final int segments;
+}
+
+/// The recitation pack a timing pack names (format 4): its times are from the
+/// start of that pack's ayah files.
+final class TimingRecitationRef {
+  const TimingRecitationRef({required this.id, required this.version});
+
+  final String id;
+  final int version;
+}
+
+/// The text pack a timing pack names (format 4): the words of its segments
+/// are words of that pack, bound to it by its [surahSha256] digests.
+final class TimingTextRef {
+  TimingTextRef({required this.id, required Map<int, String> surahSha256})
+    : surahSha256 = Map.unmodifiable(surahSha256);
+
+  final String id;
+  final Map<int, String> surahSha256;
 }
 
 final class PackReview {

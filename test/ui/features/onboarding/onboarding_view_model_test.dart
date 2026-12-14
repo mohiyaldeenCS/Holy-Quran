@@ -7,6 +7,7 @@ import 'package:holyquran/ui/features/onboarding/view_models/setup_step.dart';
 import 'package:holyquran/utils/result.dart';
 
 import '../../../../testing/fakes/fake_app_settings_repository.dart';
+import '../../../../testing/fakes/fake_chosen_recitation_repository.dart';
 import 'onboarding_fixture.dart';
 
 final class _Step implements SetupStep {
@@ -32,11 +33,15 @@ void main() {
     for (final step in steps) step.kind,
   ];
 
-  OnboardingViewModel open({List<CatalogueRecitation> recitations = const []}) {
+  OnboardingViewModel open({
+    List<CatalogueRecitation> recitations = const [],
+    FakeChosenRecitationRepository? chosen,
+  }) {
     final viewModel = OnboardingViewModel(
       settings: settings,
       steps: setupSteps(settings, recitations: recitations),
-      recitations: recitations,
+      chosen:
+          chosen ?? FakeChosenRecitationRepository(recitations: recitations),
     );
     addTearDown(viewModel.dispose);
     return viewModel;
@@ -110,17 +115,81 @@ void main() {
     expect(viewModel.finished, isTrue);
   });
 
-  test('no recitation is chosen until the user chooses one', () {
+  test('the first listed recitation is selected without a tap, and a tap '
+      'selects another (D-224)', () {
     final [first, second] = twoReadyRecitations();
     final viewModel = open(recitations: [first, second]);
     var notified = 0;
     viewModel.addListener(() => notified++);
 
-    expect(viewModel.recitation, isNull);
+    expect(viewModel.recitation, same(first));
     viewModel.selectRecitation(second);
 
     expect(viewModel.recitation, same(second));
     expect(notified, 1);
+  });
+
+  test('passing the recitation step stores the recitation selected '
+      '(AU-01, D-224)', () async {
+    final [first, second] = twoReadyRecitations();
+    final chosen = FakeChosenRecitationRepository(recitations: [first, second]);
+    final viewModel = open(recitations: [first, second], chosen: chosen);
+    await viewModel.next();
+    await viewModel.next();
+    viewModel.selectRecitation(second);
+
+    await viewModel.next();
+
+    expect(chosen.calls, [('choose', second.id)]);
+    expect(chosen.chosenId, second.id);
+    expect(viewModel.finished, isTrue);
+  });
+
+  test('a choice that cannot be stored does not hold the setup back', () async {
+    final recitations = twoReadyRecitations();
+    final chosen = FakeChosenRecitationRepository(recitations: recitations)
+      ..chooses = (_) => Failure(Exception('synthetic'));
+    final viewModel = open(recitations: recitations, chosen: chosen);
+    await viewModel.next();
+    await viewModel.next();
+
+    await viewModel.next();
+
+    expect(chosen.calls, [('choose', recitations.first.id)]);
+    expect(settings.levelChosen, isTrue);
+    expect(viewModel.finished, isTrue);
+  });
+
+  test('recitations that arrive after the setup opened add the recitation '
+      'step last, and the catalogue is asked for (D-224)', () async {
+    final chosen = FakeChosenRecitationRepository();
+    final viewModel = open(chosen: chosen);
+    expect(chosen.calls, [('refresh', null)]);
+    await viewModel.next();
+    expect(viewModel.onLastStep, isTrue);
+
+    chosen.recitations = twoReadyRecitations();
+
+    expect(viewModel.step?.kind, SetupStepKind.level);
+    expect(viewModel.onLastStep, isFalse);
+    await viewModel.next();
+    expect(viewModel.step?.kind, SetupStepKind.recitation);
+    expect(viewModel.recitation, same(chosen.recitations.first));
+    expect(settings.levelChosen, isFalse);
+    await viewModel.next();
+
+    expect(settings.levelChosen, isTrue);
+    expect(viewModel.finished, isTrue);
+  });
+
+  test('recitations that arrive after the setup is finished add nothing', () {
+    settings.levelChosen = true;
+    final chosen = FakeChosenRecitationRepository();
+    final viewModel = open(chosen: chosen);
+
+    chosen.recitations = twoReadyRecitations();
+
+    expect(viewModel.finished, isTrue);
   });
 
   test('a setup left midway starts again whole', () async {

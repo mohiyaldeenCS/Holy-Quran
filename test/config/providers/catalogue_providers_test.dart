@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/config/dependencies.dart';
 import 'package:holyquran/config/providers/catalogue_providers.dart';
 import 'package:holyquran/data/repositories/catalogue_repository.dart';
+import 'package:holyquran/data/repositories/chosen_recitation_repository.dart';
 import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/data/repositories/pack_install_repository.dart';
 import 'package:holyquran/data/repositories/pack_integrity_repository.dart';
@@ -54,9 +55,15 @@ void main() {
 
   tearDown(() => messenger.allMessagesHandler = null);
 
-  test('the area provides the catalogue over the configured address', () async {
+  test('the area provides the catalogue over the configured address and '
+      'fetches it at start (D-224)', () async {
     final providers = await buildDependencies(areas: [catalogueProviders]);
     expect(providers, hasLength(1));
+
+    // The refresh first reads the copy kept in application support; here
+    // that fails without a plugin, and the fetch fails in the test client.
+    await pumpEventQueue();
+    expect(messages, contains('plugins.flutter.io/path_provider'));
   });
 
   test('the catalogue builds without touching a plugin', () async {
@@ -164,14 +171,26 @@ void main() {
       expect(messages, isEmpty);
     });
 
+    test('provides the recitation played with over the download settings, '
+        'and none without them', () async {
+      final chosen = (await over(settings: true))
+          .read<ChosenRecitationRepository>();
+
+      expect(chosen, isA<LocalChosenRecitationRepository>());
+      expect(chosen.current?.id, 'synthetic-listed');
+      expect((await over()).tryRead<ChosenRecitationRepository>(), isNull);
+      expect(messages, isEmpty);
+    });
+
     test(
       'provides nothing while the catalogue or the integrity is missing',
       () async {
         for (final dependencies in [
-          await over(catalogue: false),
-          await over(integrity: false),
+          await over(catalogue: false, settings: true),
+          await over(integrity: false, settings: true),
         ]) {
           expect(dependencies.tryRead<RecitationRepository>(), isNull);
+          expect(dependencies.tryRead<ChosenRecitationRepository>(), isNull);
         }
       },
     );

@@ -223,8 +223,11 @@ final class FakeRecitationDownloadRepository extends ChangeNotifier
 /// that cannot be written does: nothing is stored and nobody is told of a
 /// change.
 final class FlakyDownloadSettings extends DownloadSettingsRepository {
-  FlakyDownloadSettings({this.wifiOnly = true, Map<String, int>? qualities})
-    : _qualities = {...?qualities};
+  FlakyDownloadSettings({
+    this.wifiOnly = true,
+    this.recitationId,
+    Map<String, int>? qualities,
+  }) : _qualities = {...?qualities};
 
   bool failing = true;
 
@@ -233,6 +236,8 @@ final class FlakyDownloadSettings extends DownloadSettingsRepository {
 
   @override
   bool wifiOnly;
+  @override
+  String? recitationId;
   final Map<String, int> _qualities;
 
   @override
@@ -252,6 +257,15 @@ final class FlakyDownloadSettings extends DownloadSettingsRepository {
     await hold;
     if (failing) return Failure(Exception('synthetic'));
     _qualities[recitationId] = kbps;
+    notifyListeners();
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<void>> setRecitation(String recitationId) async {
+    await hold;
+    if (failing) return Failure(Exception('synthetic'));
+    this.recitationId = recitationId;
     notifyListeners();
     return const Ok(null);
   }

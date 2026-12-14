@@ -22,6 +22,7 @@ void main() {
 
       expect(settings.wifiOnly, isTrue);
       expect(settings.qualityOf('synthetic-listed'), isNull);
+      expect(settings.recitationId, isNull);
     },
   );
 
@@ -36,16 +37,18 @@ void main() {
         await first.setWifiOnly(false),
         await first.setQuality('synthetic-listed', 64),
         await first.setQuality('synthetic-other', 128),
+        await first.setRecitation('synthetic-listed'),
       ];
 
       expect(results, everyElement(isA<Ok<void>>()));
-      expect(notified, 3);
+      expect(notified, 4);
       final second = await LocalDownloadSettingsRepository.load(
         SettingsDao(db),
       );
       expect(second.wifiOnly, isFalse);
       expect(second.qualityOf('synthetic-listed'), 64);
       expect(second.qualityOf('synthetic-other'), 128);
+      expect(second.recitationId, 'synthetic-listed');
     },
   );
 
@@ -58,7 +61,24 @@ void main() {
 
     expect(await settings.setWifiOnly(false), isA<Failure<void>>());
     expect(settings.wifiOnly, isTrue);
+    expect(
+      await settings.setRecitation('synthetic-listed'),
+      isA<Failure<void>>(),
+    );
+    expect(settings.recitationId, isNull);
     expect(notified, 0);
+  });
+
+  test('the recitation chosen in memory is notified', () async {
+    final settings = InMemoryDownloadSettingsRepository();
+    addTearDown(settings.dispose);
+    var notified = 0;
+    settings.addListener(() => notified++);
+
+    expect(await settings.setRecitation('synthetic-listed'), isA<Ok<void>>());
+
+    expect(settings.recitationId, 'synthetic-listed');
+    expect(notified, 1);
   });
 }
 

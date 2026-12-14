@@ -190,8 +190,8 @@ void main() {
       expect(parse(edited((json) => json.remove('format'))), unreadable);
     });
 
-    test('a version other than 1, 2 and 3 is unsupported', () {
-      for (final version in [0, 4, 100, -1]) {
+    test('a version other than 1 to 4 is unsupported', () {
+      for (final version in [0, 5, 100, -1]) {
         expect(
           parse(edited((json) => json['format_version'] = version)),
           unsupported(version),
@@ -222,12 +222,12 @@ void main() {
       expect(
         parse(
           edited((json) {
-            json['format_version'] = 4;
+            json['format_version'] = 5;
             json['new_field'] = 1;
             json.remove('reviews');
           }),
         ),
-        unsupported(4),
+        unsupported(5),
       );
     });
   });

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'package:holyquran/data/repositories/chosen_recitation_repository.dart';
 import 'package:holyquran/data/repositories/note_repository.dart';
 import 'package:holyquran/data/repositories/pack_integrity_repository.dart';
 import 'package:holyquran/data/repositories/player_repository.dart';
@@ -17,7 +18,7 @@ import 'package:holyquran/utils/result.dart';
 /// tafsir, the user's notes on it and the way to play from it. A section
 /// whose data is not there is not offered: [tafsir] is shown only while one
 /// is installed, [notesAvailable] says whether notes can be read, and
-/// [canPlay] whether the player holds a plan to play the ayah with.
+/// [canPlay] whether there is a recitation to play the ayah with.
 ///
 /// The ayah is read as the model is made. A change in the pack's integrity
 /// is heard, and the sheet closes when the pack no longer serves the ayah.
@@ -31,12 +32,14 @@ final class AyahSheetViewModel extends ChangeNotifier {
     required this._notes,
     required this._player,
     this._integrity,
+    this._chosen,
   }) : address = address.ayahAddress,
        tafsir = AyahTafsir(ayah: address.ayahAddress, tafsirs: tafsirs) {
     _couldPlay = canPlay;
     _integrity?.addListener(_onIntegrity);
     _notes?.addListener(_onNotes);
     _player?.addListener(_onPlayer);
+    _chosen?.addListener(_onPlayer);
     tafsir.addListener(notifyListeners);
     unawaited(tafsir.load());
     unawaited(_load());
@@ -49,6 +52,7 @@ final class AyahSheetViewModel extends ChangeNotifier {
   final NoteRepository? _notes;
   final PlayerRepository? _player;
   final PackIntegrityRepository? _integrity;
+  final ChosenRecitationRepository? _chosen;
 
   /// The tafsir section's passage.
   final AyahTafsir tafsir;
@@ -80,12 +84,15 @@ final class AyahSheetViewModel extends ChangeNotifier {
   /// The notes on the ayah, older first; none while unread or unreadable.
   List<Note> get notes => _noteList;
 
-  /// Whether the player holds a plan, which the play options need to play
-  /// from the ayah with the recitation, repeat and silence in use.
-  bool get canPlay => _player?.state.plan != null;
+  /// Whether the play options have a recitation to play from the ayah with:
+  /// the app's current one (D-224) or the plan's.
+  bool get canPlay => switch (_player) {
+    final player? => player.state.plan != null || _chosen?.current != null,
+    null => false,
+  };
 
-  // The player notifies on every position tick; only a plan appearing or
-  // going changes what the sheet shows.
+  // The player notifies on every position tick; only a recitation appearing
+  // or going changes what the sheet shows.
   void _onPlayer() {
     final canPlay = this.canPlay;
     if (canPlay == _couldPlay) return;
@@ -138,6 +145,7 @@ final class AyahSheetViewModel extends ChangeNotifier {
     _integrity?.removeListener(_onIntegrity);
     _notes?.removeListener(_onNotes);
     _player?.removeListener(_onPlayer);
+    _chosen?.removeListener(_onPlayer);
     tafsir
       ..removeListener(notifyListeners)
       ..dispose();

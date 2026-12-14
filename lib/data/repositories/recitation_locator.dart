@@ -1,6 +1,7 @@
 import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/data/repositories/player_repository.dart';
 import 'package:holyquran/data/repositories/recitation_repository.dart';
+import 'package:holyquran/domain/models/catalogue_entry.dart';
 import 'package:holyquran/domain/models/playback_segment.dart';
 import 'package:holyquran/utils/result.dart';
 
@@ -9,16 +10,36 @@ import 'package:holyquran/utils/result.dart';
 /// offers; a file of that quality is played from the device when it is
 /// there. Failing that, any other quality of it that is on the device whole
 /// is played, since the user downloaded it; and only when none is, the
-/// chosen quality is streamed. A reciter's own basmala or isti'adha file is
-/// not served by [RecitationRepository] yet, so those segments find none.
+/// chosen quality is streamed. A recitation whose pack is not installed yet
+/// is given once to [prepare], when there is one, and looked up again once
+/// its pack is (D-224). A reciter's own basmala or isti'adha file is not
+/// served by [RecitationRepository] yet, so those segments find none.
 RecitationFileLocator recitationLocator({
   required RecitationRepository recitations,
   required DownloadSettingsRepository settings,
+  Future<Result<void>> Function(String recitationId)? prepare,
 }) => (recitation, source) async {
   final listed = recitations.recitations
       .where((r) => r.id == recitation.id)
       .firstOrNull;
   if (listed == null) return null;
+  final (found, :notInstalled) = await _locate(
+    recitations,
+    settings,
+    listed,
+    source,
+  );
+  if (found != null || !notInstalled || prepare == null) return found;
+  if (await prepare(listed.id) is! Ok<void>) return null;
+  return (await _locate(recitations, settings, listed, source)).$1;
+};
+
+Future<(LocatedAudio?, {bool notInstalled})> _locate(
+  RecitationRepository recitations,
+  DownloadSettingsRepository settings,
+  CatalogueRecitation listed,
+  PlaybackSource source,
+) async {
   final chosen = settings.qualityOf(listed.id);
   final first = chosen != null && listed.qualities.contains(chosen)
       ? chosen
@@ -28,6 +49,7 @@ RecitationFileLocator recitationLocator({
     ...listed.qualities.reversed.where((quality) => quality != first),
   ];
   RecitationAudio? streamed;
+  var notInstalled = false;
   for (final quality in order) {
     final result = switch (source) {
       AyahFile(:final ayah) => await recitations.ayahFile(
@@ -41,14 +63,19 @@ RecitationFileLocator recitationLocator({
     };
     switch (result) {
       case null:
-        return null;
+        return (null, notInstalled: false);
       case Ok(:final value) when value.local:
-        return (uri: value.uri, streamed: false);
+        return ((uri: value.uri, streamed: false), notInstalled: false);
       case Ok(:final value):
         streamed ??= value;
+      case Failure(error: RecitationPackNotInstalled()):
+        notInstalled = true;
       case Failure():
         break;
     }
   }
-  return streamed == null ? null : (uri: streamed.uri, streamed: true);
-};
+  return (
+    streamed == null ? null : (uri: streamed.uri, streamed: true),
+    notInstalled: notInstalled,
+  );
+}

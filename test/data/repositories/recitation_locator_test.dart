@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/data/repositories/download_settings_repository.dart';
+import 'package:holyquran/data/repositories/player_repository.dart';
 import 'package:holyquran/data/repositories/recitation_locator.dart';
 import 'package:holyquran/data/repositories/recitation_repository.dart';
 import 'package:holyquran/domain/models/playback_segment.dart';
@@ -102,6 +103,75 @@ void main() {
     recitations.answers = (id, _, _, _) => Failure(RecitationNotListed(id));
 
     expect(await locate(), isNull);
+  });
+
+  group('a recitation whose pack is not installed', () {
+    late bool installed;
+    late List<String> prepared;
+
+    setUp(() {
+      installed = false;
+      prepared = [];
+      recitations.answers = (id, surah, ayah, quality) => installed
+          ? Ok(_audio(quality, local: false))
+          : Failure(RecitationPackNotInstalled(id, 'synthetic-recitation'));
+    });
+
+    Future<LocatedAudio?> locateWith(Result<void> Function() outcome) {
+      final recitation = recitations.recitations.first.recitation;
+      return recitationLocator(
+        recitations: recitations,
+        settings: settings,
+        prepare: (id) async {
+          prepared.add(id);
+          final result = outcome();
+          if (result is Ok<void>) installed = true;
+          return result;
+        },
+      )(recitation, AyahFile(_ayah));
+    }
+
+    test('has its pack prepared once, then streams', () async {
+      final found = await locateWith(() => const Ok(null));
+
+      expect(prepared, [_id]);
+      expect(found?.uri, Uri.parse('https://example.invalid/q128'));
+      expect(found?.streamed, isTrue);
+    });
+
+    test('finds nothing when its pack cannot be prepared', () async {
+      final found = await locateWith(() => Failure(Exception('synthetic')));
+
+      expect(prepared, [_id]);
+      expect(found, isNull);
+    });
+
+    test('finds nothing without a way to prepare it', () async {
+      final recitation = recitations.recitations.first.recitation;
+
+      expect(
+        await recitationLocator(recitations: recitations, settings: settings)(
+          recitation,
+          AyahFile(_ayah),
+        ),
+        isNull,
+      );
+    });
+  });
+
+  test('prepares nothing for a recitation whose pack is installed', () async {
+    var prepared = 0;
+    final recitation = recitations.recitations.first.recitation;
+    await recitationLocator(
+      recitations: recitations,
+      settings: settings,
+      prepare: (_) async {
+        prepared++;
+        return const Ok(null);
+      },
+    )(recitation, AyahFile(_ayah));
+
+    expect(prepared, 0);
   });
 
   test(

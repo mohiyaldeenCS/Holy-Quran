@@ -8,6 +8,7 @@ import 'package:holyquran/routing/route_table.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/ui/core/l10n/arabic_digits.dart';
 import 'package:holyquran/ui/core/l10n/speed_label.dart';
+import 'package:holyquran/ui/core/metrics/index_metrics.dart';
 import 'package:holyquran/ui/core/metrics/player_metrics.dart';
 import 'package:holyquran/ui/core/theme/theme_context.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
@@ -15,24 +16,30 @@ import 'package:holyquran/ui/core/widgets/icon_button.dart';
 import 'package:holyquran/ui/core/widgets/icon_paths.g.dart';
 import 'package:holyquran/ui/core/widgets/player_panel.dart';
 import 'package:holyquran/ui/core/widgets/recitation_card.dart';
+import 'package:holyquran/ui/core/widgets/surah_list_item.dart';
 import 'package:holyquran/ui/core/widgets/surah_name.dart';
+import 'package:holyquran/ui/features/listen/view_models/listen_surahs_view_model.dart';
 import 'package:holyquran/ui/features/listen/view_models/player_view_model.dart';
 
 /// The full player (`AU-05`, `AU-06`), the listen screen of the Screens2
 /// board: the header with the queue, the reciter card with «تغيير», the
-/// surah and ayah heard, and the emerald [PlayerPanel]. With no
-/// [viewModel], or nothing played yet, only the header and «تغيير» remain.
+/// surah and ayah heard, and the emerald [PlayerPanel]. The card names the
+/// plan's recitation, or before any plan the app's current one; the surahs
+/// follow, each played with it on a tap (D-224), below the panel when a
+/// plan is loaded. With no [viewModel], or nothing played yet, only the
+/// header, the card with «تغيير» and the surahs remain.
 class PlayerScreen extends StatelessWidget {
-  const PlayerScreen({required this.viewModel, super.key});
+  const PlayerScreen({required this.viewModel, this.surahs, super.key});
 
   final PlayerViewModel? viewModel;
+  final ListenSurahsViewModel? surahs;
 
   @override
   Widget build(BuildContext context) {
     final viewModel = this.viewModel;
     if (viewModel == null) return _layout(context, null);
     return ListenableBuilder(
-      listenable: viewModel,
+      listenable: Listenable.merge([viewModel, surahs]),
       builder: (context, _) => _layout(context, viewModel),
     );
   }
@@ -43,6 +50,8 @@ class PlayerScreen extends StatelessWidget {
     final surah = player?.surah;
     final ayah = player?.ayah;
     final page = player?.page;
+    final hasPlan = player?.hasPlan ?? false;
+    final surahs = this.surahs;
     return SafeArea(
       bottom: false,
       child: CustomScrollView(
@@ -86,8 +95,8 @@ class PlayerScreen extends StatelessWidget {
                 spacing: AppSpacing.space3,
                 children: [
                   RecitationCard(
-                    reciter: player?.reciter,
-                    details: player?.style,
+                    reciter: hasPlan ? player?.reciter : surahs?.reciter,
+                    details: hasPlan ? player?.style : surahs?.style,
                     onChange: () => context.go(Routes.recitations),
                   ),
                   if (surah != null)
@@ -136,7 +145,7 @@ class PlayerScreen extends StatelessWidget {
               ),
             ),
           ),
-          if (player != null && player.hasPlan)
+          if (player != null && hasPlan)
             SliverFillRemaining(
               hasScrollBody: false,
               child: Align(
@@ -144,7 +153,30 @@ class PlayerScreen extends StatelessWidget {
                 child: _panelOf(context, player),
               ),
             ),
+          // A row that could not play is not offered.
+          if (surahs != null && surahs.canPlay && surahs.surahs.isNotEmpty)
+            _surahList(context, surahs),
         ],
+      ),
+    );
+  }
+
+  Widget _surahList(BuildContext context, ListenSurahsViewModel surahs) {
+    final list = surahs.surahs;
+    return SliverPadding(
+      padding: IndexMetrics.list.copyWith(bottom: IndexMetrics.listEnd),
+      sliver: SliverList.builder(
+        itemCount: list.length,
+        itemBuilder: (context, index) {
+          final info = list[index];
+          return SurahListItem(
+            number: info.number,
+            name: info.name,
+            ayahCount: info.ayahCount,
+            revelation: info.revelationPlace,
+            onPressed: () => surahs.playSurah(info.number),
+          );
+        },
       ),
     );
   }
