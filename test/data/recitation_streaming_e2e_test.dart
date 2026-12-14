@@ -524,8 +524,15 @@ void main() {
         installs: installer,
         settings: settings,
       );
-      for (var i = 0; i < 200 && chosen.current == null; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
+      if (chosen.current == null) {
+        final listed = Completer<void>();
+        void check() {
+          if (chosen.current != null && !listed.isCompleted) listed.complete();
+        }
+
+        chosen.addListener(check);
+        await listed.future;
+        chosen.removeListener(check);
       }
       expect(installer.installed, isEmpty);
 
@@ -727,16 +734,26 @@ void main() {
       };
     }
 
+    /// Ends each track once the player has set the one after it, and returns
+    /// when the last ayah is shown. The player looks files up on the disk, so
+    /// no count of event turns says when it is ready: each step waits for
+    /// what it needs.
     Future<void> playThrough(
-      PlayerRepository repository,
       RecordingEngine engine,
+      List<QuranAddress> ayat,
       int tracks,
     ) async {
-      await pumpEventQueue();
-      for (var i = 1; i < tracks; i++) {
-        engine.finish();
-        await pumpEventQueue();
+      Future<void> until(bool Function() done) async {
+        while (!done()) {
+          await Future<void>.delayed(Duration.zero);
+        }
       }
+
+      for (var i = 1; i < tracks; i++) {
+        await until(() => engine.hasNext);
+        engine.finish();
+      }
+      await until(() => ayat.length == tracks);
     }
 
     test('plays the downloaded files, by their hashes, and emits the same '
@@ -746,7 +763,7 @@ void main() {
       final (repository, engine, ayat) = await player();
       final plan = [_a(2, 4), _a(2, 5), _a(3, 1), _a(3, 2)];
       await repository.play(planOver(plan.first, plan.last));
-      await playThrough(repository, engine, plan.length);
+      await playThrough(engine, ayat, plan.length);
       expect(ayat, plan);
       expect(engine.heard, [
         for (final address in plan)
@@ -759,7 +776,7 @@ void main() {
       await installPack();
       final (repository, engine, ayat) = await player();
       await repository.play(planOver(_a(1, 2), _a(2, 2)));
-      await playThrough(repository, engine, 4);
+      await playThrough(engine, ayat, 4);
       expect(ayat, [_a(1, 2), _a(1, 3), _a(2, 1), _a(2, 2)]);
       expect(engine.heard, [
         'ayah-1-2.mp3',
