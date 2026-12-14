@@ -6,6 +6,7 @@ import 'package:holyquran/data/repositories/catalogue_repository.dart';
 import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/data/repositories/pack_install_repository.dart';
 import 'package:holyquran/data/repositories/pack_integrity_repository.dart';
+import 'package:holyquran/domain/models/install_job.dart';
 import 'package:holyquran/domain/models/installed_pack.dart';
 import 'package:holyquran/domain/models/pack_integrity.dart';
 import 'package:holyquran/domain/models/pack_manifest.dart';
@@ -125,7 +126,14 @@ final class ResourcesViewModel extends ChangeNotifier {
     _forgetRollbackFailure(packId);
     final result = await _installs.rollback(packId);
     if (_disposed) return;
-    if (result is Failure) _rollbackFailed.add(packId);
+    switch (result) {
+      case Failure(error: AlreadyQueued()):
+        break;
+      case Failure():
+        _rollbackFailed.add(packId);
+      case Ok():
+        _rollbackFailed.remove(packId);
+    }
     notifyListeners();
   }
 
