@@ -22,8 +22,12 @@ enum ResourceStatus { available, downloading, downloaded }
 /// same line, each after the data separator « · », as the line writes its own
 /// size; they are shown unchanged and not while downloading, which draws no
 /// line. [progress] runs from 0 to 1.
-/// [onAction] downloads or deletes; it is unused while downloading. [divider]
-/// draws the bottom hairline, which the reference drops on the last row.
+/// [onAction] downloads or deletes; it is unused while downloading, when
+/// [onStop] stops the download and [onResume] continues a stopped one
+/// (`OF-02`): the reference draws neither, so each is the row's small button
+/// beside the percentage, named by the title for a screen reader, and a row
+/// with neither draws none. [divider] draws the bottom hairline, which the
+/// reference drops on the last row.
 class ResourceRow extends StatelessWidget {
   const ResourceRow({
     required this.title,
@@ -32,6 +36,8 @@ class ResourceRow extends StatelessWidget {
     this.details = const [],
     this.progress = 0,
     this.onAction,
+    this.onStop,
+    this.onResume,
     this.divider = true,
     super.key,
   }) : assert(status == ResourceStatus.downloading || onAction != null);
@@ -42,6 +48,8 @@ class ResourceRow extends StatelessWidget {
   final List<String> details;
   final double progress;
   final VoidCallback? onAction;
+  final VoidCallback? onStop;
+  final VoidCallback? onResume;
   final bool divider;
 
   @override
@@ -87,11 +95,29 @@ class ResourceRow extends StatelessWidget {
     };
     final Widget end = switch (this.status) {
       // The track already reads this percentage as its value.
-      ResourceStatus.downloading => ExcludeSemantics(
-        child: Text(
-          l10n.percentValue(arabicDigits((fraction * 100).round())),
-          style: resourceRowPercentStyle.copyWith(color: colors.primary),
-        ),
+      ResourceStatus.downloading => Row(
+        spacing: AppSpacing.space3,
+        children: [
+          ExcludeSemantics(
+            child: Text(
+              l10n.percentValue(arabicDigits((fraction * 100).round())),
+              style: resourceRowPercentStyle.copyWith(color: colors.primary),
+            ),
+          ),
+          if (onResume case final resume?)
+            SmallButton(
+              label: l10n.resourceResume,
+              semanticLabel: l10n.resourceResumeNamed(title),
+              onPressed: resume,
+            )
+          else if (onStop case final stop?)
+            SmallButton(
+              label: l10n.resourceStop,
+              semanticLabel: l10n.resourceStopNamed(title),
+              onPressed: stop,
+              outlined: true,
+            ),
+        ],
       ),
       ResourceStatus.downloaded => SmallButton(
         label: l10n.resourceDelete,

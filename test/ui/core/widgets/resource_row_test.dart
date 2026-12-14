@@ -12,6 +12,7 @@ import 'package:holyquran/ui/core/widgets/icon_paths.g.dart';
 import 'package:holyquran/ui/core/widgets/pressable.dart';
 import 'package:holyquran/ui/core/widgets/progress_bar.dart';
 import 'package:holyquran/ui/core/widgets/resource_row.dart';
+import 'package:holyquran/ui/core/widgets/small_button.dart';
 
 import '../../../../testing/golden.dart';
 
@@ -353,5 +354,62 @@ void main() {
       textScale: 2,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  group('stop and resume (OF-02)', () {
+    ResourceRow row({VoidCallback? onStop, VoidCallback? onResume}) =>
+        ResourceRow(
+          title: _title,
+          status: ResourceStatus.downloading,
+          progress: 0.6,
+          onStop: onStop,
+          onResume: onResume,
+        );
+
+    testWidgets('a row with neither draws no button', (tester) async {
+      await _pump(tester, row());
+      expect(find.byType(SmallButton), findsNothing);
+    });
+
+    testWidgets('stop is an outline button named by the title', (tester) async {
+      var stops = 0;
+      await _pump(tester, row(onStop: () => stops++));
+      expect(find.text(_l10n.resourceStop), findsOneWidget);
+      expect(find.text(_l10n.resourceResume), findsNothing);
+      expect(
+        tester.widget<SmallButton>(find.byType(SmallButton)).outlined,
+        isTrue,
+      );
+      expect(
+        find.bySemanticsLabel(_l10n.resourceStopNamed(_title)),
+        findsOneWidget,
+      );
+      expect(tester.getSize(find.byType(SmallButton)).height, greaterThan(47));
+      await tester.tap(find.text(_l10n.resourceStop));
+      expect(stops, 1);
+    });
+
+    testWidgets('resume is the filled button and wins over stop', (
+      tester,
+    ) async {
+      var resumes = 0;
+      await _pump(tester, row(onStop: () {}, onResume: () => resumes++));
+      expect(find.text(_l10n.resourceStop), findsNothing);
+      expect(
+        tester.widget<SmallButton>(find.byType(SmallButton)).outlined,
+        isFalse,
+      );
+      expect(
+        find.bySemanticsLabel(_l10n.resourceResumeNamed(_title)),
+        findsOneWidget,
+      );
+      await tester.tap(find.text(_l10n.resourceResume));
+      expect(resumes, 1);
+    });
+
+    testWidgets('fits at 200% text', (tester) async {
+      await _pump(tester, row(onStop: () {}), textScale: 2);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

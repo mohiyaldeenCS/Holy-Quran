@@ -4,21 +4,31 @@ import 'package:holyquran/domain/models/resource_state.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/ui/core/l10n/arabic_digits.dart';
 import 'package:holyquran/ui/core/l10n/megabytes.dart';
+import 'package:holyquran/ui/core/metrics/resources_metrics.dart';
 import 'package:holyquran/ui/core/theme/theme_context.dart';
+import 'package:holyquran/ui/core/theme/tokens.g.dart';
 import 'package:holyquran/ui/core/widgets/resource_row.dart';
+import 'package:holyquran/ui/core/widgets/small_button.dart';
 import 'package:holyquran/ui/features/resources/view_models/pack_row_state.dart';
 import 'package:holyquran/ui/features/resources/views/pack_row_alert.dart';
 
 /// One pack (`OF-02`): its [ResourceRow], whose status line carries the
 /// size, the catalogue's summary of its sources, the version and, for an
-/// update, what it changes (`OF-06`); then its alert. The hairline under it
-/// is the row's, drawn below the alert.
+/// update, what it changes (`OF-06`); then its alert, and the update and
+/// rollback actions of `OF-06`. A download under way offers [onStop], and a
+/// stopped one [onResume] (`OF-02`). A callback the owner leaves null is an
+/// action the row does not offer. The hairline under it is the row's, drawn
+/// below them.
 class PackRow extends StatelessWidget {
   const PackRow({
     required this.row,
     required this.onDownload,
     this.onDelete,
     required this.onRedownload,
+    this.onStop,
+    this.onResume,
+    this.onUpdate,
+    this.onRollback,
     this.title,
     this.divider = true,
     super.key,
@@ -32,6 +42,10 @@ class PackRow extends StatelessWidget {
   /// one.
   final VoidCallback? onDelete;
   final VoidCallback onRedownload;
+  final VoidCallback? onStop;
+  final VoidCallback? onResume;
+  final VoidCallback? onUpdate;
+  final VoidCallback? onRollback;
 
   /// The row's name when it is not the pack's own: a recitation is named by
   /// its reciter and style (P1-33).
@@ -49,6 +63,8 @@ class PackRow extends StatelessWidget {
       ResourceDownloaded() ||
       ResourceUpdateAvailable() => (ResourceStatus.downloaded, onDelete),
     };
+    final update = row.canUpdate ? onUpdate : null;
+    final rollback = row.canRollback ? onRollback : null;
     return DecoratedBox(
       decoration: BoxDecoration(
         border: divider ? Border(bottom: BorderSide(color: colors.line)) : null,
@@ -68,8 +84,27 @@ class PackRow extends StatelessWidget {
             ],
             progress: row.progress,
             onAction: action,
+            onStop: row.canStop ? onStop : null,
+            onResume: row.canResume ? onResume : null,
             divider: false,
           ),
+          if (update != null || rollback != null)
+            Padding(
+              padding: resourcesRowFootPadding,
+              child: Wrap(
+                spacing: AppSpacing.space3,
+                children: [
+                  if (update != null)
+                    SmallButton(label: l10n.resourceUpdate, onPressed: update),
+                  if (rollback != null)
+                    SmallButton(
+                      label: l10n.resourceRollback,
+                      onPressed: rollback,
+                      outlined: true,
+                    ),
+                ],
+              ),
+            ),
           if (row.alert case final alert?)
             PackRowAlertView(alert: alert, onRedownload: onRedownload),
         ],

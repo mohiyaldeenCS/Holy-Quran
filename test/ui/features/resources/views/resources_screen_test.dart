@@ -4,6 +4,7 @@ import 'package:holyquran/data/repositories/app_settings_repository.dart';
 import 'package:holyquran/data/repositories/catalogue_repository.dart';
 import 'package:holyquran/data/repositories/pack_install_repository.dart';
 import 'package:holyquran/data/repositories/pack_integrity_repository.dart';
+import 'package:holyquran/domain/models/install_job.dart';
 import 'package:holyquran/domain/models/pack_failure.dart';
 import 'package:holyquran/domain/models/pack_integrity.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
@@ -16,10 +17,12 @@ import 'package:holyquran/ui/core/widgets/icon_button.dart';
 import 'package:holyquran/ui/core/widgets/integrity_alert.dart';
 import 'package:holyquran/ui/core/widgets/progress_bar.dart';
 import 'package:holyquran/ui/core/widgets/resource_row.dart';
+import 'package:holyquran/ui/core/widgets/small_button.dart';
 import 'package:holyquran/ui/core/widgets/storage_bar.dart';
 import 'package:holyquran/ui/features/resources/view_models/resources_view_model.dart';
 import 'package:holyquran/ui/features/resources/views/pack_row.dart';
 import 'package:holyquran/ui/features/resources/views/resources_screen.dart';
+import 'package:holyquran/ui/features/resources/views/storage_summary.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../../testing/fakes/fake_app_settings_repository.dart';
@@ -61,6 +64,7 @@ Future<ResourcesViewModel> _pump(
   ReadingTheme theme = ReadingTheme.paper,
   double textScale = 1,
   Size size = const Size(400, 2000),
+  int? free = 6000,
 }) async {
   tester.view
     ..physicalSize = size
@@ -70,7 +74,7 @@ Future<ResourcesViewModel> _pump(
     catalogue: _catalogue,
     installs: _installs,
     integrity: _integrity,
-    freeBytes: () async => 6000,
+    freeBytes: () async => free,
   );
   addTearDown(viewModel.dispose);
   await tester.pumpWidget(
@@ -265,6 +269,126 @@ void main() {
         value: '٦٠٪',
       ),
     );
+  });
+
+  testWidgets('a download under way offers stop, named for its pack', (
+    tester,
+  ) async {
+    _installs.jobs = [
+      jobOf(_catalogue.catalogue!, downloadingId, sixtyPercent),
+    ];
+    await _pump(tester);
+    expect(
+      _inRow(downloadingId, find.text(_l10n.resourceResume)),
+      findsNothing,
+    );
+    final label = _l10n.resourceStopNamed(titleOf(downloadingId));
+    expect(find.bySemanticsLabel(label), findsOneWidget);
+    final size = tester.getSize(
+      _inRow(downloadingId, find.byType(SmallButton)),
+    );
+    expect(size.height, greaterThanOrEqualTo(48));
+
+    await tester.tap(_inRow(downloadingId, find.text(_l10n.resourceStop)));
+    expect(_installs.calls, [('pause', downloadingId)]);
+  });
+
+  testWidgets('a stopped download offers resume, named for its pack', (
+    tester,
+  ) async {
+    _installs.jobs = [
+      jobOf(_catalogue.catalogue!, downloadingId, stoppedAtSixtyPercent),
+    ];
+    await _pump(tester);
+    expect(_inRow(downloadingId, find.text(_l10n.resourceStop)), findsNothing);
+    expect(
+      find.bySemanticsLabel(_l10n.resourceResumeNamed(titleOf(downloadingId))),
+      findsOneWidget,
+    );
+    await tester.tap(_inRow(downloadingId, find.text(_l10n.resourceResume)));
+    expect(_installs.calls, [('resume', downloadingId)]);
+  });
+
+  testWidgets('a job stopped for space says so and offers resume', (
+    tester,
+  ) async {
+    _installs.jobs = [
+      jobOf(_catalogue.catalogue!, downloadingId, stoppedForSpace),
+    ];
+    await _pump(tester);
+    expect(_inRow(downloadingId, find.text(_l10n.lowSpace)), findsOne);
+    expect(_inRow(downloadingId, find.text(_l10n.resourceResume)), findsOne);
+  });
+
+  testWidgets('a pack being verified offers no stop', (tester) async {
+    _installs.jobs = [
+      jobOf(_catalogue.catalogue!, downloadingId, const InstallVerifying()),
+    ];
+    await _pump(tester);
+    expect(_inRow(downloadingId, find.byType(SmallButton)), findsNothing);
+  });
+
+  testWidgets('an older installed version offers the update', (tester) async {
+    _everyState();
+    await _pump(tester);
+    expect(_inRow(updateId, find.text(_l10n.resourceUpdate)), findsOne);
+    expect(_inRow(downloadedId, find.text(_l10n.resourceUpdate)), findsNothing);
+    expect(_inRow(updateId, find.text(_l10n.resourceRollback)), findsNothing);
+
+    await tester.tap(_inRow(updateId, find.text(_l10n.resourceUpdate)));
+    expect(_installs.calls, [('install', updateId)]);
+  });
+
+  testWidgets('a kept previous version offers rollback behind a sheet', (
+    tester,
+  ) async {
+    _installs.installed = [
+      installedTafsir(downloadedId, previousVersion: 1),
+      installedTafsir(updateId, version: 1),
+    ];
+    await _pump(tester);
+    expect(_inRow(updateId, find.text(_l10n.resourceRollback)), findsNothing);
+    final rollback = _inRow(downloadedId, find.text(_l10n.resourceRollback));
+    expect(rollback, findsOne);
+
+    await tester.tap(rollback);
+    await tester.pumpAndSettle();
+    expect(find.text(_l10n.resourceRollbackConfirmTitle), findsOne);
+    expect(find.text(_l10n.resourceRollbackConfirmBody), findsOne);
+    expect(_installs.calls, isEmpty);
+
+    await tester.tap(find.text(_l10n.resourceCancel));
+    await tester.pumpAndSettle();
+    expect(_installs.calls, isEmpty);
+    expect(find.text(_l10n.resourceRollbackConfirmTitle), findsNothing);
+
+    await tester.tap(rollback);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(_l10n.resourceRollbackConfirmAction));
+    await tester.pumpAndSettle();
+    expect(_installs.calls, [('rollback', downloadedId)]);
+    expect(find.text(_l10n.resourceRollbackConfirmTitle), findsNothing);
+  });
+
+  testWidgets('shows the used and the free space in Arabic-Indic digits', (
+    tester,
+  ) async {
+    _installs.installed = [installedTafsir(downloadedId, bytes: 2500000)];
+    await _pump(tester);
+    expect(
+      find.text(
+        _l10n.storageSummary(megabytes(_l10n, 2500000), megabytes(_l10n, 6000)),
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('٢٫٥'), findsOneWidget);
+  });
+
+  testWidgets('leaves the summary out while the free space is unknown', (
+    tester,
+  ) async {
+    await _pump(tester, free: null);
+    expect(find.byType(StorageSummary), findsNothing);
   });
 
   for (final theme in ReadingTheme.values) {

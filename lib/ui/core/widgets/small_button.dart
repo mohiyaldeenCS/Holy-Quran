@@ -29,10 +29,15 @@ class SmallButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.outlined = false,
+    this.semanticLabel,
     super.key,
   });
 
   final String label;
+
+  /// What a screen reader says where the drawn [label] is not enough alone,
+  /// as when many rows carry the same button; it keeps the button's focus.
+  final String? semanticLabel;
   final VoidCallback onPressed;
   final bool outlined;
 
@@ -47,7 +52,7 @@ class SmallButton extends StatelessWidget {
         : (colors.primary, colors.onPrimary);
     return Semantics(
       container: true,
-      label: label,
+      label: semanticLabel ?? label,
       // Pressable covers the drawn face; this detector makes the rest of the
       // target-min height press it too, as in IconButton.
       child: GestureDetector(

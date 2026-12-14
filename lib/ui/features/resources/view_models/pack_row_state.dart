@@ -9,15 +9,26 @@ enum PackRowAlert {
 
   /// A file of the last install job did not arrive.
   connection,
+
+  /// The job is stopped because the device lacks the space for it.
+  lowSpace,
 }
 
 /// One pack of the resource manager: the catalogue's entry joined with the
 /// installer, and whether its installed copy failed its run-time check.
 final class PackRowState {
-  const PackRowState(this.resource, {required this.integrityFailed});
+  const PackRowState(
+    this.resource, {
+    required this.integrityFailed,
+    this.previousVersion,
+  });
 
   final Resource resource;
   final bool integrityFailed;
+
+  /// The version kept on the device beside the installed one; null when
+  /// there is none (`OF-06`).
+  final int? previousVersion;
 
   CatalogueEntry get entry => resource.entry;
 
@@ -35,14 +46,45 @@ final class PackRowState {
     _ => 0,
   };
 
-  PackRowAlert? get alert => integrityFailed
-      ? PackRowAlert.integrity
-      : switch (resource.failure) {
-          ManifestRejected() ||
-          FileRejected() ||
-          VerificationFailed() ||
-          SignatureNotChecked() => PackRowAlert.integrity,
-          DownloadFailed() => PackRowAlert.connection,
-          _ => null,
-        };
+  /// A job that can be stopped: it waits, fetches or has not started.
+  bool get canStop => switch (state) {
+    ResourceDownloading(
+      job: InstallQueued() ||
+          InstallWaitingForNetwork() ||
+          InstallDownloading(),
+    ) =>
+      true,
+    _ => false,
+  };
+
+  /// A job the user stopped, or that stopped for low space, holds the queue
+  /// until it is resumed.
+  bool get canResume => switch (state) {
+    ResourceDownloading(job: InstallPaused() || InstallStoppedLowSpace()) =>
+      true,
+    _ => false,
+  };
+
+  /// The catalogue has a newer version than the installed one (`OF-06`).
+  bool get canUpdate => state is ResourceUpdateAvailable;
+
+  /// A kept previous version can come back, while no job runs (`OF-06`).
+  bool get canRollback =>
+      previousVersion != null &&
+      (state is ResourceDownloaded || state is ResourceUpdateAvailable);
+
+  PackRowAlert? get alert {
+    if (integrityFailed) return PackRowAlert.integrity;
+    if (state case ResourceDownloading(job: InstallStoppedLowSpace())) {
+      return PackRowAlert.lowSpace;
+    }
+    return switch (resource.failure) {
+      ManifestRejected() ||
+      FileRejected() ||
+      VerificationFailed() ||
+      SignatureNotChecked() => PackRowAlert.integrity,
+      DownloadFailed() => PackRowAlert.connection,
+      _ => null,
+    };
+  }
 }

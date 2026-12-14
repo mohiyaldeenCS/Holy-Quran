@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/domain/models/install_job.dart';
 import 'package:holyquran/domain/models/pack_failure.dart';
 import 'package:holyquran/domain/models/pack_integrity.dart';
@@ -148,6 +149,112 @@ void main() {
       ('delete', failedId),
       ('install', failedId),
     ]);
+  });
+
+  group('Wi-Fi only (OF-04, D-248)', () {
+    late List<bool> requested;
+
+    setUp(() {
+      requested = [];
+      installs.installs = (request) {
+        requested.add(request.wifiOnly);
+        return Failure(AlreadyQueued(request.packId));
+      };
+    });
+
+    for (final wifiOnly in [true, false]) {
+      test('a download follows the setting, $wifiOnly', () async {
+        final model = ResourcesViewModel(
+          catalogue: catalogue,
+          installs: installs,
+          integrity: integrity,
+          freeBytes: () async => null,
+          settings: InMemoryDownloadSettingsRepository(wifiOnly: wifiOnly),
+        );
+        addTearDown(model.dispose);
+        model.download(firstUseId);
+        await pumpEventQueue();
+        expect(requested, [wifiOnly]);
+      });
+    }
+
+    test('a change of the setting applies to the next download', () async {
+      final settings = InMemoryDownloadSettingsRepository();
+      final model = ResourcesViewModel(
+        catalogue: catalogue,
+        installs: installs,
+        integrity: integrity,
+        freeBytes: () async => null,
+        settings: settings,
+      );
+      addTearDown(model.dispose);
+      model.download(firstUseId);
+      await settings.setWifiOnly(false);
+      model.download(firstUseId);
+      await pumpEventQueue();
+      expect(requested, [true, false]);
+    });
+
+    test('without a setting the default holds', () async {
+      viewModel().download(firstUseId);
+      await pumpEventQueue();
+      expect(requested, [DownloadSettingsRepository.wifiOnlyDefault]);
+    });
+  });
+
+  test('stop, resume and rollback call the installer', () async {
+    final model = viewModel();
+    model
+      ..stop(downloadingId)
+      ..resume(downloadingId);
+    await model.rollback(downloadedId);
+    expect(installs.calls, [
+      ('pause', downloadingId),
+      ('resume', downloadingId),
+      ('rollback', downloadedId),
+    ]);
+  });
+
+  test('says which actions a row offers from its state', () {
+    final cat = catalogue.catalogue!;
+    installs
+      ..installed = [
+        installedTafsir(downloadedId, previousVersion: 1),
+        installedTafsir(updateId, version: 1, previousVersion: 0),
+        installedTafsir(failedId),
+      ]
+      ..jobs = [
+        jobOf(cat, downloadingId, sixtyPercent),
+        jobOf(cat, offlineId, stoppedAtSixtyPercent),
+        jobOf(cat, firstUseId, stoppedForSpace),
+      ];
+    final model = viewModel();
+
+    final running = rowOf(model, downloadingId);
+    expect((running.canStop, running.canResume), (true, false));
+    final stopped = rowOf(model, offlineId);
+    expect((stopped.canStop, stopped.canResume), (false, true));
+    final lowSpace = rowOf(model, firstUseId);
+    expect((lowSpace.canStop, lowSpace.canResume), (false, true));
+    expect(lowSpace.alert, PackRowAlert.lowSpace);
+
+    expect(rowOf(model, downloadedId).canRollback, isTrue);
+    expect(rowOf(model, downloadedId).canUpdate, isFalse);
+    expect(rowOf(model, updateId).canUpdate, isTrue);
+    expect(rowOf(model, updateId).canRollback, isTrue);
+    expect(rowOf(model, failedId).canRollback, isFalse);
+    expect(running.canRollback, isFalse);
+  });
+
+  test('the used and the free space', () async {
+    installs.installed = [
+      installedTafsir(downloadedId, bytes: 700),
+      installedTafsir(updateId, version: 1, bytes: 300),
+    ];
+    final model = viewModel();
+    expect(model.freeBytes, isNull);
+    await pumpEventQueue();
+    expect((model.installedBytes, model.freeBytes), (1000, 3000));
   });
 
   test('a delete that fails is not followed by an install', () async {
