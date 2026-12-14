@@ -16,9 +16,11 @@ import 'package:holyquran/ui/core/widgets/number_field.dart';
 import 'package:holyquran/ui/core/widgets/place_refusal.dart';
 import 'package:holyquran/ui/core/widgets/search_field.dart';
 import 'package:holyquran/ui/features/search/view_models/search_view_model.dart';
+import 'package:holyquran/ui/features/search/view_models/tafsir_search_view_model.dart';
 import 'package:holyquran/ui/features/search/views/pinned_controls.dart';
 import 'package:holyquran/ui/features/search/views/search_history.dart';
 import 'package:holyquran/ui/features/search/views/search_results.dart';
+import 'package:holyquran/ui/features/search/views/tafsir_search_results.dart';
 
 /// The search screen (`SR-01` to `SR-07`, `SR-10`) as the Search board draws
 /// it: the back button and title, the field, the chips of the search kinds
@@ -27,10 +29,21 @@ import 'package:holyquran/ui/features/search/views/search_results.dart';
 /// and a number field built from the same parts. [viewModel] is null while
 /// the app has no verified base pack, and then the title is shown with the
 /// alert of [baseProblem], or alone when there is none (D-180).
+///
+/// With a [tafsirViewModel] the chips of the search kinds are followed by the
+/// chip of the tafsir mode (`TF-07`): the same field then searches the
+/// downloaded tafsir books, and the scope, which is the Quran's, is not
+/// shown.
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({required this.viewModel, this.baseProblem, super.key});
+  const SearchScreen({
+    required this.viewModel,
+    this.tafsirViewModel,
+    this.baseProblem,
+    super.key,
+  });
 
   final SearchViewModel? viewModel;
+  final TafsirSearchViewModel? tafsirViewModel;
   final BasePackProblem? baseProblem;
 
   @override
@@ -40,6 +53,7 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   final _field = TextEditingController();
   final _scope = TextEditingController();
+  bool _tafsirMode = false;
 
   @override
   void dispose() {
@@ -48,7 +62,28 @@ class _SearchScreenState extends State<SearchScreen> {
     super.dispose();
   }
 
+  void _edit(SearchViewModel viewModel, String text) {
+    viewModel.edit(text);
+    widget.tafsirViewModel?.edit(text);
+  }
+
+  void _chooseMode(SearchViewModel viewModel, int index) {
+    final tafsir = widget.tafsirViewModel;
+    if (tafsir != null && index == viewModel.kinds.length) {
+      setState(() => _tafsirMode = true);
+      if (_field.text.trim().isNotEmpty) tafsir.submit(_field.text);
+      return;
+    }
+    setState(() => _tafsirMode = false);
+    viewModel.selectKind(index);
+  }
+
   Future<void> _submit(SearchViewModel viewModel, String text) async {
+    final tafsir = widget.tafsirViewModel;
+    if (_tafsirMode && tafsir != null) {
+      await tafsir.submit(text);
+      return;
+    }
     final target = await viewModel.submit(text);
     // Pushed over the results, so that Back returns to them.
     if (target != null && mounted) {
@@ -100,7 +135,10 @@ class _SearchScreenState extends State<SearchScreen> {
           if (viewModel != null)
             Expanded(
               child: ListenableBuilder(
-                listenable: viewModel,
+                listenable: Listenable.merge([
+                  viewModel,
+                  widget.tafsirViewModel,
+                ]),
                 builder: (context, _) => _body(viewModel),
               ),
             )
@@ -140,6 +178,10 @@ class _SearchScreenState extends State<SearchScreen> {
         viewModel: viewModel,
         field: _field,
         scope: _scope,
+        tafsirViewModel: widget.tafsirViewModel,
+        tafsirMode: _tafsirMode,
+        onEdited: (text) => _edit(viewModel, text),
+        onMode: (index) => _chooseMode(viewModel, index),
         onSubmitted: (text) => _submit(viewModel, text),
       ),
       results: _results(viewModel),
@@ -147,6 +189,10 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   List<Widget> _results(SearchViewModel viewModel) {
+    final tafsir = widget.tafsirViewModel;
+    if (_tafsirMode && tafsir != null) {
+      return tafsirSearchSlivers(context, tafsir);
+    }
     if (viewModel.typed.trim().isEmpty) {
       return [
         if (viewModel.history.isNotEmpty)
@@ -167,18 +213,27 @@ class _Controls extends StatelessWidget {
     required this.viewModel,
     required this.field,
     required this.scope,
+    required this.tafsirViewModel,
+    required this.tafsirMode,
+    required this.onEdited,
+    required this.onMode,
     required this.onSubmitted,
   });
 
   final SearchViewModel viewModel;
   final TextEditingController field;
   final TextEditingController scope;
+  final TafsirSearchViewModel? tafsirViewModel;
+  final bool tafsirMode;
+  final ValueChanged<String> onEdited;
+  final ValueChanged<int> onMode;
   final ValueChanged<String> onSubmitted;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final refusal = viewModel.refusal;
+    final tafsir = tafsirViewModel;
+    final refusal = tafsirMode ? null : viewModel.refusal;
     final choice = viewModel.scopeChoice;
     final kindLabels = {
       SearchKinds.word: l10n.searchModeWord,
@@ -190,25 +245,31 @@ class _Controls extends StatelessWidget {
       children: [
         SearchField(
           controller: field,
-          onChanged: viewModel.edit,
+          onChanged: onEdited,
           onSubmitted: onSubmitted,
         ),
         ModeChips(
           label: l10n.searchModesLabel,
-          options: [for (final kind in viewModel.kinds) kindLabels[kind]!],
-          selectedIndex: viewModel.kindIndex,
-          onChanged: viewModel.selectKind,
+          options: [
+            for (final kind in viewModel.kinds) kindLabels[kind]!,
+            if (tafsir != null) l10n.searchModeTafsir,
+          ],
+          selectedIndex: tafsirMode
+              ? viewModel.kinds.length
+              : viewModel.kindIndex,
+          onChanged: onMode,
         ),
-        ModeChips(
-          label: l10n.searchScopeLabel,
-          options: [l10n.searchScopeAll, l10n.goToSurah, l10n.goToJuz],
-          selectedIndex: choice.index,
-          onChanged: (index) {
-            scope.clear();
-            viewModel.selectScope(ScopeChoice.values[index]);
-          },
-        ),
-        if (choice != ScopeChoice.whole)
+        if (!tafsirMode)
+          ModeChips(
+            label: l10n.searchScopeLabel,
+            options: [l10n.searchScopeAll, l10n.goToSurah, l10n.goToJuz],
+            selectedIndex: choice.index,
+            onChanged: (index) {
+              scope.clear();
+              viewModel.selectScope(ScopeChoice.values[index]);
+            },
+          ),
+        if (!tafsirMode && choice != ScopeChoice.whole)
           NumberField(
             controller: scope,
             label: choice == ScopeChoice.surah
@@ -218,7 +279,9 @@ class _Controls extends StatelessWidget {
           ),
         if (refusal != null)
           PlaceRefusal(error: refusal, surahName: viewModel.surahName),
-        if (viewModel.typed.trim().isNotEmpty &&
+        if (tafsirMode && tafsir != null)
+          TafsirSearchSummary(viewModel: tafsir)
+        else if (viewModel.typed.trim().isNotEmpty &&
             (viewModel.searched || viewModel.failed))
           SearchSummaryLine(viewModel: viewModel),
       ],
