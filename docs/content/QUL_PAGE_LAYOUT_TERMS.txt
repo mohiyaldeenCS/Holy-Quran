@@ -1,0 +1,59 @@
+QUL statements for the 1421H page-mode resources (B0.3, D-243)
+
+Generated from the fetched pages by a script; every quoted value is copied
+byte for byte from the page's embedded data or text, never retyped.
+Fetched (UTC): 2026-12-14T08:53:19Z
+
+========================================================================
+Page: https://qul.tarteel.ai/resources/mushaf-layout/kfgqpc-v2-layout-1421h-print?tab=licence
+Page SHA-256 as fetched: 7afa31abe4cc9fc4e344c52e8e0133d161ea7118f51bf78f470e6cbc7b0d2e80 (81145 bytes;
+the page carries session tokens, so a new fetch has another hash)
+resource.name: "KFGQPC V2 layout (1421H print)"
+resource.status: "stable"
+licence: null
+Licence shown beside the download button: "Not yet confirmed"
+source: null
+release: {"version": null, "updatedOn": "18 November 2025"}
+attribution: {"line": null, "qul": "KFGQPC V2 layout (1421H print), via Quranic Universal Library (QUL): https://qul.tarteel.ai/resources/mushaf-layout/kfgqpc-v2-layout-1421h-print?tab=licence"}
+downloadMode: "sign_in"
+files:
+  {"id": 18, "name": "sqlite", "filename": "qpc-v2-15-lines.db.zip", "format": "sqlite", "formatLabel": "SQLite", "byteSize": 99483, "md5": "462dcac6f1b4413010cff9eeb837f641"}
+  {"id": 1090, "name": "docx", "filename": "pages.zip", "format": "docx", "formatLabel": "Word document", "byteSize": 3735731, "md5": "f5f1a73b7f688870accf1d255307bacd"}
+========================================================================
+Page: https://qul.tarteel.ai/resources/quran-script/qpc-v2-glyph-word-by-word?tab=licence
+Page SHA-256 as fetched: a5414a1dc1ade0baea8d9e3f318dd41dfc3adc9d2f1668c8c954a1d40c8141fb (76215 bytes;
+the page carries session tokens, so a new fetch has another hash)
+resource.name: "QPC V2 Glyph - Word by Word"
+resource.status: "stable"
+licence: null
+Licence shown beside the download button: "Not yet confirmed"
+source: null
+release: {"version": null, "updatedOn": "28 May 2025"}
+attribution: {"line": null, "qul": "QPC V2 Glyph - Word by Word, via Quranic Universal Library (QUL): https://qul.tarteel.ai/resources/quran-script/qpc-v2-glyph-word-by-word?tab=licence"}
+downloadMode: "sign_in"
+files:
+  {"id": 589, "name": "json", "filename": "qpc-v2.json.zip", "format": "json", "formatLabel": "JSON", "byteSize": 1133859, "md5": "13ad0a2659b7388d4c8bf31b06ba98ca"}
+  {"id": 590, "name": "sqlite", "filename": "qpc-v2.db.zip", "format": "sqlite", "formatLabel": "SQLite", "byteSize": 1197952, "md5": "c2bc740fb760a178cdda8a7d278aaa48"}
+========================================================================
+Page: https://qul.tarteel.ai/resources/font/qpc-v2-font?tab=licence
+Page SHA-256 as fetched: d2d61c8bd12ae462d003ebb2b617b5bff7c7fe6137491eff3de5af05221e52fc (80937 bytes;
+the page carries session tokens, so a new fetch has another hash)
+resource.name: "QPC V2 Font"
+resource.status: "stable"
+licence: null
+Licence shown beside the download button: "Not yet confirmed"
+source: null
+release: {"version": null, "updatedOn": "15 October 2024"}
+attribution: {"line": null, "qul": "QPC V2 Font, via Quranic Universal Library (QUL): https://qul.tarteel.ai/resources/font/qpc-v2-font?tab=licence"}
+downloadMode: "sign_in"
+files:
+  {"id": 616, "name": "ttf", "filename": "QPC V2 Font.ttf.bz2", "format": "font", "formatLabel": "Font file", "byteSize": 136208148, "md5": "f29f58da628e17c19e4831f3593af5db"}
+  {"id": 617, "name": "woff", "filename": "QPC V2 Font.woff.bz2", "format": "font", "formatLabel": "Font file", "byteSize": 107915679, "md5": "210795205aaf7e7f367deedc4ea627d8"}
+  {"id": 618, "name": "woff2", "filename": "QPC V2 Font.woff2.bz2", "format": "font", "formatLabel": "Font file", "byteSize": 97828880, "md5": "97dc9e791b7a3d90278b9c7f90e5a23e"}
+========================================================================
+Page: https://qul.tarteel.ai/faq
+Page SHA-256 as fetched: 684ff0bbc9d88a0492a078f6468d13fd633193e5fa0e8b9e98cc01f4cd5ff64d (94628 bytes)
+Q: Can I use the data in a commercial project?
+A: Yes, you can use QUL data in commercial projects. However, please review the licensing terms for each resource. Some data may have restrictions or require attribution, while others are freely available for commercial use.
+Q: Are the resources in QUL copyrighted? Do I need to include attribution to an individual or organization when using them?
+A: The resources available on QUL vary in their copyright status. Some are in the public domain, while others may be subject to specific licenses. We recommend reviewing the licensing information provided by each resource’s author before use.
