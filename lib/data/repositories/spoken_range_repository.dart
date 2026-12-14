@@ -26,10 +26,15 @@ abstract interface class SpokenRangeRepository
 /// Every position the player reports places the range; between reports, a
 /// timer moves it at the next segment boundary, in real time divided by the
 /// playback speed, so it follows the speed (`SY-04`) and does not wait for
-/// the next report.
+/// the next report. [elapsed] reads a clock that only moves forward; tests
+/// give fake time.
 final class PlayerSpokenRangeRepository extends ChangeNotifier
     implements SpokenRangeRepository {
-  PlayerSpokenRangeRepository({required this._player, required this._timing}) {
+  PlayerSpokenRangeRepository({
+    required this._player,
+    required this._timing,
+    Duration Function()? elapsed,
+  }) : _elapsed = elapsed ?? _stopwatch() {
     _player.addListener(_onPlayer);
     _timing.addListener(_onTiming);
     _onPlayer();
@@ -37,6 +42,7 @@ final class PlayerSpokenRangeRepository extends ChangeNotifier
 
   final PlayerRepository _player;
   final WordTimingRepository _timing;
+  final Duration Function() _elapsed;
 
   SpokenRange? _value;
 
@@ -47,12 +53,13 @@ final class PlayerSpokenRangeRepository extends ChangeNotifier
 
   // The last report placed: the player's segment, its position, whether it
   // moves, and at which speed; and the position the range is placed at, a
-  // boundary the timer reached since.
+  // boundary the timer reached since, and when it was placed there.
   PlaybackSegment? _segment;
   Duration _reported = Duration.zero;
   bool _moving = false;
   PlaybackSpeed _speed = PlaybackSpeed.normal;
   Duration _at = Duration.zero;
+  Duration _placedAt = Duration.zero;
   Timer? _boundary;
   bool _disposed = false;
 
@@ -74,14 +81,19 @@ final class PlayerSpokenRangeRepository extends ChangeNotifier
         identical(state.segment, _segment) &&
         state.position == _reported;
     if (sameReport && moving == _moving && state.speed == _speed) return;
+    // A change of speed or of buffering brings no new position: the range
+    // goes on from where the timer took it, by the time played since.
+    final position = sameReport ? _playedTo() : state.position;
     _segment = state.segment;
     _reported = state.position;
     _moving = moving;
     _speed = state.speed;
-    // A change of speed or of buffering brings no new position: the range
-    // stays where the timer took it since the last report.
-    _place(sameReport ? _at : state.position);
+    _place(position);
   }
+
+  /// Where the player is now by the clock, from the last placed position.
+  Duration _playedTo() =>
+      _moving ? _at + (_elapsed() - _placedAt) * _speed.factor : _at;
 
   // The catalogue or the installed packs changed: the timing is read again,
   // and the range kept until it is.
@@ -108,6 +120,7 @@ final class PlayerSpokenRangeRepository extends ChangeNotifier
     _boundary?.cancel();
     _boundary = null;
     _at = position;
+    _placedAt = _elapsed();
     final ayah = _ayah;
     final spoken = ayah == null ? null : segmentAt(_segments, position);
     _set(
@@ -149,6 +162,11 @@ final class PlayerSpokenRangeRepository extends ChangeNotifier
       return null;
     }
     return (plan.recitation.id, segment.address.ayahAddress);
+  }
+
+  static Duration Function() _stopwatch() {
+    final stopwatch = Stopwatch()..start();
+    return () => stopwatch.elapsed;
   }
 
   @override

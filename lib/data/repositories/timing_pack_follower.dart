@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../domain/models/install_job.dart';
 import '../../domain/models/pack_manifest.dart';
 import '../../utils/result.dart';
 import 'catalogue_repository.dart';
@@ -12,7 +13,9 @@ import 'pack_install_repository.dart';
 /// is installed at the catalogue's version, and that timing pack is not
 /// installed at the catalogue's version nor queued, it is installed over any
 /// network, as the recitation's small pack is (D-227 (2)). Each version is
-/// asked for once a session, so a refused install is not retried in a loop.
+/// asked for once per install of its recitation pack, so a refused install
+/// is not retried in a loop; a failed one is retried, and its failed job
+/// cleared, when the recitation pack is installed again (D-242 (2)).
 /// A timing pack whose recitation pack is no longer installed nor queued is
 /// deleted, once a session: it serves nothing, and nothing else would delete
 /// it; a recitation pack installed again then brings it back. A recitation
@@ -52,6 +55,10 @@ final class TimingPackFollower {
     if (!_ready || _disposed) return;
     final installed = {for (final pack in _installs.installed) pack.id: pack};
     final queued = {for (final job in _installs.jobs) job.request.packId};
+    final failed = {
+      for (final job in _installs.jobs)
+        if (job.state is InstallFailed) job.request.packId,
+    };
     for (final pack in installed.values) {
       final recitationPack = pack.manifest.kind == PackKind.timing
           ? pack.manifest.recitationPack.id
@@ -77,9 +84,12 @@ final class TimingPackFollower {
       final timing = timingId == null ? null : catalogue.pack(timingId);
       final recitationPack = catalogue.pack(recitation.packId);
       if (timing == null || recitationPack == null) continue;
-      if (installed[recitation.packId]?.version != recitationPack.version ||
-          (installed[timing.id]?.version ?? 0) >= timing.version ||
-          queued.contains(timing.id) ||
+      if (installed[recitation.packId]?.version != recitationPack.version) {
+        _asked.removeWhere((asked) => asked.$1 == timing.id);
+        continue;
+      }
+      if ((installed[timing.id]?.version ?? 0) >= timing.version ||
+          (queued.contains(timing.id) && !failed.contains(timing.id)) ||
           !_asked.add((timing.id, timing.version))) {
         continue;
       }

@@ -113,18 +113,58 @@ void main() {
     expect([for (final r in requests) r.packId], [syntheticTimingPackId]);
   });
 
-  test('asks once a session, also when the install fails', () async {
+  // The installer keeps a failed job listed until the pack is asked again.
+  void failInstalls() {
     installs.installs = (request) {
       requests.add(request);
-      return Failure(DownloadFailed(request.packId, 'timing.sqlite'));
+      final failure = DownloadFailed(request.packId, 'timing.sqlite');
+      installs.jobs = [InstallJob(request, InstallFailed(failure))];
+      return Failure(failure);
     };
+  }
+
+  test('asks once per install of the recitation pack, also when the install '
+      'fails', () async {
+    failInstalls();
     installs.installed = [_recitation()];
     await follow();
     installs.notifyListeners();
     catalogue.catalogue = syntheticCatalogue(timing: true);
     await pumpEventQueue();
 
+    expect(installs.jobs.single.state, isA<InstallFailed>());
     expect(requests, hasLength(1));
+  });
+
+  test('asks again for a timing pack that failed once its recitation pack is '
+      'installed again', () async {
+    failInstalls();
+    installs.installed = [_recitation()];
+    await follow();
+    expect(requests, hasLength(1));
+
+    final results = <Result<InstalledPack>>[];
+    installs.installs = (request) {
+      requests.add(request);
+      installs.jobs = [];
+      final result = Ok(_timing());
+      results.add(result);
+      return result;
+    };
+    installs.installed = [];
+    await pumpEventQueue();
+    expect(requests, hasLength(1));
+
+    installs.installed = [_recitation()];
+    await pumpEventQueue();
+    installs.installed = [_recitation(), _timing()];
+    await pumpEventQueue();
+
+    expect(
+      [for (final r in requests) r.packId],
+      [syntheticTimingPackId, syntheticTimingPackId],
+    );
+    expect(results.single, isA<Ok<InstalledPack>>());
   });
 
   test('asks nothing while a job for the timing pack is queued', () async {

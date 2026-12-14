@@ -108,6 +108,7 @@ void main() {
       final spoken = PlayerSpokenRangeRepository(
         player: player,
         timing: timing,
+        elapsed: () => async.elapsed,
       );
       body(async, spoken);
       spoken.dispose();
@@ -221,17 +222,36 @@ void main() {
     });
   });
 
-  test('a change of speed after the timer moved the range keeps it where '
-      'the timer took it', () {
+  test('a change of speed after the timer moved the range goes on from '
+      'where the timer took it, by the time played since', () {
     run((async, spoken) {
       play(_segment(ayah), atMs: 400);
       async.flushMicrotasks();
       async.elapse(const Duration(milliseconds: 150));
       expect(spoken.value, _range(ayah, 2, 3));
 
+      // At 550 ms, 850 ms before the next boundary: 425 ms at double speed.
       player.state = player.state.copyWith(speed: PlaybackSpeed.all.last);
       expect(spoken.value, _range(ayah, 2, 3));
-      async.elapse(const Duration(milliseconds: 449));
+      async.elapse(const Duration(milliseconds: 424));
+      expect(spoken.value, _range(ayah, 2, 3));
+      async.elapse(const Duration(milliseconds: 1));
+      expect(spoken.value, isNull);
+    });
+  });
+
+  test('buffering after the timer moved the range holds it where the '
+      'player was, and the range goes on from there', () {
+    run((async, spoken) {
+      play(_segment(ayah), atMs: 400);
+      async.flushMicrotasks();
+      async.elapse(const Duration(milliseconds: 150));
+
+      // At 550 ms, 850 ms before the next boundary.
+      player.state = player.state.copyWith(buffering: true);
+      async.elapse(const Duration(seconds: 5));
+      player.state = player.state.copyWith(buffering: false);
+      async.elapse(const Duration(milliseconds: 849));
       expect(spoken.value, _range(ayah, 2, 3));
       async.elapse(const Duration(milliseconds: 1));
       expect(spoken.value, isNull);

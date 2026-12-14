@@ -45,7 +45,8 @@ void provideCatalogue(
 /// from verified packs, so without the catalogue or the integrity repository,
 /// which needs a base pack, none is provided. The [WordTimingRepository] is
 /// provided with them, and each recitation's timing pack follows its
-/// recitation pack ([TimingPackFollower]) for as long as the app runs. The recitation played with,
+/// recitation pack ([TimingPackFollower]) for as long as the app runs.
+/// The recitation played with,
 /// over the user's choice in the download settings, and the downloads of
 /// their audio, over the downloader the installer uses, are provided with
 /// them when the settings area provided those settings.
