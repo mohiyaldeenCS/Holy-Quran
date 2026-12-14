@@ -291,16 +291,21 @@ Future<void> settleReads(WidgetTester tester, {Finder? until}) async {
   }
 }
 
+/// How long the waits below give the packs' reads, measured in real time,
+/// under the runner's 30 s test timeout so that their own failure shows.
+const _readLimit = Duration(seconds: 20);
+
 /// Waits in real time, for the packs' reads on other isolates, until [done].
 Future<void> waitUntil(WidgetTester tester, bool Function() done) async {
-  for (var i = 0; i < 3000 && !done(); i++) {
+  final clock = Stopwatch()..start();
+  while (!done() && clock.elapsed < _readLimit) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );
   }
   if (!done()) {
     throw TestFailure(
-      'waitUntil: the condition did not hold within 30 s; the packs\' reads '
+      'waitUntil: the condition did not hold within 20 s; the packs\' reads '
       'it waits on did not end.',
     );
   }
@@ -322,7 +327,13 @@ Future<void> notifiedUntil(
     model.addListener(check);
     check();
     try {
-      await held.future;
+      await held.future.timeout(
+        _readLimit,
+        onTimeout: () => throw TestFailure(
+          'notifiedUntil: the model did not tell within 20 s that the '
+          'condition holds; the packs\' reads it waits on did not end.',
+        ),
+      );
     } finally {
       model.removeListener(check);
     }

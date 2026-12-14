@@ -140,12 +140,14 @@ void main() {
 
   /// Lets the start's fetch, its signature check and the copy it keeps in
   /// application support finish, which take real input and output.
+  /// Gives up after 20 s, under the runner's 30 s test timeout, so that its
+  /// own failure shows.
   Future<void> settle(bool Function() done) async {
-    final deadline = DateTime.now().add(const Duration(seconds: 30));
+    final clock = Stopwatch()..start();
     while (!done()) {
-      if (DateTime.now().isAfter(deadline)) {
+      if (clock.elapsed > const Duration(seconds: 20)) {
         throw TestFailure(
-          'The start did not finish within 30 s: the condition passed to '
+          'The start did not finish within 20 s: the condition passed to '
           'settle (the catalogue\'s recitations being listed) never held.',
         );
       }
