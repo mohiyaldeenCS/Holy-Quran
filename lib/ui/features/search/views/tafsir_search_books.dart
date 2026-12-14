@@ -37,7 +37,7 @@ class TafsirSearchBooks extends StatelessWidget {
               key: ValueKey(book.packId),
               selected: book.chosen,
               onTap: () => viewModel.chooseBook(book.packId),
-              child: TafsirText(book.title!, style: RadioRow.labelStyle),
+              child: TafsirText(book.title, style: RadioRow.labelStyle),
             ),
         ],
       ),

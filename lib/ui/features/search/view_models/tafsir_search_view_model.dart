@@ -7,8 +7,8 @@ import 'package:holyquran/data/repositories/tafsir_repository.dart';
 import 'package:holyquran/data/repositories/tafsir_search_repository.dart';
 import 'package:holyquran/domain/models/pack_text.dart';
 import 'package:holyquran/domain/models/search_hit.dart';
+import 'package:holyquran/ui/features/search/view_models/tafsir_search_book.dart';
 import 'package:holyquran/ui/features/search/view_models/tafsir_search_card.dart';
-import 'package:holyquran/ui/features/tafsir/view_models/tafsir_choice.dart';
 import 'package:holyquran/utils/result.dart';
 
 /// The search of the tafsir books' passages (`TF-07`) behind the search
@@ -33,7 +33,7 @@ final class TafsirSearchViewModel extends ChangeNotifier {
 
   List<String> _books;
   String? _book;
-  List<TafsirChoice> _choices = const [];
+  List<TafsirSearchBook> _choices = const [];
   int _titlesRead = 0;
   String _typed = '';
   String? _query;
@@ -53,7 +53,8 @@ final class TafsirSearchViewModel extends ChangeNotifier {
   /// The books one can be chosen from, with the one chosen marked, in the
   /// installer's order; empty while there is no choice to make, which is
   /// with fewer than two books whose title is readable.
-  List<TafsirChoice> get books => _choices.length < 2 ? const [] : _choices;
+  List<TafsirSearchBook> get books =>
+      _choices.skip(1).isEmpty ? const [] : _choices;
 
   /// Whether every installed book is searched.
   bool get allBooks => _book == null;
@@ -183,7 +184,7 @@ final class TafsirSearchViewModel extends ChangeNotifier {
   /// read has none and is not offered.
   Future<void> _readTitles() async {
     final read = ++_titlesRead;
-    final choices = <TafsirChoice>[];
+    final choices = <TafsirSearchBook>[];
     for (final id in _books) {
       final title = switch (await _tafsirs.book(id)) {
         Ok(:final value) => value.title,
@@ -192,7 +193,7 @@ final class TafsirSearchViewModel extends ChangeNotifier {
       if (read != _titlesRead || _disposed) return;
       if (title != null) {
         choices.add(
-          TafsirChoice(packId: id, title: title, chosen: id == _book),
+          TafsirSearchBook(packId: id, title: title, chosen: id == _book),
         );
       }
     }
@@ -200,9 +201,9 @@ final class TafsirSearchViewModel extends ChangeNotifier {
     _notify();
   }
 
-  List<TafsirChoice> _marked(List<TafsirChoice> choices) => [
+  List<TafsirSearchBook> _marked(List<TafsirSearchBook> choices) => [
     for (final choice in choices)
-      TafsirChoice(
+      TafsirSearchBook(
         packId: choice.packId,
         title: choice.title,
         chosen: choice.packId == _book,
