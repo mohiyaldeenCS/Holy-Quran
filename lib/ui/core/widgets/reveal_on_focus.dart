@@ -27,13 +27,15 @@ class RevealOnFocus extends StatelessWidget {
     skipTraversal: true,
     includeSemantics: false,
     onFocusChange: (focused) {
-      if (focused) _reveal(context);
+      if (focused) revealInScrollable(context);
     },
     child: child,
   );
 }
 
-void _reveal(BuildContext context) {
+/// Scrolls the nearest scrollable just enough to show the widget of
+/// [context] whole; none of it moves when it is already inside.
+void revealInScrollable(BuildContext context) {
   final target = context.findRenderObject();
   final position = Scrollable.maybeOf(context)?.position;
   if (target == null || position == null) return;
