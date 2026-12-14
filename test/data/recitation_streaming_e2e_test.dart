@@ -531,8 +531,14 @@ void main() {
         }
 
         chosen.addListener(check);
-        await listed.future;
-        chosen.removeListener(check);
+        try {
+          await listed.future.timeout(
+            const Duration(seconds: 5),
+            onTimeout: () => fail('the chosen recitation was never listed'),
+          );
+        } finally {
+          chosen.removeListener(check);
+        }
       }
       expect(installer.installed, isEmpty);
 
@@ -744,7 +750,11 @@ void main() {
       int tracks,
     ) async {
       Future<void> until(bool Function() done) async {
+        final clock = Stopwatch()..start();
         while (!done()) {
+          if (clock.elapsed > const Duration(seconds: 5)) {
+            fail('player never set the next track');
+          }
           await Future<void>.delayed(Duration.zero);
         }
       }
