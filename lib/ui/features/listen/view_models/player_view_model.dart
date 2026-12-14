@@ -87,13 +87,14 @@ final class PlayerViewModel extends ChangeNotifier {
 
   /// Which hearing of its repeat unit is heard, of how many, while each
   /// unit is heard a set number of times over once (`AU-09`). A repeat
-  /// without end has no total, so it has none (D-204).
-  ({int current, int total})? get hearing =>
-      switch ((_state.repeat, _state.repeatCount)) {
-        (final current?, final total?) when total > 1 => (
+  /// without end has no total (D-204, D-252).
+  ({int current, int? total})? get hearing =>
+      switch ((_state.repeat, _state.repeatCount, _state.repeatUnlimited)) {
+        (final current?, final total?, _) when total > 1 => (
           current: current,
           total: total,
         ),
+        (final current?, null, true) => (current: current, total: null),
         _ => null,
       };
 
@@ -124,6 +125,12 @@ final class PlayerViewModel extends ChangeNotifier {
   Future<void> nextAyah() => _run(_player.nextAyah);
 
   Future<void> previousAyah() => _run(_player.previousAyah);
+
+  Future<void> stop() => _run(_player.stop);
+
+  Future<void> nextSurah() => _run(_player.nextSurah);
+
+  Future<void> previousSurah() => _run(_player.previousSurah);
 
   /// Moves to [fraction] of the segment, from 0 to 1, while it is
   /// [seekable].

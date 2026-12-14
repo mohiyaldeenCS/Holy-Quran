@@ -589,6 +589,50 @@ void main() {
     expect(player.commands, ['pause', 'resume', 'nextAyah', 'previousAyah']);
   });
 
+  testWidgets('stop and the previous and next surah are labelled and call the '
+      'player (AU-05, D-251)', (tester) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      final (:player, :viewModel) = _player(_playing());
+      await _pump(tester, viewModel);
+
+      for (final (icon, label, command) in [
+        (IconName.previousSurah, _l10n.previousSurah, 'previousSurah'),
+        (IconName.stop, _l10n.playerStop, 'stop'),
+        (IconName.nextSurah, _l10n.nextSurah, 'nextSurah'),
+      ]) {
+        expect(
+          tester.getSemantics(_button(icon)),
+          matchesSemantics(
+            label: label,
+            isButton: true,
+            hasTapAction: true,
+            hasFocusAction: true,
+            isFocusable: true,
+          ),
+          reason: label,
+        );
+        player.commands.clear();
+        await tester.tap(_button(icon));
+        await tester.pump();
+        expect(player.commands, [command], reason: label);
+      }
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('the surah row sits under previous ayah, play and next ayah', (
+    tester,
+  ) async {
+    await _pump(tester, _player(_playing()).viewModel);
+
+    double centre(IconName icon) => tester.getCenter(_button(icon)).dx;
+    expect(centre(IconName.previousSurah), centre(IconName.previous));
+    expect(centre(IconName.stop), centre(IconName.pause));
+    expect(centre(IconName.nextSurah), centre(IconName.next));
+  });
+
   testWidgets('the speed chip steps the speed and wraps around (AU-06)', (
     tester,
   ) async {
@@ -850,28 +894,47 @@ void main() {
       }
     });
 
-    testWidgets('a plan heard once or without end has no counter', (
-      tester,
-    ) async {
-      for (final repeat in [
-        RepeatMode.once,
-        const RepeatMode.unlimited(RepeatUnit.ayah),
-      ]) {
-        await _pump(
-          tester,
-          _player(
-            ayahFile().copyWith(
-              plan: _plan(repeat: repeat),
-              repeat: () => 4,
-            ),
-          ).viewModel,
+    testWidgets('an unlimited repeat shows the hearing number alone, as a '
+        'live region (AU-09, D-252)', (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final (:player, :viewModel) = _player(
+          ayahFile().copyWith(
+            plan: _plan(repeat: const RepeatMode.unlimited(RepeatUnit.ayah)),
+            repeat: () => 4,
+          ),
+        );
+        await _pump(tester, viewModel);
+
+        final counter = _l10n.repeatCounterUnlimited(arabicDigits(4));
+        expect(counter, 'التكرار ٤');
+        expect(find.text(counter), findsOneWidget);
+        expect(
+          tester.getSemantics(find.text(counter)),
+          isSemantics(label: counter, isLiveRegion: true),
         );
 
+        player.state = player.state.copyWith(repeat: () => 5);
+        await tester.pump();
         expect(
-          tester.widget<PlayerPanel>(find.byType(PlayerPanel)).repeatCounter,
-          isNull,
+          find.text(_l10n.repeatCounterUnlimited(arabicDigits(5))),
+          findsOneWidget,
         );
+      } finally {
+        semantics.dispose();
       }
+    });
+
+    testWidgets('a plan heard once has no counter', (tester) async {
+      await _pump(
+        tester,
+        _player(ayahFile().copyWith(plan: _plan(), repeat: () => 4)).viewModel,
+      );
+
+      expect(
+        tester.widget<PlayerPanel>(find.byType(PlayerPanel)).repeatCounter,
+        isNull,
+      );
     });
   });
 

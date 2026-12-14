@@ -139,17 +139,35 @@ void main() {
       expect(viewModel.hearing, (current: 2, total: 3));
     });
 
-    test('has none for a plan heard once, without end or before a '
-        'segment', () {
-      for (final state in [
-        _withRepeat(RepeatMode.once).copyWith(repeat: () => 1),
+    test('has no total while the repeat is unlimited (D-252)', () {
+      final viewModel = _viewModel(
         _withRepeat(const RepeatMode.unlimited(RepeatUnit.ayah))
             .copyWith(repeat: () => 5),
+      );
+
+      expect(viewModel.hearing, (current: 5, total: null));
+    });
+
+    test('has none for a plan heard once or before a segment', () {
+      for (final state in [
+        _withRepeat(RepeatMode.once).copyWith(repeat: () => 1),
+        _withRepeat(const RepeatMode.unlimited(RepeatUnit.ayah)),
         _withRepeat(RepeatMode(RepeatUnit.ayah, 3)),
       ]) {
         expect(_viewModel(state).hearing, isNull);
       }
     });
+  });
+
+  test('stop and the surah steps call the repository (AU-05, D-251)', () async {
+    final player = FakePlayerRepository(state: _inAyahFile());
+    final viewModel = _viewModel(_inAyahFile(), player);
+
+    await viewModel.stop();
+    await viewModel.previousSurah();
+    await viewModel.nextSurah();
+
+    expect(player.commands, ['stop', 'previousSurah', 'nextSurah']);
   });
 
   test('buffering follows the state', () {

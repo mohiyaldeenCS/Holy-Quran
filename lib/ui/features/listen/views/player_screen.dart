@@ -207,9 +207,12 @@ class PlayerScreen extends StatelessWidget {
       },
       buffering: player.buffering,
       repeatCounter: switch (player.hearing) {
-        (:final current, :final total) => l10n.repeatCounter(
+        (:final current, total: final total?) => l10n.repeatCounter(
           arabicDigits(current),
           arabicDigits(total),
+        ),
+        (:final current, total: null) => l10n.repeatCounterUnlimited(
+          arabicDigits(current),
         ),
         null => null,
       },
@@ -227,6 +230,9 @@ class PlayerScreen extends StatelessWidget {
       onPlayPause: player.playPause,
       onPrevious: player.previousAyah,
       onNext: player.nextAyah,
+      onStop: player.stop,
+      onPreviousSurah: player.previousSurah,
+      onNextSurah: player.nextSurah,
       onSpeed: player.nextSpeed,
       // AU-07 adds the sheet; until its route exists the button is not shown.
       onSleepTimer: hasRoute(GoRouter.of(context), Routes.sleepSheet)

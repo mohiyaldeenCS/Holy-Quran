@@ -31,6 +31,9 @@ class PlayerPanel extends StatelessWidget {
     required this.onPlayPause,
     required this.onPrevious,
     required this.onNext,
+    required this.onStop,
+    required this.onPreviousSurah,
+    required this.onNextSurah,
     required this.onSpeed,
     required this.onRepeat,
     required this.onRange,
@@ -77,6 +80,9 @@ class PlayerPanel extends StatelessWidget {
   final VoidCallback onPlayPause;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
+  final VoidCallback onStop;
+  final VoidCallback onPreviousSurah;
+  final VoidCallback onNextSurah;
   final VoidCallback onSpeed;
   final VoidCallback? onSleepTimer;
   final VoidCallback onRepeat;
@@ -200,6 +206,33 @@ class PlayerPanel extends StatelessWidget {
                   accented: repeatSet,
                 ),
               ),
+            ],
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const SizedBox.square(dimension: AppSizes.targetMin),
+              PlayerButton(
+                icon: IconName.previousSurah,
+                label: l10n.previousSurah,
+                onPressed: onPreviousSurah,
+              ),
+              SizedBox(
+                width: PlayerMetrics.mainButtonSize,
+                child: Center(
+                  child: PlayerButton(
+                    icon: IconName.stop,
+                    label: l10n.playerStop,
+                    onPressed: onStop,
+                  ),
+                ),
+              ),
+              PlayerButton(
+                icon: IconName.nextSurah,
+                label: l10n.nextSurah,
+                onPressed: onNextSurah,
+              ),
+              const SizedBox.square(dimension: AppSizes.targetMin),
             ],
           ),
           Wrap(
