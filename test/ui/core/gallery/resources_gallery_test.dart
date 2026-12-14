@@ -68,10 +68,21 @@ void main() {
         _l10n.resourceCategoryPageMushaf,
       ],
     );
-    expect(find.byType(IntegrityAlert), findsNWidgets(4));
+    expect(find.byType(IntegrityAlert), findsNWidgets(5));
     expect(find.text(_l10n.sampleRowLabel), findsOneWidget);
     expect(find.text(_l10n.resourceRedownload), findsNWidgets(2));
     expect(find.text(_l10n.connectionFailed), findsOneWidget);
+  });
+
+  testWidgets('shows the states a pack row adds: stop, resume, space, update', (
+    tester,
+  ) async {
+    await _pump(tester);
+    expect(find.text(_l10n.resourceStop), findsOneWidget);
+    expect(find.text(_l10n.resourceResume), findsOneWidget);
+    expect(find.text(_l10n.lowSpace), findsOneWidget);
+    expect(find.text(_l10n.resourceUpdate), findsOneWidget);
+    expect(find.text(_l10n.resourceRollback), findsOneWidget);
   });
 
   testWidgets('shows the unapproved test copy strip', (tester) async {

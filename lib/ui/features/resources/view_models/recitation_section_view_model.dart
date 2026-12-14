@@ -97,14 +97,25 @@ final class RecitationSectionViewModel extends ChangeNotifier {
   /// What the listed recitations use on the device: their installed packs
   /// and their audio at every quality (`OF-03`).
   int get usedBytes {
+    var bytes = audioBytes;
+    for (final listed in _recitations.recitations) {
+      if (_installs.installed
+              .where((pack) => pack.id == listed.packId)
+              .firstOrNull
+          case final installed?) {
+        bytes += _packBytes(installed);
+      }
+    }
+    return bytes;
+  }
+
+  /// What the audio of the listed recitations uses, apart from their packs.
+  int get audioBytes {
     var bytes = 0;
     for (final listed in _recitations.recitations) {
-      final installed = _installs.installed
-          .where((pack) => pack.id == listed.packId)
-          .firstOrNull;
-      if (installed == null) continue;
-      bytes += _packBytes(installed);
-      bytes += _audioBytes[listed.packId] ?? 0;
+      if (_installs.installed.any((pack) => pack.id == listed.packId)) {
+        bytes += _audioBytes[listed.packId] ?? 0;
+      }
     }
     return bytes;
   }

@@ -54,6 +54,7 @@ Widget _resources(BuildContext context, GoRouterState state) {
           installs: installs,
           integrity: integrity,
           freeBytes: () => _freeBytes(freeSpace),
+          settings: downloadSettings,
         ),
       ),
       if (recitations != null && downloads != null && downloadSettings != null)
@@ -83,9 +84,13 @@ Widget _firstUseTafsir(BuildContext context, GoRouterState state) {
   final catalogue = context.read<CatalogueRepository?>();
   final installs = context.read<PackInstallRepository?>();
   if (catalogue == null || installs == null) return const SizedBox.shrink();
+  final downloadSettings = context.read<DownloadSettingsRepository?>();
   return ChangeNotifierProvider(
-    create: (context) =>
-        FirstUseTafsirViewModel(catalogue: catalogue, installs: installs),
+    create: (context) => FirstUseTafsirViewModel(
+      catalogue: catalogue,
+      installs: installs,
+      settings: downloadSettings,
+    ),
     builder: (context, _) => FirstUseTafsirSheet(viewModel: context.read()),
   );
 }

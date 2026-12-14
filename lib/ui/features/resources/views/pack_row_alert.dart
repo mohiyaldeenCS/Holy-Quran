@@ -29,6 +29,7 @@ class PackRowAlertView extends StatelessWidget {
           action: (label: l10n.resourceRedownload, onPressed: onRedownload),
         ),
         PackRowAlert.connection => IntegrityAlert(title: l10n.connectionFailed),
+        PackRowAlert.lowSpace => IntegrityAlert(title: l10n.lowSpace),
       },
     );
   }

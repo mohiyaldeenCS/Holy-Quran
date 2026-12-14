@@ -56,6 +56,8 @@ class FirstUseTafsirSheet extends StatelessWidget {
                     row: row,
                     onDownload: () => unawaited(viewModel.download()),
                     onDelete: viewModel.delete,
+                    onStop: viewModel.stop,
+                    onResume: viewModel.resume,
                     onRedownload: () => unawaited(viewModel.download()),
                     divider: false,
                   ),
