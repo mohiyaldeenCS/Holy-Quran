@@ -401,6 +401,8 @@ void main() {
   InstallState? stateOf(PackInstallRepository repository, String id) =>
       repository.jobs.where((j) => j.request.packId == id).firstOrNull?.state;
 
+  /// Completes once [test] holds, as the installer notifies; fails after
+  /// 20 s, before the runner's own timeout, naming what it waited for.
   Future<void> until(PackInstallRepository repository, bool Function() test) {
     final done = Completer<void>();
     void check() {
@@ -409,7 +411,15 @@ void main() {
 
     repository.addListener(check);
     check();
-    return done.future.whenComplete(() => repository.removeListener(check));
+    return done.future
+        .timeout(
+          const Duration(seconds: 20),
+          onTimeout: () => throw TestFailure(
+            'until: the installer did not reach the awaited state within '
+            '20 s; its jobs are ${repository.jobs.map((j) => j.state)}.',
+          ),
+        )
+        .whenComplete(() => repository.removeListener(check));
   }
 
   Matcher installedAs(String id, int version, {int? previous}) =>

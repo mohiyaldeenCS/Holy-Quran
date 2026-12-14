@@ -13,11 +13,15 @@ import 'package:holyquran/data/repositories/pack_install_repository.dart';
 import 'package:holyquran/data/repositories/pack_integrity_repository.dart';
 import 'package:holyquran/data/repositories/recitation_download_repository.dart';
 import 'package:holyquran/data/repositories/recitation_repository.dart';
+import 'package:holyquran/data/repositories/timing_pack_follower.dart';
+import 'package:holyquran/data/repositories/word_timing_repository.dart';
 import 'package:holyquran/data/services/catalogue_service.dart';
 import 'package:holyquran/data/services/download_service.dart';
 import 'package:holyquran/data/services/manifest_signature.dart';
 import 'package:holyquran/data/services/pack_file_service.dart';
 import 'package:holyquran/data/services/recitation_file_store.dart';
+import 'package:holyquran/domain/models/pack_manifest.dart';
+import 'package:holyquran/domain/models/verified_pack.dart';
 
 /// Provides the [CatalogueRepository] over the catalogue address, and the
 /// recitations it lists.
@@ -39,7 +43,10 @@ void provideCatalogue(
 /// Provides the [RecitationRepository] over the catalogue, the installer and
 /// the integrity repository earlier areas provided. Recitations are played
 /// from verified packs, so without the catalogue or the integrity repository,
-/// which needs a base pack, none is provided. The recitation played with,
+/// which needs a base pack, none is provided. The [WordTimingRepository] is
+/// provided with them, and each recitation's timing pack follows its
+/// recitation pack ([TimingPackFollower]) for as long as the app runs.
+/// The recitation played with,
 /// over the user's choice in the download settings, and the downloads of
 /// their audio, over the downloader the installer uses, are provided with
 /// them when the settings area provided those settings.
@@ -54,6 +61,15 @@ void provideRecitations(Dependencies dependencies) {
     integrity: integrity,
   );
   dependencies.provideListenable<RecitationRepository>(recitations);
+  dependencies.provideListenable<WordTimingRepository>(
+    wordTimingRepository(
+      catalogue: catalogue,
+      installs: installs,
+      integrity: integrity,
+      basePack: dependencies.tryRead<VerifiedPack>(),
+    ),
+  );
+  TimingPackFollower(catalogue: catalogue, installs: installs).start();
   final settings = dependencies.tryRead<DownloadSettingsRepository>();
   if (settings == null) return;
   dependencies.provideListenable<ChosenRecitationRepository>(
@@ -118,4 +134,30 @@ PackRecitationRepository recitationRepository({
   files: const PackFileService(),
   audioDirectory: () async =>
       '${await applicationSupportPath()}/${RecitationFileStore.directoryName}',
+);
+
+/// The word timing of the recitations [catalogue] lists, from the timing
+/// packs [installs] holds, bound to [basePack] or an installed text pack,
+/// each verified once per session and reported to [integrity].
+PackWordTimingRepository wordTimingRepository({
+  required CatalogueRepository catalogue,
+  required PackInstallRepository installs,
+  required PackIntegrityRepository integrity,
+  required VerifiedPack? basePack,
+}) => PackWordTimingRepository(
+  catalogue: () => catalogue.catalogue,
+  installed: () => installs.installed,
+  textPacks: () => [
+    ?basePack?.manifest,
+    for (final pack in installs.installed)
+      if (pack.manifest.kind == PackKind.text) pack.manifest,
+  ],
+  changes: Listenable.merge([catalogue, installs]),
+  verify: LocalPackRepository(
+    files: const PackFileService(),
+    signatures: Ed25519ManifestVerifier(manifestPublicKeys),
+  ).verify,
+  integrityOf: integrity.stateOf,
+  report: (pack, state, version) =>
+      integrity.report(pack, state, version: version),
 );

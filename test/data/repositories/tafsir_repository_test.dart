@@ -693,6 +693,55 @@ void main() {
     });
   });
 
+  group('verified books for the search (TF-07)', () {
+    test('lists the installed packs that verified, once each', () async {
+      final (_, installed) = await install();
+      final tafsir = await repository();
+
+      final books = await tafsir.verifiedBooks();
+      await tafsir.verifiedBooks();
+
+      expect(books.map((b) => b.directory), [installed.directory]);
+      expect(books.single.manifest.id, 'synthetic-tafsir');
+      expect(verifier.verified, [installed.directory]);
+    });
+
+    test('is empty with no tafsir installed', () async {
+      final tafsir = await repository();
+      expect(await tafsir.verifiedBooks(), isEmpty);
+    });
+
+    test('leaves out a pack that failed, and reports it', () async {
+      await install();
+      verifier.error = const SignatureRejected('synthetic-tafsir');
+      final tafsir = await repository();
+
+      expect(await tafsir.verifiedBooks(), isEmpty);
+      expect(integrity.reports.single.state, isA<IntegrityFailed>());
+    });
+
+    test('disable stops serving a book and reports it', () async {
+      await install();
+      final tafsir = await repository();
+      await tafsir.verifiedBooks();
+
+      tafsir.disable(const PackInconsistent('synthetic-tafsir', 'synthetic'));
+
+      expect(await tafsir.verifiedBooks(), isEmpty);
+      expect(
+        await tafsir.positionAt('synthetic-tafsir', _at(1, 1)),
+        _failsWith<PackInconsistent>(),
+      );
+      expect(integrity.reports.last.state, isA<IntegrityFailed>());
+    });
+
+    test('disable of a book that is not installed does nothing', () async {
+      final tafsir = await repository();
+      tafsir.disable(const PackInconsistent('other', 'synthetic'));
+      expect(integrity.reports, isEmpty);
+    });
+  });
+
   group('while a check runs', () {
     test('a pack removed is not reported and serves nothing', () async {
       final (pack, _) = await install();

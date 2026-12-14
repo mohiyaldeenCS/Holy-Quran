@@ -72,3 +72,26 @@ PackManifest syntheticRecitationManifest({
   counts: const RecitationCounts(files: 1),
   reviews: const [],
 );
+
+PackManifest syntheticTimingManifest({
+  String id = 'rec-timing',
+  int version = 1,
+  String recitationId = 'rec',
+  int recitationVersion = 1,
+}) => PackManifest(
+  formatVersion: 4,
+  id: id,
+  kind: PackKind.timing,
+  version: version,
+  changelog: const [],
+  riwaya: 'hafs',
+  sources: [syntheticSource(SourceRole.timing)],
+  files: const [syntheticFile],
+  recitationPack: TimingRecitationRef(
+    id: recitationId,
+    version: recitationVersion,
+  ),
+  textPack: TimingTextRef(id: 'text', surahSha256: syntheticDigests()),
+  counts: const TimingCounts(ayat: 1, segments: 1),
+  reviews: const [],
+);

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/domain/models/spoken_range.dart';
 
 /// What the reader highlights inside the text, by address
 /// (`docs/DESIGN_SYSTEM.md`, "Highlights inside Quran text"). Painted behind
@@ -9,7 +10,7 @@ final class ReaderHighlights {
   const ReaderHighlights({
     this.selectedAyah,
     this.recitedAyah,
-    this.spokenWord,
+    this.spokenWords,
     this.searchMatches = const {},
   });
 
@@ -21,8 +22,9 @@ final class ReaderHighlights {
   /// The ayah being recited: tinted, with its marker filled.
   final QuranAddress? recitedAyah;
 
-  /// The word being spoken: a stronger tint with a 2 px underline.
-  final QuranAddress? spokenWord;
+  /// The words being spoken: a stronger tint with a 2 px underline, over the
+  /// range as over one word.
+  final SpokenRange? spokenWords;
 
   /// The words a search matched: a tint with an underline in `info`.
   final Set<QuranAddress> searchMatches;
@@ -30,7 +32,7 @@ final class ReaderHighlights {
   bool get isEmpty =>
       selectedAyah == null &&
       recitedAyah == null &&
-      spokenWord == null &&
+      spokenWords == null &&
       searchMatches.isEmpty;
 
   @override
@@ -38,14 +40,14 @@ final class ReaderHighlights {
       other is ReaderHighlights &&
       other.selectedAyah == selectedAyah &&
       other.recitedAyah == recitedAyah &&
-      other.spokenWord == spokenWord &&
+      other.spokenWords == spokenWords &&
       setEquals(other.searchMatches, searchMatches);
 
   @override
   int get hashCode => Object.hash(
     selectedAyah,
     recitedAyah,
-    spokenWord,
+    spokenWords,
     Object.hashAllUnordered(searchMatches),
   );
 }

@@ -764,9 +764,13 @@ define bundles no base pack. The define together with the test copy's
 ## Format version 4
 
 Written in W1b (D-221 (3)), for word timing on KFGQPC words (PRD 10.4). The pipeline
-writes and verifies it from `tools/packs` (`pack.py timing`, `verify`, `sign`); the app's
-reader is a later task. Nothing in this section is Quran text; every value is a
-placeholder.
+writes and verifies it from `tools/packs` (`pack.py timing`, `verify`, `sign`). The app
+reads it in `lib/data/services/timing_pack_database.dart` through
+`lib/data/repositories/word_timing_repository.dart` (W1d), checks the bindings as
+`docs/PACK_CATALOGUE.md` ("Word timing at playback") says, and gives the words being spoken
+from `lib/data/repositories/spoken_range_repository.dart` (W1e). Real timing packs run the
+integrity suite `test/integrity/timing_pack_integrity_suite.dart`. Nothing in this section
+is Quran text; every value is a placeholder.
 
 ### Version rules
 

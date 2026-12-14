@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holyquran/data/repositories/spoken_range_repository.dart';
 
 import 'package:holyquran/domain/models/player_state.dart';
+import 'package:holyquran/domain/models/spoken_range.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/recitation_follow.dart';
 
 import '../../../../testing/fakes/fake_player_repository.dart';
@@ -35,6 +38,24 @@ void main() {
     expect(alone.recited, isNull);
     expect(alone.showReturn, isFalse);
     expect(alone.request, isNull);
+  });
+
+  test('gives the words spoken, apart from its own notices (SY-02)', () {
+    expect(follow.spokenRange.value, isNull);
+
+    final spoken = _Spoken();
+    final withWords = RecitationFollow(player, spokenRange: spoken);
+    addTearDown(withWords.dispose);
+    var own = 0;
+    withWords.addListener(() => own++);
+    var words = 0;
+    withWords.spokenRange.addListener(() => words++);
+
+    final range = SpokenRange(ayah: ayahAt(2, 1), firstWord: 2, lastWord: 3);
+    spoken.value = range;
+
+    expect(withWords.spokenRange.value, range);
+    expect((own, words), (0, 1));
   });
 
   test('the recited ayah moves with the ayah events and asks to be shown', () {
@@ -339,4 +360,9 @@ void main() {
 
     expect(alone.recited, isNull);
   });
+}
+
+final class _Spoken extends ValueNotifier<SpokenRange?>
+    implements SpokenRangeRepository {
+  _Spoken() : super(null);
 }
