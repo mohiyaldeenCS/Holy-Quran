@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'package:holyquran/l10n/app_localizations.dart';
+import 'package:holyquran/ui/core/theme/theme_context.dart';
 import 'package:holyquran/ui/core/widgets/radio_row.dart';
 import 'package:holyquran/ui/core/widgets/tafsir_text.dart';
 import 'package:holyquran/ui/features/search/view_models/tafsir_search_view_model.dart';
@@ -29,7 +30,7 @@ class TafsirSearchBooks extends StatelessWidget {
             onTap: () => viewModel.chooseBook(null),
             child: Text(
               AppLocalizations.of(context).searchModeTafsir,
-              style: RadioRow.labelStyle,
+              style: RadioRow.labelStyle.copyWith(color: context.colors.ink),
             ),
           ),
           for (final book in books)

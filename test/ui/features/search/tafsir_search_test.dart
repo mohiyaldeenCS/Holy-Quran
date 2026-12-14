@@ -11,6 +11,7 @@ import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/ui/core/l10n/arabic_digits.dart';
 import 'package:holyquran/ui/core/tafsir/source_details_sheet.dart';
+import 'package:holyquran/ui/core/theme/theme_context.dart';
 import 'package:holyquran/ui/core/widgets/button.dart';
 import 'package:holyquran/ui/core/widgets/match_highlight.dart';
 import 'package:holyquran/ui/core/widgets/mode_chips.dart';
@@ -277,6 +278,29 @@ void main() {
 
       expect(find.text(_l10n.searchFieldHint), findsOneWidget);
       expect(find.text(_l10n.searchFieldHintTafsir), findsNothing);
+    });
+
+    testWidgets('the all-books row label is drawn in the theme ink', (
+      tester,
+    ) async {
+      await pumpSearchApp(
+        tester,
+        fixture,
+        search: searchFinding(const []),
+        tafsirSearch: tafsirSearchFinding(fixture.index.riwaya),
+        tafsirs: tafsirsWithTwo(),
+      );
+      await tester.tap(find.text(_l10n.searchModeTafsir));
+      await tester.pumpAndSettle();
+
+      final label = find.descendant(
+        of: find.byType(RadioRow).first,
+        matching: find.text(_l10n.searchModeTafsir),
+      );
+      expect(
+        tester.widget<Text>(label).style?.color,
+        tester.element(label).colors.ink,
+      );
     });
 
     testWidgets('a book can be chosen to search alone', (tester) async {
