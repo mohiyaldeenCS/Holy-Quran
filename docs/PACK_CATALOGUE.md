@@ -1,4 +1,4 @@
-# Pack catalogue — format 1
+# Pack catalogue — formats 1 and 2
 
 This file defines `catalogue.json`, the signed list of the content packs and
 recitations the app can download (D-109). A pack or recitation is added, updated or
@@ -6,8 +6,9 @@ withdrawn by publishing a new catalogue, never by an app release (`NF-19`). The 
 reads it in `lib/data/models/catalogue_json.dart`; the pipeline in `tools/packs/`
 writes it. Written in P1-13.
 
-Nothing in this file is Quran text, a tafsir, a reciter or a recitation. Every value
-shown below is a placeholder.
+Format 2 (W1d, D-221 (3)) adds word-timing packs; "Format 2" below says what changes,
+and everything else in this file holds for both formats. Nothing in this file is Quran
+text, a tafsir, a reciter or a recitation. Every value shown below is a placeholder.
 
 ## Files and address
 
@@ -87,9 +88,10 @@ refused at every level, so a field is added only with a new format version.
 
 ### Top level
 
-- `format` is `holyquran-catalogue`. `format_version` is `1`; any other value makes
-  the catalogue unsupported, and the app keeps the last one it accepted. A new format
-  is published at a new address, so that apps already installed keep reading theirs.
+- `format` is `holyquran-catalogue`. `format_version` is `1` or `2`; any other value
+  makes the catalogue unsupported, and the app keeps the last one it accepted. A new
+  format is published at a new address, so that apps already installed keep reading
+  theirs: format 2 is Release `catalogue-2`, and `catalogue` stays at format 1.
 - `date` is the day the catalogue was published, `YYYY-MM-DD`, a calendar date.
 - `packs` and `recitations` are lists; either may be empty.
 
@@ -99,7 +101,8 @@ refused at every level, so a field is added only with a new format version.
   (`^[a-z0-9][a-z0-9-]*$`): it becomes a directory name (D-107). Each id appears
   once: the catalogue offers one version of each pack.
 - `kind` is a pack kind of `docs/CONTENT_PACKS.md`: `text`, `tafsir` or
-  `recitation`. `version` is the manifest's integer, at least 1.
+  `recitation`; `timing` too in format 2. `version` is the manifest's integer, at
+  least 1.
 - `manifest` is where `manifest.json` is, with its size and lowercase hex SHA-256.
   The installer refuses a manifest that differs from them (P1-07); the manifest holds
   the hash of every file, so this hash pins the whole pack.
@@ -136,6 +139,45 @@ refused at every level, so a field is added only with a new format version.
   it may stay in the catalogue while its record is being completed.
 - `word_timing` says whether the recitation has word timing that passed measurement
   (`SY-02`).
+
+## Format 2
+
+Format 2 is format 1 with these changes, and no other.
+
+```json
+{
+  "format": "holyquran-catalogue",
+  "format_version": 2,
+  "packs": [
+    {"id": "<recitation id>-timing", "kind": "timing", "version": 1, "...": "as any pack",
+     "files": [{"name": "timing.sqlite", "url": "...", "bytes": 1, "sha256": "<hex>"}]}
+  ],
+  "recitations": [
+    {"id": "<recitation id>", "...": "as in format 1",
+     "pack": "<id of its recitation pack>", "timing_pack": "<id of its timing pack>",
+     "word_timing": true}
+  ]
+}
+```
+
+- `packs[].kind` may be `timing` (`docs/CONTENT_PACKS.md`, "Format version 4"). In
+  format 1 it may not.
+- Each recitation has a new required field `timing_pack`: the `id` of a `timing` pack
+  in `packs`, or `null` when the recitation has no word timing. `word_timing` is `true`
+  exactly when `timing_pack` is not `null`; any other pairing refuses the catalogue.
+  In format 1 `timing_pack` does not exist and `word_timing` stands alone.
+- A timing pack is named by exactly one recitation, and every `timing` pack in `packs`
+  is named by one: a timing pack no recitation names, a name that is not a `timing`
+  pack, and two recitations naming one pack are refused. Its manifest times the
+  recitation's own pack (`recitation_pack.id` equals the recitation's `pack`).
+- A timing pack is offered for download only with its recitation: it is not offered
+  while the recitation's `rights_complete` is `false` (`AU-01`).
+- **Install.** The installer refuses a `timing` pack whose manifest `recitation_pack.id`
+  is not the `pack` of the recitation that names it in this catalogue, and refuses
+  any other pack named as the pack a recitation pack is expected for. A refused
+  install changes nothing.
+
+A format 1 catalogue reads as before.
 
 ## Joining with the installed packs
 
@@ -175,6 +217,20 @@ On the device a file is named by its hash, keeping the extension of its path:
 `<application support>/recitations/<pack id>/<sha256><extension>`. A file that a new
 pack version changes therefore has a new name, and one it keeps is not fetched again.
 Whoever downloads a file checks its size and hash before giving it that name.
+
+## Word timing at playback
+
+A recitation has word timing in the app only when `timing_pack` names a timing pack
+that is installed and every binding of D-221 (3) holds: the installed text pack's `id`
+and all 114 `surah_sha256` digests equal the timing manifest's `text_pack`, and the
+installed recitation pack's `id` and `version` equal its `recitation_pack`. If any
+differs, or a pack is not installed, there is no word timing and the app highlights
+by ayah only; the timing pack's integrity is not touched, because the pack may be
+sound. On the first use of a timing pack version in a session the app verifies it in
+full (signature, manifest, file hash), checks that its ayat and segments are
+`counts.ayat` and `counts.segments` and that every row follows the order rules, and
+records the outcome with the integrity repository. A pack that fails serves nothing
+for the rest of the session. An ayah with no row has no word timing.
 
 ## Offline
 

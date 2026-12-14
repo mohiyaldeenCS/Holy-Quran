@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../domain/models/catalogue_entry.dart';
 import '../../domain/models/edition_map.dart';
 import '../../domain/models/pack_failure.dart';
 import '../../domain/models/pack_manifest.dart';
@@ -8,7 +9,10 @@ import '../../domain/models/search_form.dart';
 import '../../utils/result.dart';
 
 /// The pack format versions this app reads (docs/CONTENT_PACKS.md).
-const supportedPackFormatVersions = {1, 2, 3};
+const supportedPackFormatVersions = {1, 2, 3, timingPackFormatVersion};
+
+/// The format version of a timing pack, the newest this app reads.
+const timingPackFormatVersion = 4;
 
 /// The first format version whose text pack stores presentation spans
 /// outside the text it shows and carries its font beside it.
@@ -26,6 +30,15 @@ const tafsirPackFileName = 'tafsir.sqlite';
 
 /// The one data file of a recitation pack.
 const recitationPackFileName = 'recitation.sqlite';
+
+/// The one data file of a timing pack.
+const timingPackFileName = 'timing.sqlite';
+
+/// The surah digests a timing pack carries of its text pack: all of them.
+const timingTextPackSurahs = 114;
+
+/// The riwaya of the words a timing pack numbers (KFGQPC).
+const _timingRiwaya = 'hafs';
 
 /// What the format says of each kind: its one data file, the format versions
 /// that have it, and the source roles its manifest may name, the first of
@@ -46,6 +59,11 @@ const _kinds = {
     versions: {2},
     roles: [SourceRole.recitation],
   ),
+  PackKind.timing: (
+    file: timingPackFileName,
+    versions: {timingPackFormatVersion},
+    roles: [SourceRole.timing],
+  ),
 };
 
 const _roleNames = {
@@ -55,6 +73,7 @@ const _roleNames = {
   'search_forms': SourceRole.searchForms,
   'tafsir': SourceRole.tafsir,
   'recitation': SourceRole.recitation,
+  'timing': SourceRole.timing,
 };
 
 /// Parses the exact bytes of `manifest.json` (docs/CONTENT_PACKS.md,
@@ -101,6 +120,7 @@ PackManifest _manifest(_Object json) {
     'text' => PackKind.text,
     'tafsir' => PackKind.tafsir,
     'recitation' => PackKind.recitation,
+    'timing' => PackKind.timing,
     _ => throw const _Invalid('kind is not a known kind'),
   };
   final (:file, :versions, roles: kindRoles) = _kinds[kind]!;
@@ -110,6 +130,7 @@ PackManifest _manifest(_Object json) {
     );
   }
   final isText = kind == PackKind.text;
+  final isTiming = kind == PackKind.timing;
   final roles = [
     ...kindRoles,
     if (isText && formatVersion >= presentedPackFormatVersion)
@@ -128,6 +149,7 @@ PackManifest _manifest(_Object json) {
     'counts',
     'reviews',
     if (isText) ...{'edition', 'font', 'surah_sha256'},
+    if (isTiming) ...{'recitation_pack', 'text_pack'},
   });
   final riwaya = json.nullableString('riwaya');
   if (riwaya == null) throw _Invalid('riwaya of a ${kind.name} pack is null');
@@ -136,10 +158,14 @@ PackManifest _manifest(_Object json) {
       'riwaya is not of the form ${QuranAddress.riwayaPattern.pattern}',
     );
   }
+  if (isTiming && riwaya != _timingRiwaya) {
+    throw const _Invalid('riwaya of a timing pack is not $_timingRiwaya');
+  }
   final counts = switch (kind) {
     PackKind.text => _counts(json.object('counts'), formatVersion),
     PackKind.tafsir => _tafsirCounts(json.object('counts')),
     PackKind.recitation => _recitationCounts(json.object('counts')),
+    PackKind.timing => _timingCounts(json.object('counts')),
   };
   final files = [for (final file in json.objects('files')) _file(file)];
   if (files.length != 1 || files.single.name != file) {
@@ -159,6 +185,17 @@ PackManifest _manifest(_Object json) {
   if (!sources.any((source) => source.role == roles.first)) {
     throw _Invalid(
       'sources of a ${kind.name} pack has no ${roles.first.name} source',
+    );
+  }
+  if (isTiming && sources.length != 1) {
+    throw const _Invalid('sources of a timing pack is not exactly one source');
+  }
+  final recitationPack = isTiming
+      ? _timingRecitation(json.object('recitation_pack'))
+      : null;
+  if (isTiming && json.string('id') != '${recitationPack!.id}-timing') {
+    throw const _Invalid(
+      'id of a timing pack is not <recitation_pack.id>-timing',
     );
   }
   if (counts case PackCounts(:final searchForms)) {
@@ -192,6 +229,8 @@ PackManifest _manifest(_Object json) {
       ),
       _ => null,
     },
+    recitationPack: recitationPack,
+    textPack: isTiming ? _timingText(json.object('text_pack')) : null,
     counts: counts,
     reviews: [for (final review in json.objects('reviews')) _review(review)],
   );
@@ -362,6 +401,33 @@ RecitationCounts _recitationCounts(_Object json) {
   return RecitationCounts(files: json.positive('files'));
 }
 
+TimingCounts _timingCounts(_Object json) {
+  json.expectKeys(const {'ayat', 'segments'});
+  return TimingCounts(
+    ayat: json.positive('ayat'),
+    segments: json.positive('segments'),
+  );
+}
+
+TimingRecitationRef _timingRecitation(_Object json) {
+  json.expectKeys(const {'id', 'version'});
+  return TimingRecitationRef(
+    id: json.packId('id'),
+    version: json.positive('version'),
+  );
+}
+
+TimingTextRef _timingText(_Object json) {
+  json.expectKeys(const {'id', 'surah_sha256'});
+  return TimingTextRef(
+    id: json.packId('id'),
+    surahSha256: _surahSha256(
+      json.object('surah_sha256'),
+      timingTextPackSurahs,
+    ),
+  );
+}
+
 PackReview _review(_Object json) {
   json.expectKeys(const {'reviewer', 'date', 'scope'});
   return PackReview(
@@ -422,6 +488,15 @@ final class _Object {
   int positive(String key) {
     final value = integer(key);
     if (value < 1) throw _Invalid('$path.$key is not positive');
+    return value;
+  }
+
+  /// A pack id: the form of a directory name (`CatalogueEntry.idPattern`).
+  String packId(String key) {
+    final value = string(key);
+    if (!CatalogueEntry.idPattern.hasMatch(value)) {
+      throw _Invalid('$path.$key is not a pack id');
+    }
     return value;
   }
 
