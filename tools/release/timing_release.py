@@ -172,16 +172,23 @@ def fetch(entry, work, keys_path, src, base=apk_pack.DOWNLOAD_BASE, base_pack=BA
     """The two packs the timing is bound to, from their Releases. Each Release's public key must be
     one the app holds; the text pack's font is the one in the verified KFGQPC source."""
     keys = catalogue_release.read_keys(keys_path)
+    fetch_text_pack(work, keys, src, base, base_pack)
+    catalogue_release.fetch_one(rr.entry_of_folder(entry["folder"], recitations), work, keys, base)
+
+
+def fetch_text_pack(work, keys, src, base=apk_pack.DOWNLOAD_BASE, base_pack=BASE_PACK):
+    """The base text pack of base_pack.json from its Release (apk_pack's checks), its key one the app
+    holds and its font the verified KFGQPC source's, assembled under WORK/text-pack/<id>/<version>/."""
     pin = apk_pack.read_pin(base_pack)
     release = os.path.join(work, "text-release")
     os.makedirs(release)
     apk_pack.download_release(pin, release, base)
     apk_pack.verify_release(pin, release)
     catalogue_release._release_key(os.path.join(release, apk_pack.KEY_FILE), keys, pin["tag"])
-    parent = os.path.join(work, "text-pack", pin["id"])
-    os.makedirs(parent)
-    apk_pack.assemble(pin, release, src, os.path.join(parent, str(pin["version"])))
-    catalogue_release.fetch_one(rr.entry_of_folder(entry["folder"], recitations), work, keys, base)
+    pack = os.path.join(work, "text-pack", pin["id"], str(pin["version"]))
+    os.makedirs(os.path.dirname(pack))
+    apk_pack.assemble(pin, release, src, pack)
+    return pack
 
 
 def collect(built, out, pack_id, version):
