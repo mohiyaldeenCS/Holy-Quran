@@ -1179,6 +1179,11 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String repeatCounterUnlimited(String current) {
+    return 'التكرار $current';
+  }
+
+  @override
   String get rangeFrom => 'من';
 
   @override

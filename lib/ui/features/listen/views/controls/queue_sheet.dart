@@ -16,7 +16,8 @@ import 'package:holyquran/ui/features/listen/views/controls/play_options_sheet.d
 
 /// The queue (`AU-17`) under its name «قائمة التشغيل» (D-127): one row per
 /// waiting plan, moved by a long press and drag or by the screen reader's
-/// move actions, and removed with its button.
+/// move actions, and removed with its button. An empty queue says so, as
+/// an empty list does (`docs/DESIGN_SYSTEM.md`, "When data is missing").
 class QueueSheet extends StatelessWidget {
   const QueueSheet({required this.viewModel, super.key});
 
@@ -28,10 +29,24 @@ class QueueSheet extends StatelessWidget {
     builder: (context, _) {
       final queue = viewModel.queue;
       final seen = <PlaybackPlan, int>{};
+      final l10n = AppLocalizations.of(context);
       return ControlsSheet(
-        title: AppLocalizations.of(context).queueLabel,
+        title: l10n.queueLabel,
         children: [
-          if (queue.isNotEmpty)
+          if (queue.isEmpty)
+            // The emptied queue is announced when its last row is removed.
+            Semantics(
+              container: true,
+              liveRegion: true,
+              child: Text(
+                l10n.queueEmpty,
+                textAlign: TextAlign.center,
+                style: AppTextStyles.body.copyWith(
+                  color: context.colors.inkMuted,
+                ),
+              ),
+            )
+          else
             // No reduce-motion switch is needed: when the system asks for it
             // (the flag MediaQuery.disableAnimations reads), the framework
             // runs the list's 250 ms drag and drop motions at 5 %, under one

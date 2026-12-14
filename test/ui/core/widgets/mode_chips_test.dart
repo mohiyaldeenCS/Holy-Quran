@@ -340,4 +340,71 @@ void main() {
     );
     expect(tester.hasRunningAnimations, isFalse);
   });
+
+  group('the selected chip is scrolled into view (AX-06, D-254)', () {
+    void expectInside(WidgetTester tester, String option) {
+      final strip = tester.getRect(find.byType(ModeChips));
+      final face = tester.getRect(_face(option));
+      expect(face.left, greaterThanOrEqualTo(strip.left), reason: option);
+      expect(face.right, lessThanOrEqualTo(strip.right), reason: option);
+    }
+
+    for (final disableAnimations in [false, true]) {
+      testWidgets('after the first frame, with animations '
+          '${disableAnimations ? 'off' : 'on'}', (tester) async {
+        await _pump(
+          tester,
+          _live(initial: _options.length - 1),
+          textScale: 2,
+          disableAnimations: disableAnimations,
+        );
+        await tester.pumpAndSettle();
+
+        expectInside(tester, _options.last);
+      });
+
+      testWidgets('when the selection moves, with animations '
+          '${disableAnimations ? 'off' : 'on'}', (tester) async {
+        var selected = 0;
+        late StateSetter rebuild;
+        await _pump(
+          tester,
+          StatefulBuilder(
+            builder: (context, setState) {
+              rebuild = setState;
+              return ModeChips(
+                label: _l10n.searchModesLabel,
+                options: _options,
+                selectedIndex: selected,
+                onChanged: (_) {},
+              );
+            },
+          ),
+          textScale: 2,
+          disableAnimations: disableAnimations,
+        );
+        await tester.pumpAndSettle();
+        expectInside(tester, _options.first);
+
+        rebuild(() => selected = _options.length - 1);
+        await tester.pump();
+        await tester.pump();
+        if (disableAnimations) {
+          expect(tester.hasRunningAnimations, isFalse);
+          expectInside(tester, _options.last);
+        }
+        await tester.pumpAndSettle();
+        expectInside(tester, _options.last);
+      });
+    }
+
+    testWidgets('a chip already inside leaves the strip where it is', (
+      tester,
+    ) async {
+      await _pump(tester, _live(), textScale: 2);
+      await tester.pumpAndSettle();
+
+      expect(_scroll(tester).pixels, 0);
+    });
+  });
 }
