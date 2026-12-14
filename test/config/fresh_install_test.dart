@@ -136,8 +136,15 @@ void main() {
 
   /// Lets the start's fetch, its signature check and the copy it keeps in
   /// application support finish, which take real input and output.
-  Future<void> settle(bool Function() done, {int rounds = 200}) async {
-    for (var i = 0; i < rounds && !done(); i++) {
+  Future<void> settle(bool Function() done) async {
+    final deadline = DateTime.now().add(const Duration(seconds: 30));
+    while (!done()) {
+      if (DateTime.now().isAfter(deadline)) {
+        throw TestFailure(
+          'The start did not finish within 30 s: the condition passed to '
+          'settle (the catalogue\'s recitations being listed) never held.',
+        );
+      }
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
   }
