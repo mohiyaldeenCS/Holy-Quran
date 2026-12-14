@@ -136,7 +136,8 @@ Builds the pre-release APK with the pack named by the pin bundled (`hafs-kfgqpc`
 2). `OUT` must be missing or empty and outside
 the repository. The lead runs it with `dispatch_release`: script `apk.sh`, tag
 `apk-<apk_version>`, pre-release (the tag follows `apk_version` from the pin; today `apk-0.3.0`). It writes into
-`OUT` exactly `holyquran-<version>.apk` and `holyquran-<version>.apk.sha256` (no
+`OUT` exactly `holyquran-<version>.apk`, `holyquran-<version>.apk.sha256` and
+`holyquran-<version>.size.json` (the size check, below; no
 `to-sign.txt`: nothing in it is signed by the publish job). The pack, its font
 and the KFGQPC zip are never written to `OUT`; the script refuses them.
 
@@ -194,23 +195,64 @@ K1 is done (D-212). The script relies on two things it provided:
 8. `flutter build apk --release --dart-define=HOLYQURAN_BASE_PACK=hafs-kfgqpc/1`.
 9. `apk_pack.py check-apk`: the APK holds the four pack files, byte for byte, and no
    other pack asset. Then the checkout is restored.
-10. `apk_pack.py collect` writes the two files into `OUT`; `check-out` refuses
+10. The size check (NF-06, below): `apk_size.py fetch-catalogue`, then `apk_size.py measure`.
+11. `apk_pack.py collect` writes the three files into `OUT`; `check-out` refuses
     anything else, any `.ttf`, `.zip`, `.sqlite` or `manifest.json`.
 
 The script stops at the first failure with its reason and empties `OUT`; the work
 folder (`mktemp -d`, never inside the repository) is always removed.
 
-`APK_DRY_RUN=<folder>` runs steps 2, 3 (from `release/`), 4 (from `src/`), 5, 6, 9
-and 10 on synthetic files, skipping the unit tests, the network, the integrity suite
+`APK_DRY_RUN=<folder>` runs steps 2, 3 (from `release/`), 4 (from `src/`), 5, 6, 9,
+10 (from `catalogue.json` and `size_limits.json`, signature not checked) and 11 on
+synthetic files, skipping the unit tests, the network, the integrity suite
 and the build. The folder holds `base_pack.json`, `release/`, `src/`,
-`app/pubspec.yaml` and `app.apk`; the dry run edits `app/`, never the repository's
+`app/pubspec.yaml`, `app.apk`, `catalogue.json` and `size_limits.json`; the dry run edits `app/`, never the repository's
 `pubspec.yaml` or `assets/`. `tests/apk_support.py` makes such a folder with a
 throwaway Ed25519 key (`openssl`).
+
+### The size check (NF-06)
+
+NF-06 gives one limit, 60 MB, for «حجم تنزيل التطبيق الأساسي»; the PRD says it is fixed after
+the Phase 0 measurement. `size_limits.json` holds it twice, one for each figure the script
+prints, both `60000000` (decimal megabytes, the stricter reading of «م.ب»; the APK can never
+be smaller than the base download it is part of, so one number gives both). The file is
+reviewed like code; there is no environment override, so a release cannot raise it.
+
+- **The APK's size** is the byte size of the built file.
+- **The base download** is what a new user fetches before first reading: the APK, plus the
+  packs the app installs by itself before the user chooses anything (D-227): the *default
+  recitation*, which is the first recitation of the catalogue (`catalogue-2`) whose
+  `rights_complete` is true, its signed recitation pack, and its timing pack when it has
+  one (D-242 (2)). A pack counts as its manifest's bytes plus its data files' bytes as the
+  catalogue states them; the 64-byte signature is left out. The first-use tafsir
+  (`role: first-use-tafsir`, TF-06) is fetched only when the user opens a tafsir, after first
+  reading: it is reported in the file beside the base download and not added to it.
+- **The catalogue** is downloaded from the Release `catalogue-2` with `catalogue.json.sig`
+  and the Release's key; the key must be one in `lib/config/signing_keys.dart` and the
+  signature must verify. No catalogue, an unsigned one or one that lacks a field the check
+  reads stops the release: a size is never guessed.
+- The script prints both sizes (bytes and MB), each pack and its limit, then stops with
+  `NF-06` in its message when either is over; `OUT` is left empty, so nothing is published.
+- **`holyquran-<version>.size.json`** is published with the APK:
+
+```
+{"format": "holyquran-apk-size", "format_version": 1, "apk_version": "0.3.0",
+ "catalogue_date": "YYYY-MM-DD", "apk_bytes": N, "base_download_bytes": N,
+ "limits": {"apk_bytes": N, "base_download_bytes": N},
+ "components": [{"role": "apk" | "recitation-pack" | "timing-pack", "id", "kind", "version", "bytes"}],
+ "first_use_tafsir": {same shape} | null}
+```
+
+  Keys are sorted, so the same inputs give the same bytes. It is not signed (the APK's own
+  checksum is not either); it is a report, not a trust anchor.
+
+Code: `apk_size.py`; tests: `tests/test_apk_size.py` (synthetic catalogues, limits, the signed
+fetch from a local server) and the size cases of `tests/test_apk_script.py`.
 
 Tests (no network beyond a local HTTP server): `tests/test_apk_pack.py` (the pin, the
 pubspec helper, the Release checks, the download, the assembled pack, the APK and the
 `OUT` allow-list) and `tests/test_apk_script.py` (the whole script on the synthetic
-folder: exactly the two files, same bytes twice, `pubspec.yaml` and the pack folder
+folder: exactly the three files, same bytes twice, `pubspec.yaml` and the pack folder
 back as before, each refusal leaves `OUT` empty).
 
 ## Recitation packs and the catalogue (A2, AU-13, D-167, D-203 (9), D-211, D-213)

@@ -121,6 +121,36 @@ def make_font_source(src, font=FONT):
     (Path(src) / "SOURCES-VERIFIED.json").write_text("{}\n", encoding="ascii")
 
 
+def make_catalogue(path, recitations=None, packs=None):
+    """A synthetic catalogue of format 2 with the fields the size check reads: two recitations (the first
+    with a timing pack), a first-use tafsir. Sizes are small numbers."""
+
+    def pack(pack_id, kind, manifest, files, role=None):
+        return {
+            "id": pack_id, "kind": kind, "version": 1, "role": role,
+            "manifest": {"bytes": manifest},
+            "files": [{"name": "f%d" % i, "bytes": size} for i, size in enumerate(files)],
+        }
+
+    def recitation(pack_id, timing, complete=True):
+        return {"id": pack_id, "pack": pack_id, "timing_pack": timing, "rights_complete": complete}
+
+    document = {
+        "format": "holyquran-catalogue",
+        "format_version": 2,
+        "date": "2026-01-02",
+        "packs": packs if packs is not None else [
+            pack("first", "recitation", 100, [1000]),
+            pack("first-timing", "timing", 50, [2000, 10]),
+            pack("second", "recitation", 100, [4000]),
+            pack("book", "tafsir", 10, [700], role="first-use-tafsir"),
+        ],
+        "recitations": recitations if recitations is not None else [recitation("first", "first-timing"), recitation("second", None)],
+    }
+    Path(path).write_text(json.dumps(document), encoding="ascii")
+    return document
+
+
 def make_dry_run(folder, keys):
     """The whole dry-run folder of apk.sh; returns the folder."""
     folder = Path(folder)
@@ -130,4 +160,6 @@ def make_dry_run(folder, keys):
     (folder / "app").mkdir()
     (folder / "app" / "pubspec.yaml").write_text(PUBSPEC, encoding="ascii")
     make_apk(folder / "app.apk", folder / "release")
+    make_catalogue(folder / "catalogue.json")
+    (folder / "size_limits.json").write_text('{"apk_bytes": 100000, "base_download_bytes": 100000}\n')
     return folder

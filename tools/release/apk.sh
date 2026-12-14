@@ -5,16 +5,20 @@
 #
 # Called by .github/workflows/release.yml from the repository root, without
 # secrets. OUT is missing or empty and ends up holding exactly
-# holyquran-<version>.apk and holyquran-<version>.apk.sha256, the version being
-# apk_version in tools/release/base_pack.json. The APK is signed with the
+# holyquran-<version>.apk, holyquran-<version>.apk.sha256 and
+# holyquran-<version>.size.json, the version being apk_version in
+# tools/release/base_pack.json. The size file holds the APK's size and the base
+# download's (NF-06); the script prints both and stops over a limit of
+# tools/release/size_limits.json. The APK is signed with the
 # debug key (android/app/build.gradle.kts): store signing keys are the owner's.
 # The pack and the KFGQPC font are never written to OUT. See tools/release/README.md.
 #
 # APK_DRY_RUN=<folder> runs the same steps with the network, the integrity suite
 # and the Flutter build replaced by files in the folder, for the script's own test
 # (tools/release/tests/test_apk_script.py): base_pack.json, release/ (the
-# Release's files), src/ (as fetch_sources.py writes it), app/pubspec.yaml and
-# app.apk. The dry run touches app/, never the repository's pubspec.yaml or assets.
+# Release's files), src/ (as fetch_sources.py writes it), app/pubspec.yaml,
+# app.apk, catalogue.json (as the signed catalogue of format 2) and
+# size_limits.json. The dry run touches app/, never the repository's pubspec.yaml or assets.
 
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
@@ -91,13 +95,13 @@ trap 'exit 143' TERM
 trap 'exit 130' INT
 
 if [ -z "$DRY_RUN" ]; then
-  step "1/10 unit tests of tools/release"
+  step "1/11 unit tests of tools/release"
   python3 -m unittest discover -s tools/release/tests -t tools/release || fail "tools/release tests failed"
 else
-  step "1/10 unit tests skipped (dry run)"
+  step "1/11 unit tests skipped (dry run)"
 fi
 
-step "2/10 reading the pin of the signed base pack"
+step "2/11 reading the pin of the signed base pack"
 PIN_TEXT="$("${HELPER[@]}" pin "$PIN")" || fail "the pin file is not usable: $PIN"
 {
   read -r PIN_TAG
@@ -112,30 +116,30 @@ PACK_FOLDER_NAME="$PIN_ID/$PIN_VERSION"
 
 mkdir -p -- "$WORK/release"
 if [ -z "$DRY_RUN" ]; then
-  step "3/10 downloading release $PIN_TAG and checking it against the pin"
+  step "3/11 downloading release $PIN_TAG and checking it against the pin"
   "${HELPER[@]}" download "$PIN" "$WORK/release" || fail "the release files could not be downloaded"
 else
-  step "3/10 copying the synthetic release (dry run)"
+  step "3/11 copying the synthetic release (dry run)"
   cp -R -- "$DRY_RUN/release/." "$WORK/release/" || fail "cannot copy the synthetic release"
 fi
 "${HELPER[@]}" verify "$PIN" "$WORK/release" || fail "the downloaded release is not the pinned, signed pack"
 
 if [ -z "$DRY_RUN" ]; then
-  step "4/10 fetching the KFGQPC zip for the font"
+  step "4/11 fetching the KFGQPC zip for the font"
   # Only the KFGQPC pin: a change at Tanzil must not stop the APK build.
   python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1], encoding="utf-8")); d["sources"]=[x for x in d["sources"] if x["id"]=="kfgqpc-hafs"]; assert len(d["sources"])==1; json.dump(d, open(sys.argv[2], "w", encoding="utf-8"), indent=2)' \
     tools/release/sources.json "$WORK/kfgqpc-sources.json" || fail "cannot read the KFGQPC pin"
   python3 -I tools/release/fetch_sources.py "$WORK/src" --sources "$WORK/kfgqpc-sources.json" || fail "a pinned source did not match; nothing was built"
 else
-  step "4/10 copying the synthetic font source (dry run)"
+  step "4/11 copying the synthetic font source (dry run)"
   cp -R -- "$DRY_RUN/src" "$WORK/src" || fail "cannot copy the synthetic sources"
 fi
 
-step "5/10 assembling the pack folder: manifest, signature, text, font"
+step "5/11 assembling the pack folder: manifest, signature, text, font"
 "${HELPER[@]}" assemble "$PIN" "$WORK/release" "$WORK/src" "$WORK/pack" \
   || fail "the pack could not be assembled"
 
-step "6/10 placing it under assets/packs and listing it in pubspec.yaml (this checkout only)"
+step "6/11 placing it under assets/packs and listing it in pubspec.yaml (this checkout only)"
 [ -f "$PUBSPEC" ] || fail "no pubspec.yaml at $PUBSPEC"
 PUBSPEC_SAVED="$WORK/pubspec.saved"
 cp -p -- "$PUBSPEC" "$PUBSPEC_SAVED"
@@ -148,14 +152,14 @@ cp -R -- "$WORK/pack" "$PACKS_ASSETS/$PACK_FOLDER_NAME" || fail "cannot place th
   || fail "the bundle is not in place"
 
 if [ -z "$DRY_RUN" ]; then
-  step "7/10 the app's integrity suite on the bundled pack, signature required"
+  step "7/11 the app's integrity suite on the bundled pack, signature required"
   # One run: only the HOLYQURAN_PACK_DIR suite; the installed-pack one repeats it.
   flutter test test/integrity --plain-name "HOLYQURAN_PACK_DIR" \
     --dart-define=HOLYQURAN_PACK_DIR="$PACKS_ASSETS/$PACK_FOLDER_NAME" \
     --dart-define=HOLYQURAN_REQUIRE_SIGNATURE=true \
     || fail "the integrity suite failed on the signed pack; is the Release's public key in manifestPublicKeys (K1)?"
 
-  step "8/10 flutter build apk --release"
+  step "8/11 flutter build apk --release"
   APK_BUILT="$ROOT/build/app/outputs/flutter-apk/app-release.apk"
   rm -f -- "$APK_BUILT"
   # The release build is signed with the debug key (android/app/build.gradle.kts).
@@ -163,12 +167,12 @@ if [ -z "$DRY_RUN" ]; then
     --build-name="$APK_VERSION" --build-number="$APK_BUILD_NUMBER" \
     || fail "the Flutter build failed"
 else
-  step "7/10 integrity suite skipped (dry run)"
-  step "8/10 flutter build skipped (dry run)"
+  step "7/11 integrity suite skipped (dry run)"
+  step "8/11 flutter build skipped (dry run)"
   APK_BUILT="$DRY_RUN/app.apk"
 fi
 
-step "9/10 checking that the APK holds the verified pack, then putting the checkout back"
+step "9/11 checking that the APK holds the verified pack, then putting the checkout back"
 "${HELPER[@]}" check-apk "$PIN" "$APK_BUILT" "$PACKS_ASSETS/$PACK_FOLDER_NAME" \
   || fail "the APK does not hold exactly the verified pack"
 restore
@@ -178,7 +182,20 @@ if [ -n "$(git diff --cached --name-only -- pubspec.yaml assets/packs)" ]; then
   fail "a file this script touched is staged; nothing of it may be committed"
 fi
 
-step "10/10 writing the APK and its checksum into OUT"
-"${HELPER[@]}" collect "$PIN" "$APK_BUILT" "$OUT" || fail "cannot collect the output"
+step "10/11 NF-06: the APK's size and the base download, against the limits"
+if [ -z "$DRY_RUN" ]; then
+  python3 -I tools/release/apk_size.py fetch-catalogue "$WORK" lib/config/signing_keys.dart \
+    || fail "the signed catalogue could not be fetched; the size check needs it"
+  CATALOGUE="$WORK/catalogue.json"
+  LIMITS=tools/release/size_limits.json
+else
+  CATALOGUE="$DRY_RUN/catalogue.json"
+  LIMITS="$DRY_RUN/size_limits.json"
+fi
+python3 -I tools/release/apk_size.py measure "$APK_BUILT" "$CATALOGUE" "$LIMITS" "$APK_VERSION" "$WORK/size.json" \
+  || fail "the size limit of NF-06 is exceeded or could not be checked; nothing is published"
+
+step "11/11 writing the APK, its checksum and its size file into OUT"
+"${HELPER[@]}" collect "$PIN" "$APK_BUILT" "$WORK/size.json" "$OUT" || fail "cannot collect the output"
 
 step "done: $(ls "$OUT" | tr '\n' ' ')"
