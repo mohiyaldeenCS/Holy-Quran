@@ -1,19 +1,32 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/config/dependencies.dart';
 import 'package:holyquran/config/providers/base_pack_guard.dart';
 import 'package:holyquran/config/providers/search_providers.dart';
+import 'package:holyquran/config/providers/tafsir_providers.dart';
 import 'package:holyquran/data/models/pack_manifest_json.dart';
+import 'package:holyquran/data/repositories/pack_install_repository.dart';
+import 'package:holyquran/data/repositories/pack_integrity_repository.dart';
 import 'package:holyquran/data/repositories/search_repository.dart';
+import 'package:holyquran/data/repositories/tafsir_repository.dart';
 import 'package:holyquran/data/repositories/tafsir_search_repository.dart';
+import 'package:holyquran/data/services/daos/settings_dao.dart';
+import 'package:holyquran/data/services/manifest_signature.dart';
+import 'package:holyquran/data/services/user_database.dart';
+import 'package:holyquran/domain/models/installed_pack.dart';
 import 'package:holyquran/domain/models/pack_failure.dart';
+import 'package:holyquran/domain/models/pack_integrity.dart';
 import 'package:holyquran/domain/models/pack_manifest.dart';
 import 'package:holyquran/domain/models/quran_structure.dart';
 import 'package:holyquran/domain/models/search_hit.dart';
 import 'package:holyquran/domain/models/verified_pack.dart';
 import 'package:holyquran/utils/result.dart';
 
+import '../../../testing/fakes/fake_pack_install_repository.dart';
+import '../../../testing/fakes/fake_pack_integrity_repository.dart';
 import '../../../testing/fakes/fake_quran_index_repository.dart';
 import '../../../testing/packs/synthetic_pack.dart';
 import '../../../testing/packs/synthetic_tafsir_pack.dart';
@@ -27,7 +40,14 @@ VerifiedPack _verified(Directory directory, String id) => VerifiedPack(
   signatureChecked: false,
 );
 
+InstalledPack _installed(Directory directory, String id) => InstalledPack(
+  manifest: _verified(directory, id).manifest,
+  directory: directory.path,
+  previousVersion: null,
+);
+
 void main() {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   late Directory root;
 
   setUp(() => root = Directory.systemTemp.createTempSync('search_providers'));
@@ -187,5 +207,87 @@ void main() {
       'synthetic-tafsir',
     ]) as Ok<List<TafsirHit>>).value;
     expect([for (final hit in hits) hit.passage!.number], [3, 4]);
+  });
+
+  group('the tafsir search through the tafsir area (TF-07)', () {
+    late UserDatabase db;
+    late FakePackInstallRepository installs;
+    late FakePackIntegrityRepository integrity;
+    late LocalTafsirRepository tafsirs;
+
+    setUp(() {
+      db = UserDatabase(NativeDatabase.memory());
+      installs = FakePackInstallRepository();
+      integrity = FakePackIntegrityRepository();
+    });
+
+    tearDown(() async {
+      tafsirs.dispose();
+      integrity.dispose();
+      installs.dispose();
+      await db.close();
+    });
+
+    Future<TafsirSearchRepository> searchOver() async {
+      late TafsirSearchRepository search;
+      await buildDependencies(
+        areas: [
+          (d) async => d
+            ..provideListenable<PackInstallRepository>(installs)
+            ..provideListenable<PackIntegrityRepository>(integrity)
+            ..provide<QuranStructure>(FakeQuranIndexRepository.synthetic()),
+          (d) => provideTafsir(
+            d,
+            settings: SettingsDao(db),
+            signatures: const SignatureNotConfigured(),
+          ),
+          searchProviders,
+          (d) async {
+            tafsirs = d.read<TafsirRepository>() as LocalTafsirRepository;
+            search = d.read<TafsirSearchRepository>();
+          },
+        ],
+      );
+      return search;
+    }
+
+    test('finds matches in an installed book', () async {
+      final book = await buildSyntheticTafsirPack(root);
+      installs.installed = [_installed(book.directory, 'synthetic-tafsir')];
+      final search = await searchOver();
+
+      final hits = (await search.search('Synthetic', [
+        'synthetic-tafsir',
+      ]) as Ok<List<TafsirHit>>).value;
+
+      expect([for (final hit in hits) hit.passage!.number], [3, 4]);
+      expect(integrity.stateOf('synthetic-tafsir'), isA<IntegrityOk>());
+    });
+
+    test(
+      'finds nothing, and does not fail, with no tafsir installed',
+      () async {
+        final search = await searchOver();
+
+        final result = await search.search('Synthetic', ['synthetic-tafsir']);
+
+        expect(result, isA<Ok<List<TafsirHit>>>());
+        expect((result as Ok<List<TafsirHit>>).value, isEmpty);
+      },
+    );
+
+    test('leaves out a book that fails its checks, and reports it', () async {
+      final book = await buildSyntheticTafsirPack(
+        root,
+        fault: SyntheticTafsirFault.wrongPassageCount,
+      );
+      installs.installed = [_installed(book.directory, 'synthetic-tafsir')];
+      final search = await searchOver();
+
+      final result = await search.search('Synthetic', ['synthetic-tafsir']);
+
+      expect((result as Ok<List<TafsirHit>>).value, isEmpty);
+      expect(integrity.stateOf('synthetic-tafsir'), isA<IntegrityFailed>());
+    });
   });
 }

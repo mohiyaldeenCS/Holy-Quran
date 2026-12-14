@@ -1,8 +1,10 @@
 import 'package:holyquran/config/dependencies.dart';
 import 'package:holyquran/config/providers/base_pack_guard.dart';
 import 'package:holyquran/data/repositories/search_repository.dart';
+import 'package:holyquran/data/repositories/tafsir_repository.dart';
 import 'package:holyquran/data/repositories/tafsir_search_repository.dart';
 import 'package:holyquran/data/services/search_index_service.dart';
+import 'package:holyquran/domain/models/pack_failure.dart';
 import 'package:holyquran/domain/models/quran_structure.dart';
 import 'package:holyquran/domain/models/verified_pack.dart';
 
@@ -12,11 +14,24 @@ import 'package:holyquran/domain/models/verified_pack.dart';
 /// [VerifiedPack]. Without a base pack that verified and whose text and index
 /// opened, there is nothing to search.
 ///
-/// The search of tafsir books is not provided: it needs the verified packs of
-/// the installed books, which only the tafsir repository holds, privately.
+/// The [TafsirSearchRepository] is provided too (`TF-07`, D-145), over the
+/// books the tafsir area's [VerifiedTafsirBooks] serves, when that area
+/// provided them; a book that fails to read is disabled there and reported.
+/// With no tafsir installed it finds nothing and does not fail.
 Future<void> searchProviders(Dependencies dependencies) async {
+  if (dependencies.tryRead<QuranStructure>() == null) return;
+  final books = dependencies.tryRead<VerifiedTafsirBooks>();
+  if (books != null) {
+    provideTafsirSearch(
+      dependencies,
+      installed: books.verifiedBooks,
+      failed: (error) {
+        if (error is PackFailure) books.disable(error);
+      },
+    );
+  }
   final pack = dependencies.tryRead<VerifiedPack>();
-  if (pack == null || dependencies.tryRead<QuranStructure>() == null) return;
+  if (pack == null) return;
   final guard = dependencies.read<BasePackGuard>();
   provideSearch(
     dependencies,
