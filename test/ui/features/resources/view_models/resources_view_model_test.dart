@@ -202,6 +202,61 @@ void main() {
     });
   });
 
+  test('stop, resume and rollback call the installer', () async {
+    final model = viewModel();
+    model
+      ..stop(downloadingId)
+      ..resume(downloadingId);
+    await model.rollback(downloadedId);
+    expect(installs.calls, [
+      ('pause', downloadingId),
+      ('resume', downloadingId),
+      ('rollback', downloadedId),
+    ]);
+  });
+
+  test('says which actions a row offers from its state', () {
+    final cat = catalogue.catalogue!;
+    installs
+      ..installed = [
+        installedTafsir(downloadedId, previousVersion: 1),
+        installedTafsir(updateId, version: 1, previousVersion: 0),
+        installedTafsir(failedId),
+      ]
+      ..jobs = [
+        jobOf(cat, downloadingId, sixtyPercent),
+        jobOf(cat, offlineId, stoppedAtSixtyPercent),
+        jobOf(cat, firstUseId, stoppedForSpace),
+      ];
+    final model = viewModel();
+
+    final running = rowOf(model, downloadingId);
+    expect((running.canStop, running.canResume), (true, false));
+    final stopped = rowOf(model, offlineId);
+    expect((stopped.canStop, stopped.canResume), (false, true));
+    final lowSpace = rowOf(model, firstUseId);
+    expect((lowSpace.canStop, lowSpace.canResume), (false, true));
+    expect(lowSpace.alert, PackRowAlert.lowSpace);
+
+    expect(rowOf(model, downloadedId).canRollback, isTrue);
+    expect(rowOf(model, downloadedId).canUpdate, isFalse);
+    expect(rowOf(model, updateId).canUpdate, isTrue);
+    expect(rowOf(model, updateId).canRollback, isTrue);
+    expect(rowOf(model, failedId).canRollback, isFalse);
+    expect(running.canRollback, isFalse);
+  });
+
+  test('the used and the free space', () async {
+    installs.installed = [
+      installedTafsir(downloadedId, bytes: 700),
+      installedTafsir(updateId, version: 1, bytes: 300),
+    ];
+    final model = viewModel();
+    expect(model.freeBytes, isNull);
+    await pumpEventQueue();
+    expect((model.installedBytes, model.freeBytes), (1000, 3000));
+  });
+
   test('a delete that fails is not followed by an install', () async {
     installs
       ..installed = [installedTafsir(failedId)]

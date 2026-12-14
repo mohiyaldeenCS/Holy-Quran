@@ -6,9 +6,12 @@ import 'package:holyquran/domain/models/pack_manifest.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/ui/core/theme/theme_context.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
+import 'package:holyquran/ui/core/widgets/sheet_route.dart';
 import 'package:holyquran/ui/core/widgets/storage_bar.dart';
+import 'package:holyquran/ui/features/resources/view_models/pack_row_state.dart';
 import 'package:holyquran/ui/features/resources/view_models/resources_view_model.dart';
 import 'package:holyquran/ui/features/resources/views/pack_row.dart';
+import 'package:holyquran/ui/features/resources/views/sections/rollback_pack_sheet.dart';
 
 /// One category of the resource manager (`OF-01`): its name, the space its
 /// packs use out of [storageBytes] (`OF-03`), and its packs.
@@ -55,6 +58,10 @@ class PackCategorySection extends StatelessWidget {
                 row: row,
                 onDownload: () => viewModel.download(row.entry.id),
                 onDelete: () => viewModel.delete(row.entry.id),
+                onStop: () => viewModel.stop(row.entry.id),
+                onResume: () => viewModel.resume(row.entry.id),
+                onUpdate: () => viewModel.download(row.entry.id),
+                onRollback: () => unawaited(_confirmRollback(context, row)),
                 onRedownload: () =>
                     unawaited(viewModel.redownload(row.entry.id)),
                 divider: index < rows.length - 1,
@@ -63,6 +70,16 @@ class PackCategorySection extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  Future<void> _confirmRollback(BuildContext context, PackRowState row) async {
+    final confirmed = await Navigator.of(context).push(
+      sheetRoute<bool>(
+        context,
+        builder: (context) => const RollbackPackSheet(),
+      ),
+    );
+    if (confirmed ?? false) await viewModel.rollback(row.entry.id);
   }
 }
 

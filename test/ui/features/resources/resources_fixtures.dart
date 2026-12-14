@@ -49,29 +49,29 @@ Catalogue catalogueWith([List<String> extra = extraTafsirs]) {
 }
 
 /// An installed tafsir pack [id] at [version] whose files take [bytes].
-InstalledPack installedTafsir(String id, {int version = 2, int bytes = 1000}) =>
-    InstalledPack(
-      manifest: PackManifest(
-        formatVersion: 2,
-        id: id,
-        kind: PackKind.tafsir,
-        version: version,
-        changelog: const [],
-        riwaya: 'hafs',
-        sources: const [],
-        files: [
-          PackFile(
-            name: 'tafsir.sqlite',
-            sha256: syntheticHash(),
-            bytes: bytes,
-          ),
-        ],
-        counts: const TafsirCounts(passages: 0),
-        reviews: const [],
-      ),
-      directory: '/synthetic/packs/$id/$version',
-      previousVersion: null,
-    );
+InstalledPack installedTafsir(
+  String id, {
+  int version = 2,
+  int bytes = 1000,
+  int? previousVersion,
+}) => InstalledPack(
+  manifest: PackManifest(
+    formatVersion: 2,
+    id: id,
+    kind: PackKind.tafsir,
+    version: version,
+    changelog: const [],
+    riwaya: 'hafs',
+    sources: const [],
+    files: [
+      PackFile(name: 'tafsir.sqlite', sha256: syntheticHash(), bytes: bytes),
+    ],
+    counts: const TafsirCounts(passages: 0),
+    reviews: const [],
+  ),
+  directory: '/synthetic/packs/$id/$version',
+  previousVersion: previousVersion,
+);
 
 InstallJob jobOf(Catalogue catalogue, String id, InstallState state) =>
     InstallJob(catalogue.pack(id)!.installRequest(wifiOnly: false), state);
@@ -87,3 +87,14 @@ InstallFailed verificationFailed(String id) => InstallFailed(
 
 InstallFailed downloadFailed(String id) =>
     InstallFailed(DownloadFailed(id, 'tafsir.sqlite'));
+
+/// Stopped by the user at 600 of 1000 bytes.
+const stoppedAtSixtyPercent = InstallPaused(
+  DownloadProgress(receivedBytes: 600, totalBytes: 1000),
+);
+
+/// Held because the device lacks the space.
+const stoppedForSpace = InstallStoppedLowSpace(
+  neededBytes: 1000,
+  freeBytes: 10,
+);

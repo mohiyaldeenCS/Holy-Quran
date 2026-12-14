@@ -70,6 +70,18 @@ final class FirstUseTafsirViewModel extends ChangeNotifier {
     }
   }
 
+  void stop() {
+    if (_catalogue.catalogue?.firstUseTafsir case final entry?) {
+      unawaited(_installs.pause(entry.id));
+    }
+  }
+
+  void resume() {
+    if (_catalogue.catalogue?.firstUseTafsir case final entry?) {
+      unawaited(_installs.resume(entry.id));
+    }
+  }
+
   void delete() {
     if (_catalogue.catalogue?.firstUseTafsir case final entry?) {
       unawaited(_installs.delete(entry.id));

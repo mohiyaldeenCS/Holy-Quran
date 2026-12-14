@@ -89,11 +89,16 @@ final class ResourcesViewModel extends ChangeNotifier {
     ];
   }
 
+  /// What every installed pack uses.
+  int get installedBytes =>
+      _installs.installed.fold(0, (sum, pack) => sum + _bytesOf(pack));
+
+  /// The free space of the device; null while it is not known (`OF-03`).
+  int? get freeBytes => _free;
+
   /// What the installed packs use plus the free space: the whole every
   /// category's share is measured against.
-  int get storageBytes =>
-      _installs.installed.fold(0, (sum, pack) => sum + _bytesOf(pack)) +
-      (_free ?? 0);
+  int get storageBytes => installedBytes + (_free ?? 0);
 
   void download(String packId) {
     if (_catalogue.catalogue?.pack(packId) case final entry?) {
@@ -103,6 +108,15 @@ final class ResourcesViewModel extends ChangeNotifier {
 
   bool get _wifiOnly =>
       _settings?.wifiOnly ?? DownloadSettingsRepository.wifiOnlyDefault;
+
+  /// Stops the download of [packId]; its staged files stay for [resume].
+  void stop(String packId) => unawaited(_installs.pause(packId));
+
+  void resume(String packId) => unawaited(_installs.resume(packId));
+
+  /// Puts back the version kept beside the installed one (`OF-06`). A pack
+  /// that cannot be rolled back stays as it was.
+  Future<void> rollback(String packId) => _installs.rollback(packId);
 
   void delete(String packId) => unawaited(_installs.delete(packId));
 
@@ -124,6 +138,10 @@ final class ResourcesViewModel extends ChangeNotifier {
         PackRowState(
           resource,
           integrityFailed: _installedFailed(resource.entry.id),
+          previousVersion: _installs.installed
+              .where((pack) => pack.id == resource.entry.id)
+              .firstOrNull
+              ?.previousVersion,
         ),
   ];
 

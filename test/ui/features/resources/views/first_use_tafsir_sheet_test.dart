@@ -118,6 +118,21 @@ void main() {
     });
   }
 
+  testWidgets('stops and resumes the download under way (OF-02)', (
+    tester,
+  ) async {
+    await _pump(tester);
+    _installs.jobs = [jobOf(_catalogue.catalogue!, firstUseId, sixtyPercent)];
+    await tester.pump();
+    await tester.tap(find.text(_l10n.resourceStop));
+    _installs.jobs = [
+      jobOf(_catalogue.catalogue!, firstUseId, stoppedAtSixtyPercent),
+    ];
+    await tester.pump();
+    await tester.tap(find.text(_l10n.resourceResume));
+    expect(_installs.calls, [('pause', firstUseId), ('resume', firstUseId)]);
+  });
+
   testWidgets('shows the download under way and the pack once there', (
     tester,
   ) async {
