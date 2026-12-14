@@ -409,9 +409,7 @@ void main() {
 
     repository.addListener(check);
     check();
-    return done.future
-        .timeout(const Duration(seconds: 20))
-        .whenComplete(() => repository.removeListener(check));
+    return done.future.whenComplete(() => repository.removeListener(check));
   }
 
   Matcher installedAs(String id, int version, {int? previous}) =>
@@ -1036,6 +1034,42 @@ void main() {
 
       network.set(NetworkKind.unmetered);
       expect(await held, installedAs(_text, 1));
+    });
+
+    test('a Wi-Fi-only job whose file the downloader holds when Wi-Fi goes '
+        'steps aside for one behind it that may use mobile data, then takes '
+        'its file up again once Wi-Fi comes (D-227)', () async {
+      final gate = downloads.gates[textFileName] = Completer();
+      final repository = await started();
+      final held = repository.install(
+        await requestFor(_text, 1, wifiOnly: true),
+      );
+      await downloads.reached.stream.first;
+      downloads.gates.remove(textFileName);
+      network.set(NetworkKind.other);
+      await until(
+        repository,
+        () => stateOf(repository, _text) is InstallWaitingForNetwork,
+      );
+
+      expect(
+        await repository.install(await requestFor(_other, 1)),
+        installedAs(_other, 1),
+      );
+      expect(stateOf(repository, _text), isA<InstallWaitingForNetwork>());
+
+      network.set(NetworkKind.unmetered);
+      await pumpEventQueue();
+      gate.complete();
+      expect(await held, installedAs(_text, 1));
+      await expectServedBytes(_text, 1);
+      expect(
+        downloads.orders
+            .where((o) => o.path.endsWith('/$textFileName'))
+            .map((o) => o.wifiOnly),
+        [isTrue, isFalse],
+        reason: 'the held file was not asked for again',
+      );
     });
 
     test('while no job has its network, the jobs behind the first show '

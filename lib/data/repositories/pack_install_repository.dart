@@ -49,11 +49,12 @@ abstract interface class PackInstallRepository implements Listenable {
 
 /// [PackInstallRepository] on the device. Jobs run one at a time, in order;
 /// a paused job, or one stopped for low space, holds the queue, and a failed
-/// one leaves it. A job waiting for its network steps aside for a job behind
-/// it whose network is up, and goes on after it; while none is, the jobs
-/// behind it show that they wait for theirs too. Each job fetches the manifest and checks it against the
-/// request, then the files it lists into staging, reusing files an earlier
-/// attempt left there whole; verifies the pack, fetching a file that fails
+/// one leaves it. A job waiting for its network, between files or with the
+/// downloader holding its file, steps aside for a job behind it whose
+/// network is up, and goes on after it (D-227); while none is, the jobs
+/// behind it show that they wait for theirs too. Each job fetches the
+/// manifest and checks it against the request, then the files it lists into
+/// staging, reusing files an earlier attempt left there whole; verifies the pack, fetching a file that fails
 /// its hash once more; applies the signature policy (D-108); and activates
 /// it. Staging is kept after a network failure, so the next attempt resumes,
 /// and discarded after a rejection or a cancel.
@@ -194,6 +195,12 @@ final class LocalPackInstallRepository extends ChangeNotifier
       // A task the plugin cannot pause is ended; it starts again on resume.
       if (!await _downloads.pause(order) && job.paused && job.order == order) {
         await _downloads.cancel(order);
+        // A job that stepped aside fetches the file anew when it runs.
+        if (!identical(job, _current)) {
+          job
+            ..order = null
+            ..download = null;
+        }
       }
     }
   }
@@ -208,7 +215,9 @@ final class LocalPackInstallRepository extends ChangeNotifier
     final order = job.order;
     _set(
       job,
-      order == null ? const InstallQueued() : InstallDownloading(job.progress),
+      order == null || !identical(job, _current)
+          ? const InstallQueued()
+          : InstallDownloading(job.progress),
     );
     job.wake();
     if (order != null) await _downloads.resume(order);
@@ -228,6 +237,7 @@ final class LocalPackInstallRepository extends ChangeNotifier
     }
     _queue.remove(job);
     _notify();
+    if (job.order case final order?) await _downloads.cancel(order);
     await _discardStaging(job.request);
     job.result.complete(Failure(InstallCancelled(packId)));
   }
@@ -321,7 +331,8 @@ final class LocalPackInstallRepository extends ChangeNotifier
         aside.to.state = const InstallQueued();
         job
           ..total = null
-          ..done = 0;
+          ..done = 0
+          ..fileReceived = 0;
         _current = null;
         _notify();
         continue;
@@ -511,10 +522,17 @@ final class LocalPackInstallRepository extends ChangeNotifier
     }
   }
 
-  /// Fetches [file] afresh: what staging holds of it is removed first.
+  /// Fetches [file] afresh: what staging holds of it is removed first,
+  /// unless the downloader still holds the file for the job.
   Future<InstallFailure?> _refetch(_Job job, PackFile file) async {
     final request = job.request;
-    await _store!.discardStagedFile(request.packId, request.version, file.name);
+    if (job.download == null || !job.order!.path.endsWith('/${file.name}')) {
+      await _store!.discardStagedFile(
+        request.packId,
+        request.version,
+        file.name,
+      );
+    }
     final failure = await _fetch(job, file.name, request.files[file.name]!);
     if (failure == null) job.done += file.bytes;
     return failure;
@@ -539,21 +557,28 @@ final class LocalPackInstallRepository extends ChangeNotifier
       if (job.cancelled) return InstallCancelled(id);
       if (job.held) continue;
 
-      final order = job.order = FileOrder(
-        url: url,
-        path:
-            '${InstalledPacksStore.stagingRelativePath(id, request.version)}'
-            '/$name',
-        wifiOnly: request.wifiOnly,
-      );
+      final path =
+          '${InstalledPacksStore.stagingRelativePath(id, request.version)}'
+          '/$name';
+      // A file the job left to the downloader when it stepped aside goes on
+      // from where it was.
+      if (job.order case final order?
+          when order.path != path || order.url != url) {
+        job.download = null;
+      }
+      final order = job.order = job.download == null
+          ? FileOrder(url: url, path: path, wifiOnly: request.wifiOnly)
+          : job.order!;
       job.fileReceived = 0;
       _set(job, InstallDownloading(job.progress));
-      final outcome = await _downloads.download(
+      final download = job.download ??= _downloads.download(
         order,
         (update) => _onUpdate(job, update),
       );
+      final outcome = await _awaitDownload(job, download);
       job
         ..order = null
+        ..download = null
         ..fileReceived = 0;
       if (job.cancelled) return InstallCancelled(id);
       switch (outcome) {
@@ -584,6 +609,43 @@ final class LocalPackInstallRepository extends ChangeNotifier
     }
   }
 
+  /// The outcome of [download]. Throws [_StepAside] when the downloader
+  /// holds the file for the job's network while a job behind it could run
+  /// now (D-227): the file stays with the downloader, which keeps what has
+  /// arrived, and the job takes it up again when it runs.
+  Future<FileDownloadOutcome> _awaitDownload(
+    _Job job,
+    Future<FileDownloadOutcome> download,
+  ) async {
+    while (true) {
+      final outcome = await Future.any<FileDownloadOutcome?>([
+        download,
+        job.sleep().then((_) => null),
+      ]);
+      if (outcome != null) {
+        job.forgetSleep();
+        return outcome;
+      }
+      if (job.held ||
+          job.cancelled ||
+          await _networkAllows(job.request.wifiOnly)) {
+        continue;
+      }
+      if (_runnableBehind(job) case final next?) throw _StepAside(next);
+    }
+  }
+
+  /// A job other than [job] that could run on the network now.
+  _Job? _runnableBehind(_Job job) => _queue
+      .where(
+        (other) =>
+            !identical(other, job) &&
+            !other.held &&
+            !other.cancelled &&
+            _allows(_network, other.request.wifiOnly),
+      )
+      .firstOrNull;
+
   /// Waits until the job is not held and, when [network], its network is
   /// up; false when it was cancelled. Throws [_StepAside] when it waits for
   /// its network and a job behind it could run now.
@@ -599,16 +661,7 @@ final class LocalPackInstallRepository extends ChangeNotifier
         return true;
       }
       _set(job, InstallWaitingForNetwork(wifiOnly: job.request.wifiOnly));
-      final ahead = _queue
-          .where(
-            (other) =>
-                !identical(other, job) &&
-                !other.held &&
-                !other.cancelled &&
-                _allows(_network, other.request.wifiOnly),
-          )
-          .firstOrNull;
-      if (ahead != null) throw _StepAside(ahead);
+      if (_runnableBehind(job) case final next?) throw _StepAside(next);
       _markBehind(job, waiting: true);
       await job.sleep();
     }
@@ -648,7 +701,7 @@ final class LocalPackInstallRepository extends ChangeNotifier
   /// A task the downloader holds while the job's network is down is shown
   /// as waiting for it; the downloader does not say why it waits (S5).
   void _onUpdate(_Job job, FileTaskUpdate update) {
-    if (job.held || job.cancelled) return;
+    if (job.held || job.cancelled || !identical(job, _current)) return;
     if (update.progress case final progress?) {
       job.fileReceived = progress.receivedBytes;
     }
@@ -759,6 +812,9 @@ final class _Job {
   String? staging;
   FileOrder? order;
 
+  /// The download of [order], kept when the job steps aside mid-file.
+  Future<FileDownloadOutcome>? download;
+
   /// Bytes this attempt fetches, once the manifest is read.
   int? total;
   int done = 0;
@@ -782,6 +838,10 @@ final class _Job {
     }
     return (_sleeper = Completer()).future;
   }
+
+  /// Drops a [sleep] no one waits on any more, so that the next [wake] is
+  /// kept for the next one.
+  void forgetSleep() => _sleeper = null;
 
   void wake() {
     final sleeper = _sleeper;

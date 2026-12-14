@@ -842,6 +842,39 @@ void main() {
       });
     });
 
+    test('dispose ends the wait, and nothing follows it', () {
+      fakeAsync((async) {
+        final installed = Completer<void>();
+        final h = _Harness(
+          async,
+          locate: (recitation, source) async {
+            await installed.future;
+            return _streamed(source);
+          },
+        );
+        var ended = false;
+        Object? error;
+        unawaited(
+          h.repository
+              .play(_plan(SingleAyah(_a('1:1'))))
+              .then((_) => ended = true, onError: (Object e) => error = e),
+        );
+        h.settle();
+        expect(h.state.buffering, isTrue);
+        final logged = [...h.engine.log];
+
+        h.repository.dispose();
+        h.settle();
+        expect(ended, isTrue);
+
+        installed.complete();
+        h.settle();
+        expect(error, isNull);
+        expect(h.engine.log, logged);
+        expect(h.engine.heard, isEmpty);
+      });
+    });
+
     test('pause ends the wait, and resume looks for the file again', () {
       fakeAsync((async) {
         final installed = Completer<void>();

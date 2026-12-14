@@ -45,10 +45,12 @@ RecitationFileLocator recitationLocator({
   }
 };
 
+/// Only a network that could not be reached is a connection error; a server
+/// that answered with another status is not (D-219).
 PlayerError _playerErrorOf(Exception failure) => switch (failure) {
   RecitationPackNotReady(connection: true) => PlayerError.connectionFailed,
+  DownloadFailed(statusCode: null) => PlayerError.connectionFailed,
   DownloadFailed(statusCode: 404 || 410) => PlayerError.fileMissing,
-  DownloadFailed() => PlayerError.connectionFailed,
   _ => PlayerError.playbackFailed,
 };
 

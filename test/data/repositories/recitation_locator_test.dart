@@ -159,6 +159,30 @@ void main() {
         PlayerError.fileMissing,
       ),
       (
+        'is gone from the server',
+        const DownloadFailed('synthetic', 'manifest.json', statusCode: 410),
+        PlayerError.fileMissing,
+      ),
+      (
+        'is refused by the server',
+        const DownloadFailed('synthetic', 'manifest.json', statusCode: 403),
+        PlayerError.playbackFailed,
+      ),
+      (
+        'meets a server error',
+        const DownloadFailed('synthetic', 'manifest.json', statusCode: 503),
+        PlayerError.playbackFailed,
+      ),
+      (
+        'is redirected where it may not go',
+        RedirectRefused(
+          'synthetic',
+          from: Uri.parse('https://example.invalid/a'),
+          to: Uri.parse('http://example.invalid/b'),
+        ),
+        PlayerError.playbackFailed,
+      ),
+      (
         'waits for space',
         const RecitationPackNotReady('synthetic', connection: false),
         PlayerError.playbackFailed,

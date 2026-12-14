@@ -79,20 +79,20 @@ final class PlayOptionsViewModel extends ChangeNotifier with PlaysOnce {
     final range = FromAyahTool(address.ayahAddress, until);
     final plan = _player.state.plan;
     final current = _chosen?.current?.recitation;
-    return switch ((
-      recitationForAyahPlay(_index.riwaya, current: current, plan: plan),
-      plan,
+    return switch (recitationForAyahPlay(
+      _index.riwaya,
+      current: current,
+      plan: plan,
     )) {
-      (null, _) => null,
-      (final recitation?, final plan) when identical(recitation, current) =>
-        _builder.build(
-          recitation,
-          range,
-          repeat: plan?.repeat ?? RepeatMode.once,
-          silence: plan?.silence ?? Duration.zero,
-        ),
-      (_?, final plan?) => rebuildPlan(_builder, plan, range: range),
-      (_?, null) => null,
+      null => null,
+      final recitation when identical(recitation, current) => _builder.build(
+        recitation,
+        range,
+        repeat: plan?.repeat ?? RepeatMode.once,
+        silence: plan?.silence ?? Duration.zero,
+      ),
+      // A recitation that is not the current one is the plan's.
+      _ => rebuildPlan(_builder, plan!, range: range),
     };
   }
 

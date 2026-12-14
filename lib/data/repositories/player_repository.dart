@@ -124,6 +124,7 @@ final class EnginePlayerRepository extends PlayerRepository {
   PlaybackRules? _rules;
   bool _activated = false;
   bool _failed = false;
+  bool _disposed = false;
   int _serial = 0;
   int _trackIds = 0;
   int? _playingTrack;
@@ -229,8 +230,12 @@ final class EnginePlayerRepository extends PlayerRepository {
   void removeFromQueue(int index) =>
       _update(_state.copyWith(queue: [..._state.queue]..removeAt(index)));
 
+  /// Ends a wait for a file in progress, so that nothing follows disposal.
   @override
   void dispose() {
+    _disposed = true;
+    _interrupt?.complete();
+    _interrupt = null;
     _cancelSilence();
     _sleepAlarm?.cancel();
     _fade?.cancel();
@@ -279,6 +284,7 @@ final class EnginePlayerRepository extends PlayerRepository {
   }
 
   void _update(PlayerState next) {
+    if (_disposed) return;
     _state = next;
     notifyListeners();
   }
@@ -468,6 +474,7 @@ final class EnginePlayerRepository extends PlayerRepository {
       if (identical(_interrupt, interrupt)) _interrupt = null;
       _update(_state.copyWith(buffering: false));
     }
+    if (_disposed) return null;
     switch (found) {
       case _Found(:final audio):
         return _track(segment, audio);

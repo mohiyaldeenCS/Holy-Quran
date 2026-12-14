@@ -322,7 +322,7 @@ void main() {
         'heard when one comes (D-224)', (tester, world) async {
       world.player = FakePlayerRepository();
       final model = open(world, 1, 2);
-      await waitUntil(tester, () => model.loaded);
+      await notifiedUntil(tester, model, () => model.loaded);
       expect(model.canPlay, isFalse);
       var heard = 0;
       model.addListener(() => heard++);
@@ -340,7 +340,7 @@ void main() {
     ) async {
       world.player = FakePlayerRepository();
       final model = open(world, 1, 2);
-      await waitUntil(tester, () => model.loaded);
+      await notifiedUntil(tester, model, () => model.loaded);
       final other = currentRecitation();
 
       world.chosen.recitations = [

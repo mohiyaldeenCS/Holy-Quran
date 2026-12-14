@@ -301,6 +301,30 @@ Future<void> waitUntil(WidgetTester tester, bool Function() done) async {
   expect(done(), isTrue, reason: 'The reads did not end.');
 }
 
+/// Waits, without polling, until [model] tells that [done] holds; the packs'
+/// reads it waits on run on other isolates, so in real time.
+Future<void> notifiedUntil(
+  WidgetTester tester,
+  Listenable model,
+  bool Function() done,
+) async {
+  await tester.runAsync(() async {
+    final held = Completer<void>();
+    void check() {
+      if (done() && !held.isCompleted) held.complete();
+    }
+
+    model.addListener(check);
+    check();
+    try {
+      await held.future;
+    } finally {
+      model.removeListener(check);
+    }
+  });
+  expect(done(), isTrue, reason: 'The reads did not end.');
+}
+
 /// How long, in real time, [done] takes to hold from now, polled each
 /// millisecond.
 Future<Duration> timeUntil(WidgetTester tester, bool Function() done) async {
