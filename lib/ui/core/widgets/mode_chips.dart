@@ -75,10 +75,13 @@ class ModeChips extends StatelessWidget {
           children: [
             for (final (index, option) in options.indexed)
               RevealOnFocus(
-                child: _Chip(
-                  label: option,
+                child: _RevealWhenSelected(
                   selected: index == selectedIndex,
-                  onTap: () => onChanged(index),
+                  child: _Chip(
+                    label: option,
+                    selected: index == selectedIndex,
+                    onTap: () => onChanged(index),
+                  ),
                 ),
               ),
           ],
@@ -86,6 +89,43 @@ class ModeChips extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Brings its chip whole into the strip once it is selected, after the first
+/// frame as well as when the selection moves to it (AX-06, D-254), so a mode
+/// chosen elsewhere or restored is never left out of sight. It scrolls no
+/// further than needed, and jumps when the system asks for reduced motion.
+class _RevealWhenSelected extends StatefulWidget {
+  const _RevealWhenSelected({required this.selected, required this.child});
+
+  final bool selected;
+  final Widget child;
+
+  @override
+  State<_RevealWhenSelected> createState() => _RevealWhenSelectedState();
+}
+
+class _RevealWhenSelectedState extends State<_RevealWhenSelected> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.selected) _revealAfterFrame();
+  }
+
+  @override
+  void didUpdateWidget(_RevealWhenSelected oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selected && !oldWidget.selected) _revealAfterFrame();
+  }
+
+  void _revealAfterFrame() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) revealInScrollable(context);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// The strip's box widened by [_clipOutset] at each end: where the scroll
