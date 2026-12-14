@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/data/repositories/app_settings_repository.dart';
 import 'package:holyquran/data/repositories/catalogue_repository.dart';
+import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/data/repositories/pack_install_repository.dart';
 import 'package:holyquran/domain/models/install_job.dart';
 import 'package:holyquran/domain/models/installed_pack.dart';
@@ -98,6 +99,24 @@ void main() {
     await tester.pump();
     expect(installs.requested, [firstUseId, firstUseId]);
   });
+
+  for (final wifiOnly in [true, false]) {
+    test('requests the download with Wi-Fi only $wifiOnly (OF-04)', () async {
+      final requested = <bool>[];
+      _installs.installs = (request) {
+        requested.add(request.wifiOnly);
+        return Failure(AlreadyQueued(request.packId));
+      };
+      final viewModel = FirstUseTafsirViewModel(
+        catalogue: _catalogue,
+        installs: _installs,
+        settings: InMemoryDownloadSettingsRepository(wifiOnly: wifiOnly),
+      );
+      addTearDown(viewModel.dispose);
+      await viewModel.download();
+      expect(requested, [wifiOnly]);
+    });
+  }
 
   testWidgets('shows the download under way and the pack once there', (
     tester,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'package:holyquran/data/repositories/catalogue_repository.dart';
+import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/data/repositories/pack_install_repository.dart';
 import 'package:holyquran/data/repositories/pack_integrity_repository.dart';
 import 'package:holyquran/domain/models/installed_pack.dart';
@@ -36,6 +37,7 @@ final class ResourcesViewModel extends ChangeNotifier {
     required this._installs,
     required this._integrity,
     required this._freeBytes,
+    this._settings,
   }) {
     _catalogue.addListener(notifyListeners);
     _integrity.addListener(notifyListeners);
@@ -51,6 +53,10 @@ final class ResourcesViewModel extends ChangeNotifier {
   final PackInstallRepository _installs;
   final PackIntegrityRepository _integrity;
   final Future<int?> Function() _freeBytes;
+
+  /// The user's Wi-Fi-only choice; null where the app keeps none, which
+  /// reads as its default.
+  final DownloadSettingsRepository? _settings;
 
   bool _unreachable = false;
   int? _free;
@@ -91,9 +97,12 @@ final class ResourcesViewModel extends ChangeNotifier {
 
   void download(String packId) {
     if (_catalogue.catalogue?.pack(packId) case final entry?) {
-      unawaited(_installs.install(entry.installRequest(wifiOnly: false)));
+      unawaited(_installs.install(entry.installRequest(wifiOnly: _wifiOnly)));
     }
   }
+
+  bool get _wifiOnly =>
+      _settings?.wifiOnly ?? DownloadSettingsRepository.wifiOnlyDefault;
 
   void delete(String packId) => unawaited(_installs.delete(packId));
 

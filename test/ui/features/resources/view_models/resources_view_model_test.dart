@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/domain/models/install_job.dart';
 import 'package:holyquran/domain/models/pack_failure.dart';
 import 'package:holyquran/domain/models/pack_integrity.dart';
@@ -148,6 +149,57 @@ void main() {
       ('delete', failedId),
       ('install', failedId),
     ]);
+  });
+
+  group('Wi-Fi only (OF-04, D-248)', () {
+    late List<bool> requested;
+
+    setUp(() {
+      requested = [];
+      installs.installs = (request) {
+        requested.add(request.wifiOnly);
+        return Failure(AlreadyQueued(request.packId));
+      };
+    });
+
+    for (final wifiOnly in [true, false]) {
+      test('a download follows the setting, $wifiOnly', () async {
+        final model = ResourcesViewModel(
+          catalogue: catalogue,
+          installs: installs,
+          integrity: integrity,
+          freeBytes: () async => null,
+          settings: InMemoryDownloadSettingsRepository(wifiOnly: wifiOnly),
+        );
+        addTearDown(model.dispose);
+        model.download(firstUseId);
+        await pumpEventQueue();
+        expect(requested, [wifiOnly]);
+      });
+    }
+
+    test('a change of the setting applies to the next download', () async {
+      final settings = InMemoryDownloadSettingsRepository();
+      final model = ResourcesViewModel(
+        catalogue: catalogue,
+        installs: installs,
+        integrity: integrity,
+        freeBytes: () async => null,
+        settings: settings,
+      );
+      addTearDown(model.dispose);
+      model.download(firstUseId);
+      await settings.setWifiOnly(false);
+      model.download(firstUseId);
+      await pumpEventQueue();
+      expect(requested, [true, false]);
+    });
+
+    test('without a setting the default holds', () async {
+      viewModel().download(firstUseId);
+      await pumpEventQueue();
+      expect(requested, [DownloadSettingsRepository.wifiOnlyDefault]);
+    });
   });
 
   test('a delete that fails is not followed by an install', () async {
