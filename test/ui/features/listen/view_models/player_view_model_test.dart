@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:holyquran/domain/models/playback_plan.dart';
 import 'package:holyquran/domain/models/playback_range.dart';
+import 'package:holyquran/domain/models/playback_segment.dart';
 import 'package:holyquran/domain/models/player_state.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/domain/models/recitation.dart';
@@ -33,9 +34,23 @@ PlayerState _withRepeat(RepeatMode repeat) => PlayerState(
   ),
 );
 
-PlayerViewModel _viewModel(PlayerState state) {
+PlayerState _inAyahFile({
+  Duration? length,
+  Duration position = const Duration(seconds: 3),
+}) => _withRepeat(RepeatMode.once).copyWith(
+  segment: PlaybackSegment(
+    kind: SegmentKind.ayah,
+    address: QuranAddress('hafs', 1, 2),
+    source: AyahFile(QuranAddress('hafs', 1, 2)),
+    repeat: 1,
+  ),
+  position: position,
+  fileDuration: () => length,
+);
+
+PlayerViewModel _viewModel(PlayerState state, [FakePlayerRepository? player]) {
   final viewModel = PlayerViewModel(
-    player: FakePlayerRepository(state: state),
+    player: player ?? FakePlayerRepository(state: state),
     index: FakeQuranIndexRepository.synthetic(),
   );
   addTearDown(viewModel.dispose);
@@ -73,5 +88,71 @@ void main() {
       expect(viewModel.repeatUnlimited, isTrue);
       expect(viewModel.repeatCount, isNull);
     });
+  });
+
+  group('seeking an ayah file (D-245)', () {
+    test('its progress, time and length follow the state', () {
+      final viewModel = _viewModel(
+        _inAyahFile(length: const Duration(seconds: 10)),
+      );
+
+      expect(viewModel.progress, closeTo(0.3, 1e-9));
+      expect(viewModel.elapsed, const Duration(seconds: 3));
+      expect(viewModel.total, const Duration(seconds: 10));
+      expect(viewModel.seekable, isTrue);
+    });
+
+    test('before its length is known there is no progress nor time', () {
+      final viewModel = _viewModel(_inAyahFile());
+
+      expect(viewModel.progress, isNull);
+      expect(viewModel.elapsed, isNull);
+      expect(viewModel.seekable, isFalse);
+    });
+
+    test('a seek is held within the file and asked for only while '
+        'seekable', () async {
+      final state = _inAyahFile(
+        length: const Duration(seconds: 10),
+        position: const Duration(seconds: 8),
+      );
+      final player = FakePlayerRepository(state: state);
+      final viewModel = _viewModel(state, player);
+
+      await viewModel.seekBy(const Duration(seconds: 5));
+      await viewModel.seekBy(const Duration(seconds: -20));
+      await viewModel.seekTo(0.5);
+      player.state = state.copyWith(inSilence: true);
+      await viewModel.seekTo(0.5);
+      await viewModel.seekBy(const Duration(seconds: 5));
+
+      expect(player.commands, ['seek 10000', 'seek 0', 'seek 5000']);
+    });
+  });
+
+  group('hearing', () {
+    test('counts the hearing of a set repeat', () {
+      final viewModel = _viewModel(
+        _withRepeat(RepeatMode(RepeatUnit.ayah, 3)).copyWith(repeat: () => 2),
+      );
+
+      expect(viewModel.hearing, (current: 2, total: 3));
+    });
+
+    test('has none for a plan heard once, without end or before a '
+        'segment', () {
+      for (final state in [
+        _withRepeat(RepeatMode.once).copyWith(repeat: () => 1),
+        _withRepeat(const RepeatMode.unlimited(RepeatUnit.ayah))
+            .copyWith(repeat: () => 5),
+        _withRepeat(RepeatMode(RepeatUnit.ayah, 3)),
+      ]) {
+        expect(_viewModel(state).hearing, isNull);
+      }
+    });
+  });
+
+  test('buffering follows the state', () {
+    expect(_viewModel(const PlayerState(buffering: true)).buffering, isTrue);
   });
 }

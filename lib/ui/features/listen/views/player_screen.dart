@@ -7,6 +7,7 @@ import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/route_table.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/ui/core/l10n/arabic_digits.dart';
+import 'package:holyquran/ui/core/l10n/clock_time.dart';
 import 'package:holyquran/ui/core/l10n/speed_label.dart';
 import 'package:holyquran/ui/core/metrics/index_metrics.dart';
 import 'package:holyquran/ui/core/metrics/player_metrics.dart';
@@ -188,22 +189,35 @@ class PlayerScreen extends StatelessWidget {
     final repeat = player.repeatCount;
     final unlimited = player.repeatUnlimited;
     final silence = player.silenceSeconds;
-    final rangeEnd = player.rangeEnd;
+    final seekable = player.seekable;
     return PlayerPanel(
       playing: player.playing,
       progress: player.progress,
-      onSeek: player.seekTo,
-      onSeekBy: player.seekBy,
+      onSeek: seekable ? player.seekTo : null,
+      onSeekBy: seekable ? player.seekBy : null,
       position: ayah != null && total != null
           ? l10n.playerAyahOfTotal(arabicDigits(ayah), arabicDigits(total))
           : null,
+      time: switch ((player.elapsed, player.total)) {
+        (final elapsed?, final length?) => l10n.playerTimeProgress(
+          clockTime(elapsed),
+          clockTime(length),
+        ),
+        _ => null,
+      },
+      buffering: player.buffering,
+      repeatCounter: switch (player.hearing) {
+        (:final current, :final total) => l10n.repeatCounter(
+          arabicDigits(current),
+          arabicDigits(total),
+        ),
+        null => null,
+      },
       speed: speedLabel(l10n, player.speed),
       repeat: repeat,
       repeatUnlimited: unlimited,
       // Both chips open their sheets, so they show with nothing set.
-      range: rangeEnd == null
-          ? l10n.rangeSelectorTitle
-          : _rangeLabel(l10n, rangeEnd),
+      range: _rangeLabel(l10n, player.range),
       repeatLabel: switch (repeat) {
         _ when unlimited => l10n.playerRepeatUnlimited,
         null => null,
@@ -225,10 +239,15 @@ class PlayerScreen extends StatelessWidget {
   }
 }
 
-String _rangeLabel(AppLocalizations l10n, AyahToolEnd end) => switch (end) {
-  AyahToolEnd.ayah => l10n.playOnlyAyah,
-  AyahToolEnd.page => l10n.playToPageEnd,
-  AyahToolEnd.surah => l10n.playToSurahEnd,
-  AyahToolEnd.juz => l10n.playToJuzEnd,
-  AyahToolEnd.untilStopped => l10n.playUntilStopped,
-};
+String _rangeLabel(AppLocalizations l10n, PlaybackRange? range) =>
+    switch (range) {
+      FromAyahTool(until: AyahToolEnd.ayah) ||
+      SingleAyah() => l10n.playOnlyAyah,
+      FromAyahTool(until: AyahToolEnd.page) => l10n.playToPageEnd,
+      FromAyahTool(until: AyahToolEnd.surah) => l10n.playToSurahEnd,
+      FromAyahTool(until: AyahToolEnd.juz) => l10n.playToJuzEnd,
+      FromAyahTool(until: AyahToolEnd.untilStopped) => l10n.playUntilStopped,
+      SurahSet() => l10n.rangeSurahSet,
+      ToEndOfMushaf() => l10n.rangeToEndOfMushaf,
+      _ => l10n.rangeSelectorTitle,
+    };
