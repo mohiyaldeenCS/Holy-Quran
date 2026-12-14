@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide IconButton;
+import 'package:flutter/material.dart' hide Icon, IconButton;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:holyquran/data/models/catalogue_json.dart';
@@ -20,7 +20,11 @@ import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/ui/core/l10n/arabic_digits.dart';
 import 'package:holyquran/ui/core/metrics/resources_metrics.dart';
 import 'package:holyquran/ui/core/theme/app_theme.dart';
+import 'package:holyquran/ui/core/theme/tokens.g.dart';
+import 'package:holyquran/ui/core/widgets/icon.dart';
+import 'package:holyquran/ui/core/widgets/icon_paths.g.dart';
 import 'package:holyquran/ui/core/widgets/integrity_alert.dart';
+import 'package:holyquran/ui/core/widgets/progress_bar.dart';
 import 'package:holyquran/ui/core/widgets/recitation_card.dart';
 import 'package:holyquran/ui/features/listen/view_models/recitation_picker_view_model.dart';
 import 'package:holyquran/ui/features/listen/views/recitation_picker_screen.dart';
@@ -79,6 +83,16 @@ InstalledPack _installed(String id) => InstalledPack(
   previousVersion: null,
 );
 
+InstallJob _packJob(InstallState state) => InstallJob(
+  _catalogue.pack('synthetic-recitation')!.installRequest(wifiOnly: false),
+  state,
+);
+
+Finder _card(String reciter) => find.ancestor(
+  of: find.text(reciter),
+  matching: find.byType(RecitationCard),
+);
+
 RecitationPickerViewModel _viewModel({
   List<CatalogueRecitation>? recitations,
   FakePackInstallRepository? installs,
@@ -101,6 +115,27 @@ RecitationPickerViewModel _viewModel({
   );
   addTearDown(viewModel.dispose);
   return viewModel;
+}
+
+/// The timed recitation chosen, and the listed one's pack 40% fetched.
+RecitationPickerViewModel _selectedAndDownloading() {
+  final recitations = [..._catalogue.recitations, _timed()];
+  return _viewModel(
+    recitations: recitations,
+    chosen: FakeChosenRecitationRepository(
+      recitations: recitations,
+      chosenId: 'synthetic-timed',
+    ),
+    installs: FakePackInstallRepository(
+      jobs: [
+        _packJob(
+          const InstallDownloading(
+            DownloadProgress(receivedBytes: 320, totalBytes: 800),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 Future<GoRouter> _pump(
@@ -603,6 +638,163 @@ void main() {
     });
   });
 
+  group('the pack download on its card (D-240)', () {
+    double fill(WidgetTester tester) => tester
+        .widget<FractionallySizedBox>(
+          find.descendant(
+            of: find.byType(ProgressBar),
+            matching: find.byType(FractionallySizedBox),
+          ),
+        )
+        .widthFactor!;
+
+    testWidgets('fills by the bytes received and goes when it installs', (
+      tester,
+    ) async {
+      final installs = FakePackInstallRepository();
+      await _pump(tester, _viewModel(installs: installs));
+      expect(find.byType(ProgressBar), findsNothing);
+
+      installs.jobs = [_packJob(const InstallQueued())];
+      await tester.pump();
+      expect(find.byType(ProgressBar), findsNothing);
+
+      installs.jobs = [
+        _packJob(
+          const InstallDownloading(
+            DownloadProgress(receivedBytes: 200, totalBytes: 800),
+          ),
+        ),
+      ];
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: _card(_listedReciter),
+          matching: find.byType(ProgressBar),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<ProgressBar>(find.byType(ProgressBar)).tone,
+        ProgressBarTone.primary,
+      );
+      expect(fill(tester), 0.25);
+
+      installs.jobs = [
+        _packJob(
+          const InstallDownloading(
+            DownloadProgress(receivedBytes: 600, totalBytes: 800),
+          ),
+        ),
+      ];
+      await tester.pump();
+      expect(fill(tester), 0.75);
+
+      installs.jobs = [_packJob(const InstallVerifying())];
+      await tester.pump();
+      expect(fill(tester), 1);
+
+      installs
+        ..jobs = const []
+        ..installed = [_installed('synthetic-recitation')];
+      await tester.pump();
+      expect(find.byType(ProgressBar), findsNothing);
+    });
+
+    testWidgets('an unknown total draws an empty track', (tester) async {
+      final installs = FakePackInstallRepository(
+        jobs: [
+          _packJob(
+            const InstallDownloading(
+              DownloadProgress(receivedBytes: 200, totalBytes: null),
+            ),
+          ),
+        ],
+      );
+      await _pump(tester, _viewModel(installs: installs));
+
+      expect(fill(tester), 0);
+    });
+
+    testWidgets('goes when the install fails', (tester) async {
+      final installs = FakePackInstallRepository(
+        jobs: [
+          _packJob(
+            const InstallDownloading(
+              DownloadProgress(receivedBytes: 200, totalBytes: 800),
+            ),
+          ),
+        ],
+      );
+      await _pump(tester, _viewModel(installs: installs));
+      expect(find.byType(ProgressBar), findsOneWidget);
+
+      installs.jobs = [
+        _packJob(
+          const InstallFailed(
+            DownloadFailed('synthetic-recitation', 'manifest.json'),
+          ),
+        ),
+      ];
+      await tester.pump();
+      expect(find.byType(ProgressBar), findsNothing);
+      expect(
+        find.text(_line([_style, _l10n.resourceAvailable])),
+        findsOneWidget,
+      );
+    });
+  });
+
+  testWidgets('the selected card takes the selected chip of ModeChips: the '
+      'primary-soft fill and the check, announced as selected (D-240)', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final recitations = [..._catalogue.recitations, _timed()];
+    final chosen = FakeChosenRecitationRepository(
+      recitations: recitations,
+      chosenId: 'synthetic-timed',
+    );
+    await _pump(tester, _viewModel(recitations: recitations, chosen: chosen));
+    final timed = _timed().recitation.reciter;
+    Color? fill(String reciter) =>
+        (tester
+                    .widget<Container>(
+                      find
+                          .descendant(
+                            of: _card(reciter),
+                            matching: find.byType(Container),
+                          )
+                          .first,
+                    )
+                    .decoration!
+                as BoxDecoration)
+            .color;
+    Finder check(String reciter) => find.descendant(
+      of: _card(reciter),
+      matching: find.byWidgetPredicate(
+        (w) => w is Icon && w.name == IconName.check,
+      ),
+    );
+    bool isSelected(String reciter) =>
+        tester
+            .getSemantics(find.bySemanticsLabel(RegExp(reciter)))
+            .getSemanticsData()
+            .flagsCollection
+            .isSelected
+            .name ==
+        'isTrue';
+
+    expect(fill(timed), AppColors.paper.primarySoft);
+    expect(check(timed), findsOneWidget);
+    expect(isSelected(timed), isTrue);
+
+    expect(fill(_listedReciter), AppColors.paper.surface);
+    expect(check(_listedReciter), findsNothing);
+    expect(isSelected(_listedReciter), isFalse);
+    semantics.dispose();
+  });
+
   testWidgets('says «توقيت كلمات» where the recitation has word timing', (
     tester,
   ) async {
@@ -669,7 +861,7 @@ void main() {
           '${(scale * 100).round()}% on 360 wide', (tester) async {
         await _pump(
           tester,
-          _viewModel(recitations: [..._catalogue.recitations, _timed()]),
+          _selectedAndDownloading(),
           theme: theme,
           textScale: scale,
           size: const Size(360, 740),
@@ -678,6 +870,24 @@ void main() {
       });
     }
   }
+
+  testWidgets(
+    'matches a selected card and a downloading one in the four '
+    'themes (D-240)',
+    tags: 'golden',
+    (tester) async {
+      final viewModel = _selectedAndDownloading();
+      for (final theme in ReadingTheme.values) {
+        await _pump(tester, viewModel, theme: theme);
+        await expectLater(
+          find.byType(RecitationPickerScreen),
+          matchesGoldenFile(
+            'goldens/recitation_picker_selected_downloading_${theme.name}.png',
+          ),
+        );
+      }
+    },
+  );
 
   testWidgets('matches the picker in the four themes', tags: 'golden', (
     tester,

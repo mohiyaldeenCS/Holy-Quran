@@ -25,6 +25,11 @@ typedef RecitationListing = ({
 
   /// Some of the audio is on the device, but not all of it.
   bool partial,
+
+  /// While its pack is fetched, paused or verified, the bytes received over
+  /// its total, from 0 to 1, as the resource manager reads them (D-240): 0
+  /// while the total is not known, 1 while verifying. Null otherwise.
+  double? packProgress,
 });
 
 /// The recitations that may be chosen, with their download state (`AU-01`,
@@ -120,7 +125,20 @@ final class RecitationPickerViewModel extends ChangeNotifier {
       partial:
           state is ResourceAvailable &&
           _coverageOf(listed) == AudioCoverage.partial,
+      packProgress: _packProgressOf(listed),
     );
+  }
+
+  double? _packProgressOf(CatalogueRecitation listed) {
+    final job = _installs?.jobs
+        .where((j) => j.request.packId == listed.packId)
+        .firstOrNull;
+    return switch (job?.state) {
+      InstallDownloading(:final progress) ||
+      InstallPaused(:final progress) => progress.fraction ?? 0,
+      InstallVerifying() => 1,
+      _ => null,
+    };
   }
 
   /// What was read, if it was read at the quality now chosen: a row never
