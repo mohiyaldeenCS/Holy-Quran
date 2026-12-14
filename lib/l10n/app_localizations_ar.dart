@@ -252,6 +252,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get searchFieldHint => 'ابحث في القرآن';
 
   @override
+  String get searchFieldHintTafsir => 'ابحث في التفاسير';
+
+  @override
   String get searchFieldClear => 'مسح';
 
   @override

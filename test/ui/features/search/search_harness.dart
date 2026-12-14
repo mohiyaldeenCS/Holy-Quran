@@ -10,6 +10,8 @@ import 'package:holyquran/data/repositories/quran_text_repository.dart';
 import 'package:holyquran/data/repositories/reading_position_repository.dart';
 import 'package:holyquran/data/repositories/search_history_repository.dart';
 import 'package:holyquran/data/repositories/search_repository.dart';
+import 'package:holyquran/data/repositories/tafsir_repository.dart';
+import 'package:holyquran/data/repositories/tafsir_search_repository.dart';
 import 'package:holyquran/domain/models/quran_structure.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
 import 'package:holyquran/domain/models/search_hit.dart';
@@ -42,6 +44,8 @@ Future<GoRouter> pumpSearchApp(
   bool withPack = true,
   List<FeatureRoutes>? features,
   FakePackIntegrityRepository? integrity,
+  TafsirSearchRepository? tafsirSearch,
+  TafsirRepository? tafsirs,
 }) async {
   tester.view
     ..physicalSize = size
@@ -70,6 +74,10 @@ Future<GoRouter> pumpSearchApp(
           Provider<AddressInputRepository>.value(
             value: FakeAddressInputRepository(),
           ),
+        ],
+        if (tafsirSearch != null && tafsirs != null) ...[
+          Provider<TafsirSearchRepository>.value(value: tafsirSearch),
+          ListenableProvider<TafsirRepository>.value(value: tafsirs),
         ],
         if (integrity != null)
           ListenableProvider<PackIntegrityRepository>.value(value: integrity),

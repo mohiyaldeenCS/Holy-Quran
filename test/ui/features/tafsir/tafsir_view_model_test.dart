@@ -26,9 +26,11 @@ final _l10n = lookupAppLocalizations(const Locale('ar'));
 void main() {
   late TafsirFixture fixture;
   final copied = <String>[];
+  final shared = <String>[];
 
   setUp(() async {
     copied.clear();
+    shared.clear();
     fixture = await TafsirFixture.open();
   });
 
@@ -42,6 +44,7 @@ void main() {
     CatalogueRepository? catalogue,
     bool withTafsirs = true,
     bool withPicker = false,
+    bool withShare = true,
     TafsirRepository? tafsirs,
   }) async {
     final model = TafsirViewModel(
@@ -60,6 +63,12 @@ void main() {
         copied.add(text);
         return const Ok(null);
       },
+      shareText: withShare
+          ? (text) async {
+              shared.add(text);
+              return const Ok(null);
+            }
+          : null,
       withPicker: withPicker,
     );
     addTearDown(model.dispose);
@@ -317,6 +326,35 @@ void main() {
     expect(copied, hasLength(1));
     expect(copied.single, contains(defaultSyntheticPassages[0].text));
     expect(copied.single, contains(defaultSyntheticBook.title));
+  });
+
+  test('shares the very text that is copied, with its attribution', () async {
+    final model = await open(at(1, 2));
+
+    expect(model.canShare, isTrue);
+    await model.copy.execute();
+    await model.share.execute();
+
+    expect(model.share.completed, isTrue);
+    expect(shared, [copied.single]);
+    expect(shared.single, contains(defaultSyntheticPassages[0].text));
+    expect(shared.single, contains('Synthetic tafsir source'));
+  });
+
+  test('shares nothing for an ayah without a passage', () async {
+    final model = await open(at(1, 4));
+
+    await model.share.execute();
+
+    expect(model.share.error, isTrue);
+    expect(shared, isEmpty);
+  });
+
+  test('cannot share without a share service', () async {
+    final model = await open(at(1, 2), withShare: false);
+
+    expect(model.canShare, isFalse);
+    expect(model.canCopy, isTrue);
   });
 
   test('copies nothing for an ayah without a passage', () async {
