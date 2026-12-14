@@ -102,6 +102,15 @@ final class PositionChanged extends EngineEvent {
   final Duration position;
 }
 
+/// The player learned the length of track [id]'s audio: the whole file, or
+/// the clip between the track's start and end.
+final class DurationChanged extends EngineEvent {
+  const DurationChanged(this.id, this.duration);
+
+  final int id;
+  final Duration duration;
+}
+
 final class BufferingChanged extends EngineEvent {
   const BufferingChanged(this.buffering);
 
@@ -155,8 +164,9 @@ abstract interface class AudioEngineService {
   /// From 0 to 1; the sleep timer's fade steps it down (`AU-07`).
   Future<void> setVolume(double volume);
 
-  /// Within the current track.
-  Future<void> seek(Duration position);
+  /// Within the current track, when that is [track]; otherwise dropped,
+  /// since the caller has not yet heard that it ended.
+  Future<void> seek(Duration position, {required int track});
 
   /// Keeps the pitch (`AU-06`).
   Future<void> setSpeed(double factor);
@@ -241,6 +251,9 @@ final class PluginAudioEngineService implements AudioEngineService {
   /// indices shift while changes are in flight.
   final _sourceOf = Expando<AudioSource>();
 
+  /// The length last reported for each track.
+  final _lengthOf = Expando<Duration>();
+
   bool get _headEnded => _endedHead != null;
 
   AudioPlayer get _player =>
@@ -279,6 +292,7 @@ final class PluginAudioEngineService implements AudioEngineService {
     _subscriptions
       ..add(player.positionDiscontinuityStream.listen(_onDiscontinuity))
       ..add(player.processingStateStream.listen(_onProcessingState))
+      ..add(player.playbackEventStream.listen(_onPlaybackEvent))
       ..add(
         player.createPositionStream().listen(
           (position) => _events.add(PositionChanged(position)),
@@ -483,6 +497,7 @@ final class PluginAudioEngineService implements AudioEngineService {
         .then((_) {
           if (generation != _playlist) return;
           _loaded = generation;
+          _onPlaybackEvent(_player.playbackEvent);
           _catchUp();
           if (generation == _playlist) then?.call();
         })
@@ -506,14 +521,15 @@ final class PluginAudioEngineService implements AudioEngineService {
   @override
   Future<void> setVolume(double volume) => _player.setVolume(volume);
 
-  /// Pinned to the track the caller is at when it seeks: the head, or the
-  /// successor once the head's end has been reported. It lands there even
-  /// if the player moved on before the seek reached it, and is dropped if
-  /// that track's end was reported first or it is not yet the head, since
+  /// Pinned to [track], which must be the track the engine is at: the head,
+  /// or the successor once the head's end has been reported. It lands there
+  /// even if the player moved on before the seek reached it, and is dropped
+  /// if that track's end was reported first or it is not yet the head, since
   /// the caller has moved on or the track is not yet in place.
   @override
-  Future<void> seek(Duration position) async {
+  Future<void> seek(Duration position, {required int track}) async {
     final at = _headEnded ? _successor : _tracks.firstOrNull;
+    if (at?.id != track) return;
     _inOrder(() async {
       if (_headEnded || _tracks.isEmpty || !identical(_tracks.first, at)) {
         return;
@@ -568,6 +584,27 @@ final class PluginAudioEngineService implements AudioEngineService {
         ? file
         : ClippingAudioSource(child: file, start: track.start, end: track.end);
     return _sourceOf[track] = source;
+  }
+
+  /// A playback event carries the length and the index of the item it is
+  /// about together, so the length is given to the track the player holds
+  /// at that index, and dropped when it holds none of ours there. While a
+  /// load is pending the index may be of the playlist being replaced; the
+  /// last event is read again when the load finishes.
+  void _onPlaybackEvent(PlaybackEvent event) {
+    if (_loading) return;
+    final duration = event.duration;
+    final index = event.currentIndex;
+    final sources = _player.audioSources;
+    if (duration == null || index == null || index >= sources.length) return;
+    final source = sources[index];
+    for (final track in [..._tracks, ?_wantedNext]) {
+      if (!identical(_sourceOf[track], source)) continue;
+      if (_lengthOf[track] == duration) return;
+      _lengthOf[track] = duration;
+      _events.add(DurationChanged(track.id, duration));
+      return;
+    }
   }
 
   // Replacing the playlist is reported as an advance too; only a move from

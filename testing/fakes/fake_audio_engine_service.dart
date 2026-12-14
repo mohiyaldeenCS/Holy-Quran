@@ -42,7 +42,7 @@ final class FakeAudioEngineService implements AudioEngineService {
   Future<void> setVolume(double volume) async {}
 
   @override
-  Future<void> seek(Duration position) async {}
+  Future<void> seek(Duration position, {required int track}) async {}
 
   @override
   Future<void> setSpeed(double factor) async {}
