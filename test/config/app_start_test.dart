@@ -18,6 +18,7 @@ import 'package:holyquran/ui/core/widgets/integrity_alert.dart';
 import 'package:holyquran/ui/core/widgets/splash.dart';
 import 'package:holyquran/ui/core/widgets/unapproved_copy_banner.dart';
 import 'package:holyquran/ui/features/home/views/home_screen.dart';
+import 'package:holyquran/ui/features/onboarding/views/onboarding_screen.dart';
 import 'package:holyquran/ui/features/start/view_models/app_start_view_model.dart';
 import 'package:holyquran/ui/features/start/views/start_failed_screen.dart';
 import 'package:provider/provider.dart';
@@ -204,12 +205,13 @@ void main() {
     app.main();
     await pumpUntil(
       tester,
-      () => find.byType(HomeScreen).evaluate().isNotEmpty,
+      () => find.byType(OnboardingScreen).evaluate().isNotEmpty,
     );
     await tester.pumpAndSettle();
 
+    // The settings are the defaults, so the user is new and meets the setup.
     expect(find.byType(Splash), findsNothing);
-    final home = tester.element(find.byType(HomeScreen));
+    final home = tester.element(find.byType(OnboardingScreen));
     final settings = home.read<AppSettingsRepository>();
     expect(settings, isA<LocalAppSettingsRepository>());
     expect(home.colors, same(AppColors.paper));
@@ -218,15 +220,34 @@ void main() {
     await tester.pump();
 
     expect(
-      tester.element(find.byType(HomeScreen)).colors,
+      tester.element(find.byType(OnboardingScreen)).colors,
       same(AppColors.night),
     );
     await tester.runAsync(home.read<UserDatabase>().close);
     expect(file.readAsBytesSync(), bytes);
   });
 
-  testWidgets('main starts the app on the home tab', (tester) async {
+  testWidgets('main starts a fresh install on the first-run setup (LV-01)', (
+    tester,
+  ) async {
     useTemporaryApplicationSupport();
+    app.main();
+    await pumpUntil(
+      tester,
+      () => find.byType(OnboardingScreen).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HomeScreen), findsNothing);
+    await tester.runAsync(
+      tester.element(find.byType(OnboardingScreen)).read<UserDatabase>().close,
+    );
+  });
+
+  testWidgets('main starts the app on the home tab once the setup is '
+      'finished', (tester) async {
+    final support = useTemporaryApplicationSupport();
+    await finishFirstRunSetup(tester, support);
     app.main();
     await pumpUntil(
       tester,

@@ -27,7 +27,7 @@ final class _Step implements SetupStep {
 void main() {
   late FakeAppSettingsRepository settings;
 
-  setUp(() => settings = FakeAppSettingsRepository());
+  setUp(() => settings = FakeAppSettingsRepository(levelChosen: false));
 
   List<SetupStepKind> kinds(List<SetupStep> steps) => [
     for (final step in steps) step.kind,

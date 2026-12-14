@@ -108,7 +108,7 @@ void main() {
       UiLevel.study,
     );
     expect(settings.themePreference, const ThemePreference());
-    expect(settings.levelChosen, isFalse);
+    expect(settings.levelChosen, isTrue);
     expect(packs.calls, isEmpty);
     expect(find.byType(SettingsScreen), findsOneWidget);
   });

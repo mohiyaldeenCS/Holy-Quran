@@ -86,7 +86,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     await _pumpApp(
       tester,
-      FakeAppSettingsRepository(),
+      FakeAppSettingsRepository(levelChosen: false),
       location: Routes.onboarding,
     );
 
@@ -110,7 +110,7 @@ void main() {
     final recitations = twoReadyRecitations();
     await _pumpApp(
       tester,
-      FakeAppSettingsRepository(),
+      FakeAppSettingsRepository(levelChosen: false),
       location: Routes.onboarding,
       recitations: recitations,
     );
@@ -129,7 +129,7 @@ void main() {
 
   testWidgets('passes the three steps, stores the level at once, then goes '
       'home (LV-01, LV-02, D-136 (3))', (tester) async {
-    final settings = FakeAppSettingsRepository();
+    final settings = FakeAppSettingsRepository(levelChosen: false);
     final recitations = twoReadyRecitations();
     final router = await _pumpApp(
       tester,
@@ -172,7 +172,7 @@ void main() {
 
   testWidgets('offers the recitations that arrive after it opened, the '
       'first selected, and stores the choice (D-224)', (tester) async {
-    final settings = FakeAppSettingsRepository();
+    final settings = FakeAppSettingsRepository(levelChosen: false);
     final chosen = FakeChosenRecitationRepository();
     await _pumpApp(
       tester,
@@ -200,7 +200,7 @@ void main() {
 
   testWidgets('with no Ready recitation the level step ends the setup '
       '(D-136 (3))', (tester) async {
-    final settings = FakeAppSettingsRepository();
+    final settings = FakeAppSettingsRepository(levelChosen: false);
     final router = await _pumpApp(
       tester,
       settings,
@@ -231,7 +231,7 @@ void main() {
     usePhoneAtDoubleText(tester);
     await _pumpApp(
       tester,
-      FakeAppSettingsRepository(),
+      FakeAppSettingsRepository(levelChosen: false),
       location: Routes.onboarding,
     );
 
@@ -269,8 +269,19 @@ void main() {
       return router;
     }
 
-    testWidgets('stays off in the app until the whole-app tests start past '
-        'the setup', (tester) async {
+    testWidgets('sends a new user of the app to the setup', (tester) async {
+      final router = await _pumpApp(
+        tester,
+        FakeAppSettingsRepository(levelChosen: false),
+      );
+
+      expect(router.state.uri.path, Routes.onboarding);
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+    });
+
+    testWidgets('leaves the app on home for a user who finished it', (
+      tester,
+    ) async {
       final router = await _pumpApp(tester, FakeAppSettingsRepository());
 
       expect(router.state.uri.path, Routes.home);
@@ -279,7 +290,7 @@ void main() {
     testWidgets('sends a new user to the setup', (tester) async {
       final router = await pumpRedirecting(
         tester,
-        FakeAppSettingsRepository(),
+        FakeAppSettingsRepository(levelChosen: false),
         location: Routes.more,
       );
 

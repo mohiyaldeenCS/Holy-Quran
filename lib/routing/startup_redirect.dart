@@ -12,12 +12,6 @@ import 'package:holyquran/routing/routes/onboarding_routes.dart';
 import 'package:holyquran/ui/features/onboarding/view_models/setup_step.dart';
 import 'package:provider/provider.dart';
 
-// Off until the tests that open the whole app start past the setup: with it
-// on, the fake settings' default and the real settings over a fresh store
-// (app start, settings providers, flows) are a new user, sent to the setup
-// instead of the screen those tests open.
-const bool _firstRunSetupEnabled = false;
-
 /// Where the app goes instead of the location it is opened at: the first-run
 /// setup (O-17), then the reader at the last position when the user asked
 /// for it (`RD-13`). Only the first location of a run, the router's, is looked
@@ -31,10 +25,8 @@ final class StartupRedirect {
     _entered = true;
     final settings = context.read<AppSettingsRepository?>();
     if (settings == null) return null;
-    if (_firstRunSetupEnabled) {
-      final setup = firstRunRedirect(context, state);
-      if (setup != null) return setup;
-    }
+    final setup = firstRunRedirect(context, state);
+    if (setup != null) return setup;
     if (!starting || state.uri.path != Routes.home) return null;
     return _lastPosition(context, settings);
   }

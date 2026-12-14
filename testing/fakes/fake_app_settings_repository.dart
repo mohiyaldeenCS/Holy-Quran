@@ -10,7 +10,7 @@ final class FakeAppSettingsRepository extends AppSettingsRepository {
   FakeAppSettingsRepository({
     this.themePreference = const ThemePreference(),
     this.level = UiLevel.initial,
-    this.levelChosen = false,
+    this.levelChosen = true,
     this.openAtLastPosition = AppSettingsRepository.openAtLastPositionDefault,
     this.keepScreenAwake = AppSettingsRepository.keepScreenAwakeDefault,
     this.surahTextScale = AppSettingsRepository.surahTextScaleDefault,
