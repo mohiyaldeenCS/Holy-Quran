@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holyquran/domain/models/catalogue_entry.dart';
 import 'package:holyquran/domain/models/pack_failure.dart';
 import 'package:holyquran/domain/models/pack_integrity.dart';
 import 'package:holyquran/domain/models/playback_range.dart';
 import 'package:holyquran/domain/models/player_state.dart';
+import 'package:holyquran/domain/models/recitation.dart';
 import 'package:holyquran/domain/models/surah_info.dart';
 import 'package:holyquran/ui/features/sheets/view_models/ayah_sheet_view_model.dart';
 import 'package:holyquran/ui/features/sheets/view_models/ayah_tafsir.dart';
@@ -320,7 +322,7 @@ void main() {
         'heard when one comes (D-224)', (tester, world) async {
       world.player = FakePlayerRepository();
       final model = open(world, 1, 2);
-      await waitUntil(tester, () => model.loaded);
+      await notifiedUntil(tester, model, () => model.loaded);
       expect(model.canPlay, isFalse);
       var heard = 0;
       model.addListener(() => heard++);
@@ -329,6 +331,35 @@ void main() {
 
       expect(model.canPlay, isTrue);
       expect(heard, 1);
+    });
+
+    sheetsTest('is not offered while the current recitation reads another '
+        'riwaya, as the play options offer nothing then', (
+      tester,
+      world,
+    ) async {
+      world.player = FakePlayerRepository();
+      final model = open(world, 1, 2);
+      await notifiedUntil(tester, model, () => model.loaded);
+      final other = currentRecitation();
+
+      world.chosen.recitations = [
+        CatalogueRecitation(
+          recitation: Recitation(
+            id: other.id,
+            reciter: other.recitation.reciter,
+            riwaya: 'synthetic_riwaya',
+            style: other.recitation.style,
+            unit: other.recitation.unit,
+            hasWordTiming: false,
+            rightsComplete: true,
+          ),
+          qualities: other.qualities,
+          packId: other.packId,
+        ),
+      ];
+
+      expect(model.canPlay, isFalse);
     });
 
     sheetsTest('is not offered without a player', (tester, world) async {

@@ -11,6 +11,7 @@ import 'package:holyquran/data/repositories/tafsir_repository.dart';
 import 'package:holyquran/domain/models/note.dart';
 import 'package:holyquran/domain/models/pack_text.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/domain/use_cases/recitation_for_ayah_play.dart';
 import 'package:holyquran/ui/features/sheets/view_models/ayah_tafsir.dart';
 import 'package:holyquran/utils/result.dart';
 
@@ -84,10 +85,17 @@ final class AyahSheetViewModel extends ChangeNotifier {
   /// The notes on the ayah, older first; none while unread or unreadable.
   List<Note> get notes => _noteList;
 
-  /// Whether the play options have a recitation to play from the ayah with:
-  /// the app's current one (D-224) or the plan's.
+  /// Whether the play options have a recitation to play from the ayah with,
+  /// by the same rule as theirs: the app's current one (D-224) or the
+  /// plan's, of the ayah's riwaya.
   bool get canPlay => switch (_player) {
-    final player? => player.state.plan != null || _chosen?.current != null,
+    final player? =>
+      recitationForAyahPlay(
+            address.riwaya,
+            current: _chosen?.current?.recitation,
+            plan: player.state.plan,
+          ) !=
+          null,
     null => false,
   };
 

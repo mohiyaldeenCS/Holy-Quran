@@ -49,13 +49,15 @@ final class PlaybackSpeed {
 
 /// Why playback cannot go on.
 enum PlayerError {
-  /// The network was lost while streaming; the position is kept.
+  /// The network was lost while streaming, or the recitation's pack could
+  /// not be fetched; the position is kept.
   connectionFailed,
 
   /// The recitation has no file for the segment.
   fileMissing,
 
-  /// The player could not decode or play the file.
+  /// The player could not decode or play the file, or the recitation's
+  /// pack could not be installed for a reason other than the connection.
   playbackFailed,
 }
 

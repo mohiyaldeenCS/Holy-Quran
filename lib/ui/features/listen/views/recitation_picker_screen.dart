@@ -9,15 +9,19 @@ import 'package:holyquran/ui/core/theme/theme_context.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
 import 'package:holyquran/ui/core/widgets/icon_button.dart';
 import 'package:holyquran/ui/core/widgets/icon_paths.g.dart';
+import 'package:holyquran/ui/core/widgets/integrity_alert.dart';
 import 'package:holyquran/ui/core/widgets/pressable.dart';
 import 'package:holyquran/ui/core/widgets/recitation_card.dart';
 import 'package:holyquran/ui/features/listen/view_models/recitation_picker_view_model.dart';
+import 'package:holyquran/utils/result.dart';
 
 /// The recitation picker (`AU-01`), an extension screen that follows the
 /// listen screen of the Screens2 board: each recitation is the board's
 /// reciter card, with its style, download state and «توقيت كلمات» where it
 /// has word timing. A tap chooses the recitation and goes back to the
-/// player; the one in use is marked selected for screen readers. With no
+/// player; a choice that cannot be stored keeps the screen open above the
+/// alert of a change not saved. The one in use is marked selected for
+/// screen readers. With no
 /// recitation the list is empty: the empty state's sentence is not written
 /// yet.
 class RecitationPickerScreen extends StatelessWidget {
@@ -62,13 +66,18 @@ class RecitationPickerScreen extends StatelessWidget {
               listenable: viewModel,
               builder: (context, _) {
                 final listings = viewModel.listings;
+                final alerts = viewModel.choiceNotSaved ? 1 : 0;
                 return ListView.separated(
                   padding: PlayerMetrics.bodyPadding,
-                  itemCount: listings.length,
+                  itemCount: alerts + listings.length,
                   separatorBuilder: (_, _) =>
                       const SizedBox(height: AppSpacing.space3),
                   itemBuilder: (context, index) {
-                    final (:recitation, :state, :partial) = listings[index];
+                    if (index < alerts) {
+                      return IntegrityAlert(title: l10n.changeNotSaved);
+                    }
+                    final (:recitation, :state, :partial) =
+                        listings[index - alerts];
                     final details = recitation.recitation;
                     return Semantics(
                       container: true,
@@ -99,7 +108,7 @@ class RecitationPickerScreen extends StatelessWidget {
   }
 
   Future<void> _choose(BuildContext context, String recitationId) async {
-    await viewModel.choose(recitationId);
+    if (await viewModel.choose(recitationId) is! Ok<void>) return;
     if (context.mounted && context.canPop()) context.pop();
   }
 }

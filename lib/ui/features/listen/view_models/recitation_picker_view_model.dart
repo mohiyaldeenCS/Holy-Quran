@@ -97,9 +97,20 @@ final class RecitationPickerViewModel extends ChangeNotifier {
   /// The id of the recitation the app plays with (`AU-01`), or null.
   String? get currentId => _chosen?.current?.id;
 
+  /// Whether the last choice could not be stored.
+  bool get choiceNotSaved => _choiceNotSaved;
+  bool _choiceNotSaved = false;
+
   /// Makes [recitationId] the recitation the app plays with.
-  Future<Result<void>> choose(String recitationId) async =>
-      await _chosen?.choose(recitationId) ?? const Ok(null);
+  Future<Result<void>> choose(String recitationId) async {
+    final result = await _chosen?.choose(recitationId) ?? const Ok(null);
+    final notSaved = result is Failure<void>;
+    if (notSaved != _choiceNotSaved && !_disposed) {
+      _choiceNotSaved = notSaved;
+      notifyListeners();
+    }
+    return result;
+  }
 
   RecitationListing _listing(CatalogueRecitation listed) {
     final state = _stateOf(listed);
