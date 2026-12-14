@@ -118,11 +118,15 @@ class ScriptTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.out.iterdir()), sorted(TWO))
         self.assert_checkout_untouched()
 
-    def test_a_catalogue_the_size_check_cannot_read_stops_the_release(self):
+    def test_a_catalogue_the_size_check_cannot_read_still_publishes_without_the_base_download(self):
         (self.dry / "catalogue.json").write_text("{}")
         done = self.run_script(str(self.out))
-        self.assertNotEqual(done.returncode, 0)
-        self.assertEqual(list(self.out.iterdir()), [])
+        self.assertEqual(done.returncode, 0)
+        self.assertIn("WARNING", done.stdout)
+        report = json.loads((self.out / TWO[2]).read_text())
+        self.assertIsNone(report["base_download"])
+        self.assertTrue(report["base_download_error"])
+        self.assertEqual(sorted(p.name for p in self.out.iterdir()), sorted(TWO))
 
     def test_the_committed_pin_holds_the_apk_version_and_build_number(self):
         document = json.loads((ROOT / "tools/release/base_pack.json").read_text())

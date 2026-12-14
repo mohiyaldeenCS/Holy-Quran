@@ -216,8 +216,11 @@ NF-06 gives 60 MB for «حجم تنزيل التطبيق الأساسي» as a *
 Phase 0 measurement (D-247). `size_targets.json` holds it twice, one for each figure kind,
 both `60000000` (decimal megabytes). The check never stops a release for size: a figure over
 its target is printed as a `WARNING:` line (naming `NF-06`) and recorded as
-`over_target: true`; a test APK still publishes. What stops it is a size that cannot be
-measured: no catalogue, an unsigned one, a field it lacks, an APK that is not a zip.
+`over_target: true`; a test APK still publishes. What stops it is an APK that cannot be
+measured (not a zip). A catalogue that is missing, unreachable, badly signed, unreadable or
+lacking a field does not stop it: a `WARNING:` names the cause, and the size file holds the APK
+and per-ABI figures with `base_download: null` and a short `base_download_error`; base-download
+figures are never taken from an unverified catalogue.
 The file is reviewed like code; there is no environment override.
 
 - **The APK's size** is the byte size of the built (universal) file.

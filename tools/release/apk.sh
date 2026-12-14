@@ -184,16 +184,26 @@ fi
 
 step "10/11 NF-06: the APK's size and the base download, against the target"
 if [ -z "$DRY_RUN" ]; then
-  python3 -I tools/release/apk_size.py fetch-catalogue "$WORK" lib/config/signing_keys.dart \
-    || fail "the signed catalogue could not be fetched; the size check needs it"
-  CATALOGUE="$WORK/catalogue.json"
   TARGETS=tools/release/size_targets.json
+  # Size is advisory (D-247): a catalogue that cannot be fetched or verified costs the base-download
+  # figure, never the release.
+  if CATALOGUE_ERROR="$(python3 -I tools/release/apk_size.py fetch-catalogue "$WORK" lib/config/signing_keys.dart 2>&1)"; then
+    CATALOGUE="$WORK/catalogue.json"
+  else
+    CATALOGUE=""
+    echo "WARNING: the signed catalogue could not be fetched or verified (NF-06): $CATALOGUE_ERROR" >&2
+  fi
 else
   CATALOGUE="$DRY_RUN/catalogue.json"
   TARGETS="$DRY_RUN/size_targets.json"
 fi
-python3 -I tools/release/apk_size.py measure "$APK_BUILT" "$CATALOGUE" "$TARGETS" "$APK_VERSION" "$WORK/size.json" \
-  || fail "the size check of NF-06 could not be run; nothing is published"
+if [ -n "$CATALOGUE" ]; then
+  python3 -I tools/release/apk_size.py measure "$APK_BUILT" "$CATALOGUE" "$TARGETS" "$APK_VERSION" "$WORK/size.json" \
+    || fail "the size check of NF-06 could not be run; nothing is published"
+else
+  python3 -I tools/release/apk_size.py measure-apk-only "$APK_BUILT" "$TARGETS" "$APK_VERSION" "$WORK/size.json" "$CATALOGUE_ERROR" \
+    || fail "the size check of NF-06 could not be run; nothing is published"
+fi
 
 step "11/11 writing the APK, its checksum and its size file into OUT"
 "${HELPER[@]}" collect "$PIN" "$APK_BUILT" "$WORK/size.json" "$OUT" || fail "cannot collect the output"

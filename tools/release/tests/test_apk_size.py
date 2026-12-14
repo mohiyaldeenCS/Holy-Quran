@@ -209,6 +209,23 @@ class RunTest(Base):
         self.assertEqual(self.run_measure(), 0)
         self.assertEqual(json.loads(self.out.read_text())["apk"]["bytes"], self.apk.stat().st_size)
 
+    def test_a_catalogue_that_cannot_be_read_gives_null_base_downloads(self):
+        (self.root / "catalogue.json").write_text("{}")
+        self.assertEqual(self.run_measure(), 0)
+        report = json.loads(self.out.read_text())
+        self.assertEqual(report["apk"]["bytes"], self.apk.stat().st_size)
+        self.assertIsNone(report["base_download"])
+        self.assertTrue(report["base_download_error"])
+        for figures in report["per_abi_estimate"]["abis"].values():
+            self.assertIsNone(figures["base_download"])
+
+    def test_the_apk_only_command_records_the_cause(self):
+        code = apk_size.main(["measure-apk-only", str(self.apk), str(self.targets), "0.1.0", str(self.out), "404 on catalogue.json"])
+        self.assertEqual(code, 0)
+        report = json.loads(self.out.read_text())
+        self.assertEqual((report["base_download"], report["base_download_error"]), (None, "404 on catalogue.json"))
+        self.assertEqual(report["components"][0]["role"], "apk")
+
 
 class FetchTest(Base):
     def setUp(self):

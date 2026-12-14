@@ -9,7 +9,10 @@ and one signed JSON file; nothing here reads, edits or prints Quran text.
     apk_size.py fetch-catalogue WORK KEYS [BASE]     WORK/catalogue.json from the Release `catalogue-2`,
                                                      its signature checked against the app's keys
     apk_size.py measure APK CATALOGUE TARGETS VERSION OUT
-                                                     prints the sizes, writes OUT; warns, never fails, over a target
+                                                     prints the sizes, writes OUT; warns, never fails, over a target;
+                                                     a catalogue it cannot read gives base_download: null
+    apk_size.py measure-apk-only APK TARGETS VERSION OUT ERROR
+                                                     the same without a catalogue; ERROR is recorded as base_download_error
 
 The base download is the APK plus what the app installs by itself before the user has
 chosen anything (D-227): the default recitation, which is the first recitation of the
@@ -170,12 +173,36 @@ def measure(apk_bytes, abi_apk_bytes, catalogue, targets, version, date):
     }
 
 
+def measure_apk_only(apk_bytes, abi_apk_bytes, targets, version, error):
+    """The figures that need no catalogue. The base download is null, with the cause: a figure from a
+    catalogue that was not read and verified is never published."""
+    return {
+        "format": FORMAT,
+        "format_version": FORMAT_VERSION,
+        "apk_version": version,
+        "catalogue_date": None,
+        "apk": _figure(apk_bytes, targets["apk_bytes"]),
+        "base_download": None,
+        "base_download_error": error,
+        "per_abi_estimate": {
+            "note": "estimate: the universal APK's entries without the other ABIs' lib/<abi>/ entries, "
+            "compressed sizes plus zip overhead; not a built split APK",
+            "abis": {abi: {"apk": _figure(abi_apk_bytes[abi], targets["apk_bytes"]), "base_download": None}
+                     for abi in sorted(abi_apk_bytes)},
+        },
+        "components": [{"role": "apk", "id": "holyquran-%s.apk" % version, "kind": "apk", "version": None, "bytes": apk_bytes}],
+        "first_use_tafsir": None,
+    }
+
+
 def _figures(report):
     yield "the APK (universal)", report["apk"]
-    yield "the base download (universal)", report["base_download"]
+    if report["base_download"] is not None:
+        yield "the base download (universal)", report["base_download"]
     for abi, figures in report["per_abi_estimate"]["abis"].items():
         yield "the APK, %s (estimate)" % abi, figures["apk"]
-        yield "the base download, %s (estimate)" % abi, figures["base_download"]
+        if figures["base_download"] is not None:
+            yield "the base download, %s (estimate)" % abi, figures["base_download"]
 
 
 def warnings(report):
@@ -229,19 +256,39 @@ def fetch_catalogue(work, keys_path, base=apk_pack.DOWNLOAD_BASE):
     return paths["catalogue.json"]
 
 
-def run_measure(apk, catalogue_path, targets_path, version, out):
-    apk_pack.plain_file(apk, "the APK")
-    try:
-        with open(catalogue_path, encoding="utf-8") as handle:
-            catalogue = json.load(handle)
-    except (OSError, ValueError):
-        fail("the catalogue cannot be read")
-    estimates = {abi: estimate_abi_apk_bytes(apk, abi) for abi in ABIS}
-    report = measure(os.path.getsize(apk), estimates, catalogue, read_targets(targets_path), version, catalogue.get("date"))
+def _publish_report(report, out):
     print(render(report))
+    if report["base_download"] is None:
+        print("apk size: WARNING: the base download is not reported: %s (NF-06, size is advisory)" % report["base_download_error"])
     for line in warnings(report):
         print("apk size: %s" % line)
     write_report(report, out)
+
+
+def run_measure(apk, catalogue_path, targets_path, version, out):
+    """Size is advisory (D-247): a catalogue that cannot be read gives the APK figures and a null
+    base download, never a stop."""
+    apk_pack.plain_file(apk, "the APK")
+    targets = read_targets(targets_path)
+    estimates = {abi: estimate_abi_apk_bytes(apk, abi) for abi in ABIS}
+    report = None
+    try:
+        try:
+            with open(catalogue_path, encoding="utf-8") as handle:
+                catalogue = json.load(handle)
+        except (OSError, ValueError):
+            fail("the catalogue cannot be read")
+        report = measure(os.path.getsize(apk), estimates, catalogue, targets, version, catalogue.get("date"))
+    except SizeError as error:
+        report = measure_apk_only(os.path.getsize(apk), estimates, targets, version, str(error))
+    _publish_report(report, out)
+
+
+def run_measure_apk_only(apk, targets_path, version, out, error):
+    apk_pack.plain_file(apk, "the APK")
+    estimates = {abi: estimate_abi_apk_bytes(apk, abi) for abi in ABIS}
+    report = measure_apk_only(os.path.getsize(apk), estimates, read_targets(targets_path), version, error)
+    _publish_report(report, out)
 
 
 def main(argv):
@@ -251,6 +298,8 @@ def main(argv):
             fetch_catalogue(*args)
         elif command == "measure" and len(args) == 5:
             run_measure(*args)
+        elif command == "measure-apk-only" and len(args) == 5:
+            run_measure_apk_only(*args)
         else:
             fail("usage: fetch-catalogue | measure; see the module's docstring")
     except (SizeError, apk_pack.ApkError, cr.rr.ReleaseError) as error:
