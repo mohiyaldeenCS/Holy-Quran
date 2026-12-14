@@ -196,10 +196,14 @@ jobs:
               exit 1
             fi
           done
-          if printf '%s\n' "$changed" | grep -Eq '^test/.*/goldens/.*\.png$'; then
-            echo "::error::The run committed golden images; they are made only by the CI goldens task. Nothing is pushed."
-            exit 1
-          fi
+          # A golden image equal to main's copy arrived by a merge of main and is not the run's own.
+          goldens="$(printf '%s\n' "$changed" | grep -E '^test/.*/goldens/.*\.png$' || true)"
+          while IFS= read -r f; do
+            if [ -n "$f" ] && ! git diff --quiet "origin/main" HEAD -- "$f"; then
+              echo "::error::The run committed golden images; they are made only by the CI goldens task. Nothing is pushed."
+              exit 1
+            fi
+          done <<< "$goldens"
           if printf '%s\n' "$changed" | grep -Eq '^assets/packs/|\.apk$'; then
             echo "::error::The run committed a content pack or an APK (D-159). Nothing is pushed."
             exit 1
