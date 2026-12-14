@@ -164,8 +164,9 @@ abstract interface class AudioEngineService {
   /// From 0 to 1; the sleep timer's fade steps it down (`AU-07`).
   Future<void> setVolume(double volume);
 
-  /// Within the current track.
-  Future<void> seek(Duration position);
+  /// Within the current track, when that is [track]; otherwise dropped,
+  /// since the caller has not yet heard that it ended.
+  Future<void> seek(Duration position, {required int track});
 
   /// Keeps the pitch (`AU-06`).
   Future<void> setSpeed(double factor);
@@ -520,14 +521,15 @@ final class PluginAudioEngineService implements AudioEngineService {
   @override
   Future<void> setVolume(double volume) => _player.setVolume(volume);
 
-  /// Pinned to the track the caller is at when it seeks: the head, or the
-  /// successor once the head's end has been reported. It lands there even
-  /// if the player moved on before the seek reached it, and is dropped if
-  /// that track's end was reported first or it is not yet the head, since
+  /// Pinned to [track], which must be the track the engine is at: the head,
+  /// or the successor once the head's end has been reported. It lands there
+  /// even if the player moved on before the seek reached it, and is dropped
+  /// if that track's end was reported first or it is not yet the head, since
   /// the caller has moved on or the track is not yet in place.
   @override
-  Future<void> seek(Duration position) async {
+  Future<void> seek(Duration position, {required int track}) async {
     final at = _headEnded ? _successor : _tracks.firstOrNull;
+    if (at?.id != track) return;
     _inOrder(() async {
       if (_headEnded || _tracks.isEmpty || !identical(_tracks.first, at)) {
         return;

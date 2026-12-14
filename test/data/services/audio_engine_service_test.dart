@@ -235,7 +235,7 @@ void main() {
       await e.send(ProcessingState.completed);
       expect(e.ended, [1]);
 
-      await e.engine.seek(const Duration(seconds: 1));
+      await e.engine.seek(const Duration(seconds: 1), track: 1);
       await pumpEventQueue();
 
       expect(e.player.calls, isEmpty);
@@ -250,7 +250,7 @@ void main() {
       await e.playing(_track(1));
       e.player.hold('add');
       await e.engine.setNext(_track(2));
-      await e.engine.seek(const Duration(seconds: 1));
+      await e.engine.seek(const Duration(seconds: 1), track: 1);
       await pumpEventQueue();
       e.player
         ..end()
@@ -264,6 +264,34 @@ void main() {
       expect(e.player.calls, ['add 2', 'remove 0']);
       expect(e.player.audible, '2');
       expect(e.player.landings, isEmpty);
+    });
+  });
+
+  group('a seek for a track whose end the caller has not yet heard', () {
+    test('is dropped once the player moved into the next track, so the '
+        'next track is not cut with the ended one\'s length', () async {
+      final e = await _started();
+      await e.playing(_track(1), next: _track(2));
+      await e.advance();
+      expect(e.ended, [1]);
+      expect(e.player.audible, '2');
+
+      await e.engine.seek(const Duration(seconds: 1), track: 1);
+      await pumpEventQueue();
+
+      expect(e.player.calls.where((call) => call.startsWith('seek')), isEmpty);
+      expect(e.player.landings, isEmpty);
+    });
+
+    test('lands on the track now playing when it names it', () async {
+      final e = await _started();
+      await e.playing(_track(1), next: _track(2));
+      await e.advance();
+
+      await e.engine.seek(const Duration(seconds: 1), track: 2);
+      await pumpEventQueue();
+
+      expect(e.player.landings, ['2']);
     });
   });
 
@@ -799,6 +827,8 @@ void main() {
       addTearDown(repository.dispose);
       await repository.play(plan(AyahSpan(QuranRange(a('1:1'), a('1:3')))));
       await pumpEventQueue();
+      e.player.reportLength(0, const Duration(seconds: 5));
+      await pumpEventQueue();
       e.player.calls.clear();
       e.player.hold('seek');
       await repository.seek(const Duration(seconds: 1));
@@ -1094,7 +1124,7 @@ void main() {
           'arriveLoad': 1,
           'replyLoad': 1,
         },
-        orderings: 1994,
+        orderings: 2069,
         holding: {'add', 'remove', 'load'},
       );
     },

@@ -65,10 +65,13 @@ abstract class PlayerRepository extends ChangeNotifier {
   Future<void> stop();
 
   /// Within the current segment's file, in media time whatever the speed,
-  /// held within 0 and [PlayerState.seekLength] when that is known. The
-  /// segment, its hearing and the rules are kept; a seek to the end ends
-  /// the file as if it had played to it. Nothing happens in a silence, after
-  /// a failure or while the file is still being looked for.
+  /// held within 0 and [PlayerState.seekLength]. The segment, its hearing
+  /// and the rules are kept; a seek to the end ends the file as if it had
+  /// played to it. It applies only to the file playing when it is asked
+  /// for, and only while [PlayerState.seekable]: otherwise, as in a
+  /// silence, once stopped, after a failure, while the file is still being
+  /// looked for or before an ayah file's length is known, nothing happens
+  /// (D-245). A seek from the lock screen follows the same rule.
   Future<void> seek(Duration position);
 
   Future<void> nextAyah();
@@ -107,9 +110,12 @@ final class EnginePlayerRepository extends PlayerRepository {
     this._now = DateTime.now,
   }) {
     _events = _engine.events.listen(
-      (event) => unawaited(
-        _serially(() => _onEngine(event), replaces: _replaces(event)),
-      ),
+      (event) => unawaited(switch (event) {
+        RemoteCommandReceived(command: RemoteSeek(:final position)) => seek(
+          position,
+        ),
+        _ => _serially(() => _onEngine(event), replaces: _replaces(event)),
+      }),
     );
   }
 
@@ -182,8 +188,14 @@ final class EnginePlayerRepository extends PlayerRepository {
   Future<void> stop() =>
       _serially(() => _handle(const UserStopped()), replaces: true);
 
+  /// The track is taken when the seek is asked for, so that a seek asked
+  /// for while a file is looked for, or before an end is handled, does not
+  /// reach the file that follows.
   @override
-  Future<void> seek(Duration position) => _serially(() => _seek(position));
+  Future<void> seek(Duration position) {
+    final track = _playingTrack;
+    return _serially(() => _seek(position, track));
+  }
 
   @override
   Future<void> nextAyah() => _serially(_nextAyah, replaces: true);
@@ -319,6 +331,7 @@ final class EnginePlayerRepository extends PlayerRepository {
       _state.copyWith(
         plan: plan,
         position: Duration.zero,
+        repeat: () => null,
         inSilence: false,
         stopReason: () => null,
         error: () => null,
@@ -384,7 +397,7 @@ final class EnginePlayerRepository extends PlayerRepository {
         segmentIndex: index,
         position: Duration.zero,
         fileDuration: () => null,
-        repeat: _hearingOf(segment),
+        repeat: () => _hearingOf(segment),
         playing: !paused,
         inSilence: false,
       ),
@@ -687,10 +700,13 @@ final class EnginePlayerRepository extends PlayerRepository {
     await _engine.setVolume(1);
   }
 
-  Future<void> _seek(Duration position) async {
-    if (_playingTrack == null || _state.inSilence || _failed) return;
+  Future<void> _seek(Duration position, int? asked) async {
+    final track = _playingTrack;
+    if (track == null || track != asked || _failed || !_state.seekable) {
+      return;
+    }
     final target = _state.seekTarget(position);
-    await _engine.seek(target);
+    await _engine.seek(target, track: track);
     _update(_state.copyWith(position: target));
   }
 
@@ -853,7 +869,8 @@ final class EnginePlayerRepository extends PlayerRepository {
           RemoteStop() => _handle(const UserStopped()),
           RemoteNext() => _nextAyah(),
           RemotePrevious() => _previousAyah(),
-          RemoteSeek(:final position) => _seek(position),
+          // Taken by the listener in the constructor, as a [seek].
+          RemoteSeek() => Future<void>.value(),
         };
     }
   }

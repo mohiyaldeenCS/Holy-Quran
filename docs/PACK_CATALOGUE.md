@@ -179,8 +179,9 @@ Format 2 is format 1 with these changes, and no other.
   any connection as it installs that small pack (D-227 (2)). Each timing pack version
   is asked for once per install of its recitation pack, so a refused install is not
   retried in a loop; a failed one is retried when the recitation pack is installed
-  again (D-242 (2)). A timing pack whose recitation pack is no longer installed is
-  deleted.
+  again (D-242 (2)). A timing pack whose recitation pack is no longer installed nor
+  queued is deleted, as before: a delete that fails is not tried again in that
+  session, only at the next launch.
 - **Install.** The installer refuses a `timing` pack whose manifest `recitation_pack.id`
   is not the `pack` of the recitation that names it in this catalogue, and refuses
   any other pack named as the pack a recitation pack is expected for. A refused
