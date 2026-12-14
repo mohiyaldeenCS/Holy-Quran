@@ -62,9 +62,9 @@ final class PerfCheck {
 const _prd = 'PRD §11';
 
 /// The budgets the harness measures (`docs/ARCHITECTURE.md`, "Budgets"), on
-/// the two reference devices of Phase 0. `NF-04` and `NF-09` need a recitation
-/// and the player, which a harness over a synthetic text pack does not have;
-/// `NF-02`'s page turning is not measured either (D-157).
+/// the two reference devices of Phase 0. `NF-04` and `NF-09` play a synthetic
+/// tone through the real engine, not a recitation; `NF-02`'s page turning is
+/// not measured (D-157).
 const List<PerfCheck> perfChecks = [
   PerfCheck(
     id: 'NF-01',
@@ -181,5 +181,66 @@ const List<PerfCheck> perfChecks = [
         'From pressing the study button of the toolbar to the first frame in '
         'which the mini ayah sheet\'s ayah is on the screen. The time to the '
         'end of the slide is reported beside it as sheetSettledMs.',
+  ),
+  PerfCheck(
+    id: 'NF-04',
+    scenario: 'audio_start',
+    metric: 'startMs',
+    comparison: Comparison.atMost,
+    limit: 1000,
+    unit: 'ms',
+    minSamples: 5,
+    source: '$_prd, NF-04: audio start, 1 s for a downloaded recitation',
+    measures:
+        'From the request to play a track from a file to the first position '
+        'the player reports past its start, with the media session already '
+        'active, from a stopped player. The first start of the session, with '
+        'the activation in it, is reported beside it as firstStartMs and is '
+        'not budgeted.',
+  ),
+  PerfCheck(
+    id: 'NF-04',
+    scenario: 'audio_start_streamed',
+    metric: 'startMs',
+    comparison: Comparison.atMost,
+    limit: 3000,
+    unit: 'ms',
+    minSamples: 5,
+    source: '$_prd, NF-04: audio start, 3 s for streaming on mobile data',
+    measures:
+        'The same over a file on a server, on the phone\'s mobile data with '
+        'Wi-Fi off. A run that says it was on another network is kept apart, '
+        'as audio_start_streamed_other_network, and is not held to the limit.',
+  ),
+  PerfCheck(
+    id: 'NF-09',
+    scenario: 'background_playback',
+    metric: 'playedMinutes',
+    comparison: Comparison.atLeast,
+    limit: 60,
+    unit: 'min',
+    minSamples: 1,
+    everyRun: true,
+    source: '$_prd, NF-09: 60 minutes of background playback',
+    measures:
+        'Minutes of audio the player played, tracks back to back, while the '
+        'screen was locked. A run that gave up waiting for the playback '
+        'ends short of the limit.',
+  ),
+  PerfCheck(
+    id: 'NF-09',
+    scenario: 'background_playback',
+    metric: 'interruptions',
+    comparison: Comparison.atMost,
+    limit: 0,
+    unit: 'interruptions',
+    minSamples: 1,
+    everyRun: true,
+    source: '$_prd, NF-09: without interruption',
+    measures:
+        'Engine failures, pauses or stops that came from outside, tracks that '
+        'could not be queued and stretches of more than 5 s with no position '
+        'reported. Memory is recorded beside it (rssGrowthMb and the samples '
+        'of the result) and is not budgeted: the PRD sets no limit.',
   ),
 ];

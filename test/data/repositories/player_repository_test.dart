@@ -1,9 +1,12 @@
 import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:holyquran/data/repositories/player_repository.dart';
+import 'package:holyquran/data/repositories/spoken_range_repository.dart';
+import 'package:holyquran/data/repositories/word_timing_repository.dart';
 import 'package:holyquran/data/services/audio_engine_service.dart';
 import 'package:holyquran/domain/models/edition_map.dart';
 import 'package:holyquran/domain/models/pack_text.dart';
@@ -18,7 +21,10 @@ import 'package:holyquran/domain/models/quran_range.dart';
 import 'package:holyquran/domain/models/recitation.dart';
 import 'package:holyquran/domain/models/repeat_mode.dart';
 import 'package:holyquran/domain/models/sleep_timer.dart';
+import 'package:holyquran/domain/models/spoken_range.dart';
 import 'package:holyquran/domain/models/stop_after.dart';
+import 'package:holyquran/domain/models/word_segment.dart';
+import 'package:holyquran/utils/result.dart';
 
 QuranAddress _a(String source) => QuranAddress.parse('x:$source');
 
@@ -206,9 +212,14 @@ final class _FakeEngine implements AudioEngineService {
   @override
   Future<void> setVolume(double volume) async => volumes.add(volume);
 
+  /// The track each seek was given for, in order.
+  final List<int> seekTracks = [];
+
   @override
-  Future<void> seek(Duration position) async =>
-      log.add('seek ${position.inSeconds}');
+  Future<void> seek(Duration position, {required int track}) async {
+    seekTracks.add(track);
+    log.add('seek ${position.inSeconds}');
+  }
 
   /// While set, [setSpeed] waits for it, and every command after it waits
   /// too.
@@ -1150,6 +1161,10 @@ void main() {
       h.settle();
       expect(h.state.ayah, _a('1:1'));
       h.engine.emit(
+        DurationChanged(h.engine.current!.id, const Duration(seconds: 8)),
+      );
+      h.settle();
+      h.engine.emit(
         const RemoteCommandReceived(RemoteSeek(Duration(seconds: 3))),
       );
       h.settle();
@@ -1247,4 +1262,704 @@ void main() {
       }
     }
   });
+
+  group('seeking within an ayah file (AU-05)', () {
+    void reportLength(_Harness h, EngineTrack track, int seconds) {
+      h.engine.emit(DurationChanged(track.id, Duration(seconds: seconds)));
+      h.settle();
+    }
+
+    List<String> seeks(_Harness h) => [
+      for (final line in h.engine.log)
+        if (line.startsWith('seek')) line,
+    ];
+
+    test('the file length shows once the engine reports it, and a seek '
+        'moves within it, held to its ends', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run((p) => p.play(_plan(SingleAyah(_a('1:1')))));
+        expect(h.state.fileDuration, isNull);
+        expect(h.state.seekable, isFalse);
+
+        reportLength(h, h.engine.current!, 8);
+        expect(h.state.fileDuration, const Duration(seconds: 8));
+        expect(h.state.seekLength, const Duration(seconds: 8));
+        expect(h.state.seekable, isTrue);
+
+        final segment = h.state.segment;
+        h.run((p) => p.seek(const Duration(seconds: 3)));
+        expect(h.state.position, const Duration(seconds: 3));
+        h.run((p) => p.seek(const Duration(seconds: 20)));
+        expect(h.state.position, const Duration(seconds: 8));
+        h.run((p) => p.seek(const Duration(seconds: -1)));
+        expect(h.state.position, Duration.zero);
+        expect(seeks(h), ['seek 3', 'seek 8', 'seek 0']);
+        expect(h.state.segment, same(segment));
+        expect(h.state.ayah, _a('1:1'));
+      });
+    });
+
+    test('a length reported for the next file shows when it starts; a '
+        'basmala has none', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run((p) => p.play(_plan(_span('2:1', '2:2'))));
+        expect(h.state.segment!.kind, SegmentKind.basmala);
+        reportLength(h, h.engine.current!, 5);
+        reportLength(h, h.engine.next!, 6);
+        expect(h.state.fileDuration, isNull);
+        expect(h.state.seekable, isFalse);
+
+        h.engine.finish();
+        h.settle();
+        expect(h.state.ayah, _a('2:1'));
+        expect(h.state.fileDuration, const Duration(seconds: 6));
+
+        h.engine.finish();
+        h.settle();
+        expect(h.state.ayah, _a('2:2'));
+        expect(h.state.fileDuration, isNull);
+      });
+    });
+
+    test('a seek during a repeat stays in that hearing, and the next one '
+        'follows', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run(
+          (p) => p.play(
+            _plan(
+              SingleAyah(_a('1:2')),
+              repeat: RepeatMode(RepeatUnit.ayah, 3),
+            ),
+          ),
+        );
+        h.engine.finish();
+        h.settle();
+        expect(h.state.repeat, 2);
+        final index = h.state.segmentIndex;
+        reportLength(h, h.engine.current!, 8);
+
+        h.run((p) => p.seek(const Duration(seconds: 4)));
+        expect(h.state.repeat, 2);
+        expect(h.state.segmentIndex, index);
+        expect(h.state.position, const Duration(seconds: 4));
+
+        h.playToEnd();
+        expect(h.engine.heard, ['1-2', '1-2', '1-2']);
+        expect(h.started.map((s) => s.repeat), [1, 2, 3]);
+      });
+    });
+
+    test('at speed 1.5 a seek is to the same time in the file', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run((p) => p.play(_plan(SingleAyah(_a('1:1')))));
+        h.run((p) => p.setSpeed(PlaybackSpeed.all[4]));
+        expect(h.state.speed.factor, 1.5);
+        reportLength(h, h.engine.current!, 8);
+
+        h.run((p) => p.seek(const Duration(seconds: 6)));
+        expect(seeks(h), ['seek 6']);
+        expect(h.state.position, const Duration(seconds: 6));
+        expect(h.engine.speed, 1.5);
+      });
+    });
+
+    test('nothing is sought in a silence', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run(
+          (p) => p.play(
+            _plan(_span('1:1', '1:2'), silence: const Duration(seconds: 1)),
+          ),
+        );
+        reportLength(h, h.engine.current!, 8);
+        h.engine.finish();
+        h.settle();
+        expect(h.state.inSilence, isTrue);
+        expect(h.state.seekable, isFalse);
+
+        h.run((p) => p.seek(const Duration(seconds: 3)));
+        expect(seeks(h), isEmpty);
+      });
+    });
+
+    test('a lost connection keeps the length for the file played again', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run((p) => p.play(_plan(SingleAyah(_a('1:1')))));
+        reportLength(h, h.engine.current!, 8);
+        h.engine.emit(const EngineFailed(EngineFailure.connection));
+        h.settle();
+        expect(h.state.seekable, isFalse);
+
+        h.run((p) => p.resume());
+        expect(h.state.fileDuration, const Duration(seconds: 8));
+        expect(h.state.seekable, isTrue);
+      });
+    });
+
+    test('a seek to the end ends the ayah, and that counts as a hearing', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run(
+          (p) => p.play(
+            _plan(
+              SingleAyah(_a('1:2')),
+              repeat: RepeatMode(RepeatUnit.ayah, 2),
+            ),
+          ),
+        );
+        reportLength(h, h.engine.current!, 8);
+
+        h.run((p) => p.seek(const Duration(seconds: 30)));
+        expect(seeks(h), ['seek 8']);
+        expect(h.state.repeat, 1);
+        // The player reaches the end it was moved to.
+        h.engine.finish();
+        h.settle();
+        expect(h.state.repeat, 2);
+        expect(h.state.position, Duration.zero);
+
+        h.playToEnd();
+        expect(h.engine.heard, ['1-2', '1-2']);
+        expect(h.started.map((s) => s.repeat), [1, 2]);
+        expect(h.state.stopReason, StopReason.endOfPlan);
+      });
+    });
+
+    test('nothing is sought once stopped, or after a failure', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run((p) => p.play(_plan(SingleAyah(_a('1:1')))));
+        reportLength(h, h.engine.current!, 8);
+        h.run((p) => p.stop());
+        h.run((p) => p.seek(const Duration(seconds: 3)));
+        h.engine.emit(
+          const RemoteCommandReceived(RemoteSeek(Duration(seconds: 4))),
+        );
+        h.settle();
+        expect(seeks(h), isEmpty);
+        expect(h.state.position, Duration.zero);
+
+        h.run((p) => p.play(_plan(SingleAyah(_a('1:2')))));
+        reportLength(h, h.engine.current!, 8);
+        h.engine.emit(const EngineFailed(EngineFailure.playback));
+        h.settle();
+        h.run((p) => p.seek(const Duration(seconds: 3)));
+        expect(seeks(h), isEmpty);
+        expect(h.state.position, Duration.zero);
+
+        final missing = _Harness(async, missing: const {'1-1'});
+        missing.run((p) => p.play(_plan(SingleAyah(_a('1:1')))));
+        expect(missing.state.error, PlayerError.fileMissing);
+        missing.run((p) => p.seek(const Duration(seconds: 3)));
+        expect(seeks(missing), isEmpty);
+        expect(missing.state.position, Duration.zero);
+      });
+    });
+
+    test('a seek in a clip of a surah file is held within its timing '
+        'bounds', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run(
+          (p) => p.play(
+            _plan(
+              SingleAyah(_a('1:2')),
+              unit: RecitationUnit.surah,
+              timings: _Timings(),
+            ),
+          ),
+        );
+        expect(h.state.seekLength, const Duration(seconds: 10));
+        expect(h.state.seekable, isTrue);
+
+        h.run((p) => p.seek(const Duration(seconds: 4)));
+        h.run((p) => p.seek(const Duration(seconds: 25)));
+        expect(h.state.position, const Duration(seconds: 10));
+        h.run((p) => p.seek(const Duration(seconds: -3)));
+        expect(seeks(h), ['seek 4', 'seek 10', 'seek 0']);
+        expect(h.engine.seekTracks.toSet(), {h.engine.current!.id});
+      });
+    });
+
+    test('a seek from the lock screen follows the same rule: none in a '
+        'basmala, none before the length is known, then held to it', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        void remoteSeek(int seconds) {
+          h.engine.emit(
+            RemoteCommandReceived(RemoteSeek(Duration(seconds: seconds))),
+          );
+          h.settle();
+        }
+
+        h.run((p) => p.play(_plan(_span('2:1', '2:2'))));
+        expect(h.state.segment!.kind, SegmentKind.basmala);
+        reportLength(h, h.engine.current!, 5);
+        remoteSeek(40);
+        expect(seeks(h), isEmpty);
+
+        h.engine.finish();
+        h.settle();
+        expect(h.state.ayah, _a('2:1'));
+        expect(h.state.seekable, isFalse);
+        remoteSeek(50);
+        expect(seeks(h), isEmpty);
+        expect(h.state.position, Duration.zero);
+        expect(h.state.ayah, _a('2:1'));
+
+        reportLength(h, h.engine.current!, 6);
+        remoteSeek(50);
+        expect(seeks(h), ['seek 6']);
+        expect(h.state.position, const Duration(seconds: 6));
+        expect(h.state.ayah, _a('2:1'));
+      });
+    });
+
+    test('a seek while the engine buffers applies within the known '
+        'length', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run((p) => p.play(_plan(SingleAyah(_a('1:1')))));
+        reportLength(h, h.engine.current!, 8);
+        h.engine.emit(const BufferingChanged(true));
+        h.settle();
+        expect(h.state.buffering, isTrue);
+
+        h.run((p) => p.seek(const Duration(seconds: 12)));
+        expect(seeks(h), ['seek 8']);
+        expect(h.state.position, const Duration(seconds: 8));
+      });
+    });
+
+    test('a seek asked for while the pack of the file installs does '
+        'nothing, even in a clip whose bounds are known', () {
+      for (final unit in [RecitationUnit.ayah, RecitationUnit.surah]) {
+        fakeAsync((async) {
+          final installed = Completer<void>();
+          final h = _Harness(
+            async,
+            locate: (recitation, source) async {
+              await installed.future;
+              return _streamed(source);
+            },
+          );
+          h.run(
+            (p) => p.play(
+              _plan(
+                SingleAyah(_a('1:2')),
+                unit: unit,
+                timings: unit == RecitationUnit.surah ? _Timings() : null,
+              ),
+            ),
+          );
+          expect(h.state.buffering, isTrue);
+          h.run((p) => p.seek(const Duration(seconds: 30)));
+          h.engine.emit(
+            const RemoteCommandReceived(RemoteSeek(Duration(seconds: 30))),
+          );
+          h.settle();
+
+          installed.complete();
+          h.settle();
+          expect(h.engine.heard, hasLength(1), reason: '$unit');
+          expect(seeks(h), isEmpty, reason: '$unit');
+          expect(h.state.position, Duration.zero, reason: '$unit');
+          expect(h.engine.playing, isTrue, reason: '$unit');
+          expect(h.state.repeat, 1, reason: '$unit');
+        });
+      }
+    });
+
+    test('a seek asked for before the end of its ayah is handled does not '
+        'reach the next ayah', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run((p) => p.play(_plan(_span('1:1', '1:2'))));
+        reportLength(h, h.engine.current!, 8);
+        reportLength(h, h.engine.next!, 6);
+        final gate = h.engine.speedGate = Completer<void>();
+        unawaited(h.repository.setSpeed(PlaybackSpeed.all[4]));
+        h.engine.finish();
+        h.settle();
+        expect(h.state.ayah, _a('1:1'));
+
+        unawaited(h.repository.seek(const Duration(seconds: 7)));
+        gate.complete();
+        h.settle();
+
+        expect(h.state.ayah, _a('1:2'));
+        expect(seeks(h), isEmpty);
+        expect(h.state.position, Duration.zero);
+        expect(h.engine.current, isNotNull);
+      });
+    });
+
+    test('a seek is given to the engine for the track playing', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run((p) => p.play(_plan(_span('1:1', '1:2'))));
+        h.engine.finish();
+        h.settle();
+        reportLength(h, h.engine.current!, 6);
+
+        h.run((p) => p.seek(const Duration(seconds: 2)));
+        expect(h.engine.seekTracks, [h.engine.current!.id]);
+      });
+    });
+
+    test('the hearing of an earlier plan is not shown with a new one', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run(
+          (p) => p.play(
+            _plan(
+              SingleAyah(_a('1:2')),
+              repeat: RepeatMode(RepeatUnit.ayah, 3),
+            ),
+          ),
+        );
+        h.engine.finish();
+        h.settle();
+        expect(h.state.repeat, 2);
+
+        final next = _plan(SingleAyah(_a('1:3')));
+        final shown = <int?>[];
+        h.repository.addListener(() {
+          if (identical(h.state.plan, next)) shown.add(h.state.repeat);
+        });
+        h.run((p) => p.play(next));
+        expect(shown, isNot(contains(2)));
+        expect(shown.first, isNull);
+        expect(h.state.repeat, 1);
+      });
+    });
+
+    test('a seek keeps the recited ayah and moves the spoken range to the '
+        'words at the new position (D-112, D-242 (3))', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        final timing = _WordTiming({
+          _a('1:1'): [_words(1, 1, 0, 2000), _words(2, 2, 2000, 6000)],
+        });
+        final spoken = PlayerSpokenRangeRepository(
+          player: h.repository,
+          timing: timing,
+          elapsed: () => async.elapsed,
+        );
+        final ayat = <QuranAddress?>[];
+        h.repository.addListener(() {
+          if (ayat.lastOrNull != h.state.ayah) ayat.add(h.state.ayah);
+        });
+        h.run((p) => p.play(_plan(SingleAyah(_a('1:1')))));
+        reportLength(h, h.engine.current!, 8);
+        expect(
+          spoken.value,
+          SpokenRange(ayah: _a('1:1'), firstWord: 1, lastWord: 1),
+        );
+
+        h.run((p) => p.seek(const Duration(seconds: 3)));
+        expect(
+          spoken.value,
+          SpokenRange(ayah: _a('1:1'), firstWord: 2, lastWord: 2),
+        );
+        async.elapse(const Duration(seconds: 3));
+        expect(spoken.value, isNull);
+        expect(ayat, [_a('1:1')]);
+
+        spoken.dispose();
+        timing.dispose();
+      });
+    });
+  });
+
+  group('starting inside the first segment, as listening goes on '
+      '(AU-05, D-245)', () {
+    void reportLength(_Harness h, EngineTrack track, int seconds) {
+      h.engine.emit(DurationChanged(track.id, Duration(seconds: seconds)));
+      h.settle();
+    }
+
+    List<String> plays(_Harness h) => [
+      for (final line in h.engine.log)
+        if (line.startsWith('play')) line,
+    ];
+
+    List<String> seeks(_Harness h) => [
+      for (final line in h.engine.log)
+        if (line.startsWith('seek')) line,
+    ];
+
+    test('an ayah file starts at the offset, in the first hearing of its '
+        'ayah, and stays there once its length is known', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        final ayat = <QuranAddress?>[];
+        h.repository.addListener(() {
+          if (ayat.lastOrNull != h.state.ayah) ayat.add(h.state.ayah);
+        });
+        h.run(
+          (p) => p.play(
+            _plan(
+              SingleAyah(_a('1:2')),
+              repeat: RepeatMode(RepeatUnit.ayah, 2),
+            ),
+            from: const Duration(seconds: 3),
+          ),
+        );
+        expect(plays(h), ['play 1-2 from 3']);
+        expect(h.state.position, const Duration(seconds: 3));
+        expect(h.state.repeat, 1);
+
+        reportLength(h, h.engine.current!, 8);
+        expect(seeks(h), isEmpty);
+        expect(h.state.position, const Duration(seconds: 3));
+
+        h.engine.finish();
+        h.settle();
+        expect(h.state.repeat, 2);
+        expect(h.state.position, Duration.zero);
+        h.playToEnd();
+        expect(h.started.map((s) => s.repeat), [1, 2]);
+        expect(ayat, [_a('1:2')]);
+      });
+    });
+
+    test('an offset beyond the end of the file is held to its length once '
+        'known, and ends the ayah as a hearing', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run(
+          (p) => p.play(
+            _plan(
+              SingleAyah(_a('1:2')),
+              repeat: RepeatMode(RepeatUnit.ayah, 2),
+            ),
+            from: const Duration(seconds: 20),
+          ),
+        );
+        final first = h.engine.current!;
+        expect(h.state.position, const Duration(seconds: 20));
+
+        reportLength(h, first, 8);
+        expect(seeks(h), ['seek 8']);
+        expect(h.engine.seekTracks, [first.id]);
+        expect(h.state.position, const Duration(seconds: 8));
+        expect(h.state.repeat, 1);
+
+        h.engine.finish();
+        h.settle();
+        expect(h.state.repeat, 2);
+        reportLength(h, h.engine.current!, 8);
+        expect(seeks(h), ['seek 8'], reason: 'the next hearing starts at 0');
+      });
+    });
+
+    test('the spoken range starts at the words of the offset (D-242 (3))', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        final timing = _WordTiming({
+          _a('1:1'): [_words(1, 1, 0, 2000), _words(2, 2, 2000, 6000)],
+        });
+        final spoken = PlayerSpokenRangeRepository(
+          player: h.repository,
+          timing: timing,
+          elapsed: () => async.elapsed,
+        );
+        final ranges = <SpokenRange?>[];
+        spoken.addListener(() => ranges.add(spoken.value));
+
+        h.run(
+          (p) => p.play(
+            _plan(SingleAyah(_a('1:1'))),
+            from: const Duration(seconds: 3),
+          ),
+        );
+        expect(
+          spoken.value,
+          SpokenRange(ayah: _a('1:1'), firstWord: 2, lastWord: 2),
+        );
+        expect(ranges, [
+          SpokenRange(ayah: _a('1:1'), firstWord: 2, lastWord: 2),
+        ]);
+
+        spoken.dispose();
+        timing.dispose();
+      });
+    });
+
+    test('a clip of a surah file starts at the offset, held within its '
+        'timing bounds', () {
+      fakeAsync((async) {
+        for (final (from, at) in [(4, 4), (25, 10)]) {
+          final h = _Harness(async);
+          h.run(
+            (p) => p.play(
+              _plan(
+                SingleAyah(_a('1:2')),
+                unit: RecitationUnit.surah,
+                timings: _Timings(),
+              ),
+              from: Duration(seconds: from),
+            ),
+          );
+          expect(plays(h), ['play s1 20-30 from $at']);
+          expect(h.state.position, Duration(seconds: at));
+        }
+      });
+    });
+
+    test('a whole surah file starts at the offset', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run(
+          (p) => p.play(
+            _plan(WholeSurah(1), unit: RecitationUnit.surah),
+            from: const Duration(seconds: 30),
+          ),
+        );
+        expect(plays(h), ['play s1 from 30']);
+        expect(h.state.position, const Duration(seconds: 30));
+      });
+    });
+
+    test('a basmala starts at its beginning, and so does the ayah after '
+        'it', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run(
+          (p) => p.play(
+            _plan(SingleAyah(_a('2:1'))),
+            from: const Duration(seconds: 3),
+          ),
+        );
+        expect(h.state.segment!.kind, SegmentKind.basmala);
+        expect(plays(h), ['play basmala from 0']);
+        expect(h.state.position, Duration.zero);
+
+        h.engine.finish();
+        h.settle();
+        expect(h.state.segment!.kind, SegmentKind.ayah);
+        expect(h.state.position, Duration.zero);
+        reportLength(h, h.engine.current!, 8);
+        expect(seeks(h), isEmpty);
+      });
+    });
+
+    test('a start offset applies to the first segment only', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run(
+          (p) => p.play(
+            _plan(_span('1:1', '1:2'), silence: const Duration(seconds: 1)),
+            from: const Duration(seconds: 3),
+          ),
+        );
+        expect(plays(h), ['play 1-1 from 3']);
+        h.engine.finish();
+        h.settle();
+        async.elapse(const Duration(seconds: 1));
+        h.settle();
+        expect(h.state.ayah, _a('1:2'));
+        expect(h.state.position, Duration.zero);
+        expect(plays(h), ['play 1-1 from 3']);
+      });
+    });
+  });
+
+  test('buffering reported by the engine is in the state', () {
+    fakeAsync((async) {
+      final h = _Harness(async);
+      h.run((p) => p.play(_plan(SingleAyah(_a('1:1')))));
+      expect(h.state.buffering, isFalse);
+      h.engine.emit(const BufferingChanged(true));
+      h.settle();
+      expect(h.state.buffering, isTrue);
+      expect(h.state.playing, isTrue);
+      h.engine.emit(const BufferingChanged(false));
+      h.settle();
+      expect(h.state.buffering, isFalse);
+    });
+  });
+
+  group('the hearing of the repeat (AU-09, D-204)', () {
+    test('a basmala counts in the hearing of the ayah after it', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        final heard = <(SegmentKind, int?)>[];
+        h.repository.addListener(() {
+          final segment = h.state.segment;
+          if (segment == null) return;
+          final now = (segment.kind, h.state.repeat);
+          if (heard.lastOrNull != now) heard.add(now);
+        });
+        h.run(
+          (p) => p.play(
+            _plan(_span('2:1', '2:2'), repeat: RepeatMode(RepeatUnit.range, 2)),
+          ),
+        );
+        h.playToEnd();
+        expect(heard, [
+          (SegmentKind.basmala, 1),
+          (SegmentKind.ayah, 1),
+          (SegmentKind.basmala, 2),
+          (SegmentKind.ayah, 2),
+        ]);
+        expect(h.state.repeatCount, 2);
+        expect(h.state.repeatUnlimited, isFalse);
+      });
+    });
+
+    test('a repeat without end counts on past the largest count', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run(
+          (p) => p.play(
+            _plan(
+              SingleAyah(_a('1:1')),
+              repeat: const RepeatMode.unlimited(RepeatUnit.ayah),
+            ),
+          ),
+        );
+        expect(h.state.repeatUnlimited, isTrue);
+        expect(h.state.repeatCount, isNull);
+        final hearings = <int?>[h.state.repeat];
+        for (var i = 0; i < RepeatMode.maxCount + 1; i++) {
+          h.engine.finish();
+          h.settle();
+          hearings.add(h.state.repeat);
+        }
+        expect(hearings, [
+          for (var i = 1; i <= RepeatMode.maxCount + 2; i++) i,
+        ]);
+      });
+    });
+  });
+}
+
+WordSegment _words(int first, int last, int startMs, int endMs) => WordSegment(
+  firstWord: first,
+  lastWord: last,
+  start: Duration(milliseconds: startMs),
+  end: Duration(milliseconds: endMs),
+);
+
+/// Synthetic word timing of each ayah, answered at once.
+final class _WordTiming extends ChangeNotifier implements WordTimingRepository {
+  _WordTiming(this._segments);
+
+  final Map<QuranAddress, List<WordSegment>> _segments;
+
+  @override
+  Future<bool> hasWordTiming(String recitationId) async => true;
+
+  @override
+  Future<Result<List<WordSegment>>> segments(
+    String recitationId,
+    QuranAddress address,
+  ) async => Ok(_segments[address] ?? const []);
 }

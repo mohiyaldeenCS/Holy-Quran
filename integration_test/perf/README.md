@@ -13,8 +13,9 @@
 Measures the budgets of PRD §11 that a text-only build can reach: `NF-01` cold start
 to the last reading position (2 s), `NF-02` scroll (60 fps, 99% of frames under
 32 ms), `NF-03` offline search (300 ms) and `NF-05` the word and ayah sheets (200 ms).
-`NF-04` and `NF-09` need a recitation and the player, and `NF-06`, `NF-07` are not
-timings; the harness does not measure them. `NF-02` also names page turning
+`NF-04` (audio start) and `NF-09` (60 minutes of playback with the screen locked) play
+a synthetic tone through the real engine and are protocol "Audio" below. `NF-06` and
+`NF-07` are not timings; the harness does not measure them. `NF-02` also names page turning
 («التقليب»); only the scroll of surah mode is measured, so turning pages stays a
 pending human check of M1.11.
 
@@ -146,3 +147,87 @@ a run that built the pack and the summary shows `NOTMEASURED`. The pinned font i
 from `assets/fonts/AmiriQuran-Regular.ttf`, a path relative to the working
 directory, so run the commands from the repository root (a phone reads it from the
 app's bundle instead, and only when it has to build the pack).
+
+## Audio: NF-04 and NF-09 (owner, on a phone)
+
+Two more targets measure what the player does, over the real engine (`just_audio`
+behind `audio_service`, the media session the app uses) and a **synthetic tone**, not a
+recitation: the tone is written to the app's temporary folder, so no recitation pack and
+no network are needed for the downloaded figures. They are device-only: they sit in
+`integration_test/perf/`, outside `test/`, so `flutter test test` never runs them (the
+logic they use is tested in `test/perf/perf_audio_test.dart`). The same warning as at
+the top applies. Record the phone's details first, as above, and add for NF-09 whether
+the phone was on its charger or on USB only, and whether the app is exempt from battery
+optimisation (Android settings, app battery use).
+
+Android 13 and later asks for the notification permission the first time the engine
+activates. Run the NF-04 command once and allow it; a run that waited for the dialog is
+not counted (discard its log). Opening the app once by hand is not needed.
+
+### NF-04: audio start (1 s downloaded, 3 s streamed)
+
+Limit: **1 s** from a file on the phone, **3 s** streaming on mobile data. The time runs
+from the play request to the first position the player reports past the start of the
+track (the first audible moment), with the media session already active, from a stopped
+player. Five starts in a process, median judged, worst beside it; the first start of
+the session, which includes the activation, is `firstStartMs`, informative.
+
+```
+flutter drive --profile -d <id> --dart-define=PERF_DEVICE="<name>" --driver=test_driver/perf_driver.dart --target=integration_test/perf/audio_start_test.dart
+```
+
+Streamed: turn Wi-Fi off so that the phone is on mobile data, host any audio file over
+HTTPS (30 s or more, of about the size of a recitation file; not a recitation from a
+source that has not been cleared), and add
+`--dart-define=PERF_NETWORK=mobile --dart-define=PERF_STREAM_URL=<url>` to the
+command. Without `PERF_NETWORK=mobile` the streamed figure is published as
+`audio_start_streamed_other_network` and is not held to the 3 s limit. One run with the
+URL measures both the downloaded and the streamed start.
+
+Summarise with `dart run test_driver/perf_summary.dart build/perf/audio_start-*.log`.
+Read `NF-04 audio_start.startMs` (limit 1000 ms) and `NF-04
+audio_start_streamed.startMs` (limit 3000 ms): `MET` passes, `MISSED` fails,
+`INCOMPLETE` means fewer than the five starts the protocol asks for, `NOTMEASURED` for
+the streamed line means no mobile-data run was made. Record the median, the worst,
+`firstStartMs`, the signal strength and the carrier.
+
+### NF-09: 60 minutes of playback with the screen locked
+
+Limit: **60 minutes** of audio played, back to back, **with no interruption**. The tone
+plays in tracks of five minutes, the next queued as each ends, as the player queues a
+range. Every minute the target prints one line (`NF-09 <n> min: played <s> s, memory
+<MB>`) and records the played time and the process's resident memory.
+
+```
+flutter drive --profile -d <id> --dart-define=PERF_DEVICE="<name>" --driver=test_driver/perf_long_driver.dart --target=integration_test/perf/background_playback_test.dart
+```
+
+`perf_long_driver.dart` waits up to 130 minutes for the target instead of the default 20.
+A rehearsal of a few minutes is `--dart-define=PERF_BACKGROUND_MINUTES=3` without
+`PERF_DEVICE`; it is informative and, being short of 60, is not a result.
+
+1. Close other apps, turn off battery saver (low-power mode), set the volume low but
+   audible, and keep the phone away from calls, alarms and other media (any of them
+   takes the audio focus and is an interruption: note it and run again).
+2. Start the command. When the log prints `NF-09 playing 1:00:00.000000: lock the screen
+   now`, press the power button once, within two minutes. On an iPhone use the side
+   button. Do not unlock the phone or touch it until the command ends.
+3. Check by ear that the tone is still playing at the start, in the middle and near the
+   end; they are the person's checks, written beside the result. The lock screen should
+   show the app's media notification with its controls (a pending human check: the
+   harness cannot see the lock screen).
+4. After about 62 minutes the command prints `Performance results written to
+   build/perf/background_playback-<time>.log`. Only then unlock the phone.
+5. Summarise: `dart run test_driver/perf_summary.dart build/perf/background_playback-*.log`.
+
+Pass: both lines are `MET`: `NF-09 background_playback.playedMinutes` at least 60 and
+`NF-09 background_playback.interruptions` at most 0. An interruption is an engine
+failure, a pause or stop that came from outside, a track that could not be queued, or
+more than 5 s without a position report. Fail: either line is `MISSED`, which includes
+a run that ended in an error and a run whose playback fell more than a tenth behind.
+Record, beside the verdict: `longestGapMs`; the memory at the start, at the end and the
+peak, and `rssGrowthMb` (the PRD sets no memory limit, so these are recorded and not
+judged: a steady climb over the minute-by-minute samples in the log is reported to the
+owner as a finding); the battery level before and after; and anything that disturbed the
+run. After the run, clean up as in step 6 above.
+

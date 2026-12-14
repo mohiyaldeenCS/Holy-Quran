@@ -68,11 +68,13 @@ PlaybackSegment _segment(
   repeat: 1,
 );
 
-/// The timing of each ayah, answered after a microtask; an ayah not given
-/// has none.
+/// The timing of each ayah, answered after a microtask, or after [delay]
+/// as a first read that verifies the whole pack; an ayah not given has
+/// none.
 final class _Timing extends ChangeNotifier implements WordTimingRepository {
   Map<QuranAddress, Result<List<WordSegment>>> answers = {};
   final asked = <(String, QuranAddress)>[];
+  Duration? delay;
 
   @override
   Future<bool> hasWordTiming(String recitationId) async => answers.isNotEmpty;
@@ -83,7 +85,9 @@ final class _Timing extends ChangeNotifier implements WordTimingRepository {
     QuranAddress address,
   ) async {
     asked.add((recitationId, address));
-    return answers[address] ?? const Ok([]);
+    final answer = answers[address] ?? const Ok([]);
+    if (delay case final delay?) await Future<void>.delayed(delay);
+    return answer;
   }
 
   void change() => notifyListeners();
@@ -389,6 +393,36 @@ void main() {
       expect(spoken.value, _range(ayah, 2, 3));
       async.flushMicrotasks();
       expect(spoken.value, _range(ayah, 7, 8));
+    });
+  });
+
+  test('a slow first read while playing places the range where the player '
+      'is when it is read, not where it was asked for (SY-02)', () {
+    run((async, spoken) {
+      timing.delay = const Duration(milliseconds: 600);
+      play(_segment(ayah));
+      async.elapse(const Duration(milliseconds: 600));
+      expect(spoken.value, _range(ayah, 2, 3));
+      async.elapse(const Duration(milliseconds: 799));
+      expect(spoken.value, _range(ayah, 2, 3));
+      async.elapse(const Duration(milliseconds: 1));
+      expect(spoken.value, isNull);
+    });
+  });
+
+  test('a slow read after a change of the packs while playing places the '
+      'range where the player is when it is read', () {
+    run((async, spoken) {
+      play(_segment(ayah));
+      async.flushMicrotasks();
+      async.elapse(const Duration(milliseconds: 300));
+      timing
+        ..answers[ayah] = Ok([_words(7, 7, 0, 400), _words(8, 8, 400, 2000)])
+        ..delay = const Duration(milliseconds: 150);
+
+      timing.change();
+      async.elapse(const Duration(milliseconds: 150));
+      expect(spoken.value, _range(ayah, 8, 8));
     });
   });
 

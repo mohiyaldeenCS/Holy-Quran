@@ -370,10 +370,14 @@ final class _HeldPlayer extends PlayerRepository {
   PlayerState get state => inner.state;
 
   @override
-  Future<void> play(PlaybackPlan plan, {int startAt = 0}) async {
+  Future<void> play(
+    PlaybackPlan plan, {
+    int startAt = 0,
+    Duration from = Duration.zero,
+  }) async {
     plays++;
     await _held.future;
-    await inner.play(plan, startAt: startAt);
+    await inner.play(plan, startAt: startAt, from: from);
   }
 
   @override
