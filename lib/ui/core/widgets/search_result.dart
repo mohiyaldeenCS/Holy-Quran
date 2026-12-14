@@ -545,18 +545,22 @@ class _Cut extends StatelessWidget {
           padding: const EdgeInsets.only(
             top: _fadeHeight + AppSpacing.space1 - _moreHitOutset,
           ),
-          child: _ShowWhole(label: label, onPressed: onPressed),
+          child: SearchResultLink(label: label, onPressed: onPressed),
         ),
       ],
     );
   }
 }
 
-/// `.qk-result-more`: the link under a cut ayah, at the row's start. Its 48
-/// hit area reaches 8 px above and below the 32 it draws, as the reference's
-/// `::after` does.
-class _ShowWhole extends StatelessWidget {
-  const _ShowWhole({required this.label, required this.onPressed});
+/// `.qk-result-more`: the card's own link, at the row's start: the one under
+/// a cut ayah, and the door of a card that leads on. Its 48 hit area reaches
+/// 8 px above and below the 32 it draws, as the reference's `::after` does.
+class SearchResultLink extends StatelessWidget {
+  const SearchResultLink({
+    required this.label,
+    required this.onPressed,
+    super.key,
+  });
 
   final String label;
   final VoidCallback? onPressed;

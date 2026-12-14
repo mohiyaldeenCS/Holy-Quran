@@ -7,6 +7,8 @@ import 'package:holyquran/data/repositories/tafsir_repository.dart';
 import 'package:holyquran/data/repositories/tafsir_search_repository.dart';
 import 'package:holyquran/domain/models/pack_text.dart';
 import 'package:holyquran/domain/models/search_hit.dart';
+import 'package:holyquran/ui/core/tafsir/read_tafsir_page.dart';
+import 'package:holyquran/ui/core/tafsir/tafsir_page.dart';
 import 'package:holyquran/ui/features/search/view_models/tafsir_search_book.dart';
 import 'package:holyquran/ui/features/search/view_models/tafsir_search_card.dart';
 import 'package:holyquran/utils/result.dart';
@@ -141,6 +143,9 @@ final class TafsirSearchViewModel extends ChangeNotifier {
         Failure() => null,
       };
     }
+    final versions = {
+      for (final pack in _tafsirs.installed) pack.id: pack.version,
+    };
     final surahs = _index.surahs;
     PackText? nameOf(int surah) =>
         surah >= 1 && surah <= surahs.length ? surahs[surah - 1].name : null;
@@ -149,6 +154,9 @@ final class TafsirSearchViewModel extends ChangeNotifier {
         if (hit.passage case final passage?)
           TafsirSearchCard(
             ayah: hit.ayah,
+            bookId: hit.book,
+            bookVersion: versions[hit.book] ?? 0,
+            surahNumber: passage.range.start.surah,
             firstAyah: passage.range.start.ayah,
             lastAyah: passage.range.end.ayah,
             surahName: nameOf(passage.range.start.surah),
@@ -159,6 +167,9 @@ final class TafsirSearchViewModel extends ChangeNotifier {
         else if (hit.surahPassage case final whole?)
           TafsirSearchCard(
             ayah: hit.ayah,
+            bookId: hit.book,
+            bookVersion: versions[hit.book] ?? 0,
+            surahNumber: whole.surah,
             firstAyah: null,
             lastAyah: null,
             surahName: nameOf(whole.surah),
@@ -168,6 +179,14 @@ final class TafsirSearchViewModel extends ChangeNotifier {
           ),
     ];
   }
+
+  /// The page of [card]'s book on its ayah, with the facts of the source
+  /// badge (`TF-05`); null when the book cannot be read.
+  Future<TafsirPage?> sourceOf(TafsirSearchCard card) async =>
+      switch (await readTafsirPage(_tafsirs, card.bookId, card.ayah)) {
+        Ok(:final value) => value,
+        Failure() => null,
+      };
 
   /// A book installed or removed makes the passages found stale.
   void _booksChanged() {

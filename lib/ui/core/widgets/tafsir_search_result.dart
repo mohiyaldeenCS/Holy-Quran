@@ -7,10 +7,10 @@ import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/ui/core/l10n/arabic_digits.dart';
 import 'package:holyquran/ui/core/theme/theme_context.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
-import 'package:holyquran/ui/core/widgets/button.dart';
 import 'package:holyquran/ui/core/widgets/icon_button.dart';
 import 'package:holyquran/ui/core/widgets/icon_paths.g.dart';
 import 'package:holyquran/ui/core/widgets/search_result.dart';
+import 'package:holyquran/ui/core/widgets/source_badge.dart';
 import 'package:holyquran/ui/core/widgets/surah_name.dart';
 import 'package:holyquran/ui/core/widgets/tafsir_text.dart';
 
@@ -24,36 +24,44 @@ const double _footerOrder = 3;
 /// One tafsir passage a search found (`TF-07`), on the card of
 /// [SearchResult] (`.qk-result`): the surah's name with the first ayah the
 /// passage explains, the context and open-in-the-mushaf buttons, the passage
-/// in the tafsir style, and under it the book it is from with the way to the
-/// tafsir reader. The identity draws no tafsir result; this takes the
+/// in the tafsir style, and under it the book it is from as the identity's
+/// `SourceBadge` (`TF-05`), with the way to the tafsir reader as the card's own
+/// link, `.qk-result-more`. The identity draws no tafsir result; this takes the
 /// Quran result's frame and sets the text as every tafsir text is set.
 ///
 /// [passage] is drawn whole and unchanged by [TafsirText]; [matches] are
 /// painted behind it (D-088). A passage on a surah as a whole has no
-/// [firstAyah]; it is headed by `tafsirAboutSurah` (D-184). Each of
-/// [surahName] and [bookTitle] that is null is left out.
+/// [firstAyah]; it is headed by `tafsirAboutSurah` (D-184). A card whose
+/// [surahName] is null names the surah and ayah by number, as the bookmarks
+/// card does (D-149); [bookTitle] that is null leaves the badge out.
 class TafsirSearchResult extends StatelessWidget {
   const TafsirSearchResult({
     required this.passage,
+    required this.surahNumber,
     required this.firstAyah,
     required this.lastAyah,
     required this.surahName,
     required this.bookTitle,
+    required this.bookVersion,
     required this.matches,
     required this.onContext,
     required this.onOpen,
+    required this.onSource,
     required this.onReader,
     super.key,
   });
 
   final PackText passage;
+  final int surahNumber;
   final int? firstAyah;
   final int? lastAyah;
   final PackText? surahName;
   final PackText? bookTitle;
+  final int bookVersion;
   final List<SearchMatch> matches;
   final VoidCallback onContext;
   final VoidCallback onOpen;
+  final VoidCallback onSource;
   final VoidCallback onReader;
 
   @override
@@ -91,7 +99,17 @@ class TafsirSearchResult extends StatelessWidget {
                     container: true,
                     sortKey: const OrdinalSortKey(_referenceOrder),
                     child: name == null
-                        ? const SizedBox.shrink()
+                        ? Text(
+                            first == null
+                                ? l10n.surahTitle(arabicDigits(surahNumber))
+                                : l10n.surahTitleAyahReference(
+                                    arabicDigits(surahNumber),
+                                    arabicDigits(first),
+                                  ),
+                            style: SearchResult.referenceStyle.copyWith(
+                              color: colors.primary,
+                            ),
+                          )
                         : SurahName(
                             name,
                             format: first == null
@@ -154,15 +172,14 @@ class TafsirSearchResult extends StatelessWidget {
                   Expanded(
                     child: title == null
                         ? const SizedBox.shrink()
-                        : TafsirText(
-                            title,
-                            style: AppTextStyles.secondary,
-                            color: colors.inkMuted,
+                        : SourceBadge(
+                            name: title,
+                            version: bookVersion,
+                            onPressed: onSource,
                           ),
                   ),
-                  Button(
+                  SearchResultLink(
                     label: l10n.tafsirReaderTitle,
-                    variant: ButtonVariant.text,
                     onPressed: onReader,
                   ),
                 ],

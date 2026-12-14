@@ -6,20 +6,24 @@ import 'package:go_router/go_router.dart';
 
 import 'package:holyquran/domain/models/pack_text.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/domain/models/reading_theme.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/ui/core/l10n/arabic_digits.dart';
+import 'package:holyquran/ui/core/tafsir/source_details_sheet.dart';
 import 'package:holyquran/ui/core/widgets/button.dart';
 import 'package:holyquran/ui/core/widgets/match_highlight.dart';
 import 'package:holyquran/ui/core/widgets/mode_chips.dart';
 import 'package:holyquran/ui/core/widgets/radio_row.dart';
 import 'package:holyquran/ui/core/widgets/search_result.dart';
+import 'package:holyquran/ui/core/widgets/source_badge.dart';
 import 'package:holyquran/ui/core/widgets/tafsir_search_result.dart';
 import 'package:holyquran/ui/core/widgets/tafsir_text.dart';
 import 'package:holyquran/ui/features/search/view_models/tafsir_search_view_model.dart';
 
 import '../../../../testing/fakes/fake_quran_index_repository.dart';
 import '../../../../testing/fakes/fake_tafsir_search_repository.dart';
+import '../../../../testing/golden.dart';
 import '../index/index_fixture.dart';
 import 'search_harness.dart';
 import 'tafsir_search_fixture.dart';
@@ -61,6 +65,9 @@ void main() {
       expect(first.text, const PackText.fromPack(rangePassage));
       expect(first.text.verbatim, rangePassage);
       expect(first.bookTitle, bookTitle);
+      expect(first.bookId, tafsirBookId);
+      expect(first.bookVersion, 1);
+      expect(first.surahNumber, 2);
       expect(first.surahName, index.surahs[1].name);
       expect(first.firstAyah, 1);
       expect(first.lastAyah, 3);
@@ -337,7 +344,16 @@ void main() {
         expect(text, findsOneWidget);
       }
       expect(find.byType(MatchHighlight), findsNWidgets(3));
-      expect(find.text(bookTitle.verbatim), findsNWidgets(3));
+      expect(find.byType(SourceBadge), findsNWidgets(3));
+      expect(
+        find.textContaining(
+          '${bookTitle.verbatim}${_l10n.dataSeparator}'
+          '${_l10n.sourceVersion(arabicDigits(1))}',
+        ),
+        findsNWidgets(3),
+      );
+      expect(find.byType(Button), findsNothing);
+      expect(find.byType(SearchResultLink), findsNWidgets(3));
       expect(find.text(_l10n.tafsirAboutSurah), findsOneWidget);
       expect(
         find.text(_l10n.tafsirRange(arabicDigits(1), arabicDigits(3))),
@@ -399,6 +415,66 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(router.state.uri.path, Routes.studyTafsir(first));
+    });
+
+    testWidgets('a card whose surah has no name gives the numbers, as the '
+        'bookmarks card does', (tester) async {
+      Future<void> pumpCard(int? first) => tester.pumpWidget(
+        goldenApp(
+          ReadingTheme.paper,
+          TafsirSearchResult(
+            passage: const PackText.fromPack(singlePassage),
+            surahNumber: 3,
+            firstAyah: first,
+            lastAyah: first,
+            surahName: null,
+            bookTitle: null,
+            bookVersion: 1,
+            matches: const [],
+            onContext: () {},
+            onOpen: () {},
+            onSource: () {},
+            onReader: () {},
+          ),
+        ),
+      );
+
+      await pumpCard(4);
+      expect(
+        find.text(
+          _l10n.surahTitleAyahReference(arabicDigits(3), arabicDigits(4)),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(SourceBadge), findsNothing);
+
+      await pumpCard(null);
+      expect(find.text(_l10n.surahTitle(arabicDigits(3))), findsOneWidget);
+    });
+
+    testWidgets('the door is the card\'s own link, 14 at weight 600 in '
+        'primary, with a 48 hit area', (tester) async {
+      await openTafsirMode(tester);
+      await search(tester, tafsirQuery);
+
+      final link = find.byType(SearchResultLink).first;
+      final text = tester.widget<Text>(
+        find.descendant(of: link, matching: find.text(_l10n.tafsirReaderTitle)),
+      );
+      expect(text.style!.fontSize, 14);
+      expect(text.style!.fontWeight, FontWeight.w600);
+      expect(tester.getSize(link).height, 48);
+    });
+
+    testWidgets('the source badge of a passage opens no sheet when its book '
+        'cannot be read', (tester) async {
+      await openTafsirMode(tester);
+      await search(tester, tafsirQuery);
+
+      await tester.tap(find.byType(SourceBadge).first);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SourceDetailsSheet), findsNothing);
     });
 
     testWidgets('meets the tap target and label guidelines at 200% text', (

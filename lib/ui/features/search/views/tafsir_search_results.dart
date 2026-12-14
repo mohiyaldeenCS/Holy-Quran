@@ -5,10 +5,12 @@ import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/ui/core/l10n/arabic_digits.dart';
 import 'package:holyquran/ui/core/metrics/search_metrics.dart';
+import 'package:holyquran/ui/core/tafsir/source_details_sheet.dart';
 import 'package:holyquran/ui/core/theme/theme_context.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
 import 'package:holyquran/ui/core/widgets/button.dart';
 import 'package:holyquran/ui/core/widgets/tafsir_search_result.dart';
+import 'package:holyquran/ui/features/search/view_models/tafsir_search_card.dart';
 import 'package:holyquran/ui/features/search/view_models/tafsir_search_view_model.dart';
 import 'package:holyquran/ui/features/search/views/search_results.dart';
 
@@ -34,19 +36,32 @@ List<Widget> tafsirSearchSlivers(
           final card = viewModel.cards[index];
           return TafsirSearchResult(
             passage: card.text,
+            surahNumber: card.surahNumber,
             firstAyah: card.firstAyah,
             lastAyah: card.lastAyah,
             surahName: card.surahName,
             bookTitle: card.bookTitle,
+            bookVersion: card.bookVersion,
             matches: card.matches,
             onContext: () => context.push(Routes.contextSheet(card.ayah)),
             onOpen: () => context.push(Routes.mushafRead(card.ayah)),
+            onSource: () => _openSource(context, viewModel, card),
             onReader: () => context.push(Routes.studyTafsir(card.ayah)),
           );
         },
       ),
     ),
   ];
+}
+
+Future<void> _openSource(
+  BuildContext context,
+  TafsirSearchViewModel viewModel,
+  TafsirSearchCard card,
+) async {
+  final page = await viewModel.sourceOf(card);
+  if (page == null || !context.mounted) return;
+  await showSourceDetails(context, page);
 }
 
 /// The count of the places the query occurs in, or the sentence that nothing
