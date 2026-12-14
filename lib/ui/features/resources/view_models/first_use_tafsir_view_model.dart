@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'package:holyquran/data/repositories/catalogue_repository.dart';
+import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/data/repositories/pack_install_repository.dart';
 import 'package:holyquran/domain/models/resource_state.dart';
 import 'package:holyquran/ui/features/resources/view_models/pack_row_state.dart';
@@ -11,7 +12,11 @@ import 'package:holyquran/utils/result.dart';
 /// The offer of the catalogue's one short tafsir at the first use of tafsir
 /// (`TF-06`), which the tafsir feature pushes while no tafsir is installed.
 final class FirstUseTafsirViewModel extends ChangeNotifier {
-  FirstUseTafsirViewModel({required this._catalogue, required this._installs}) {
+  FirstUseTafsirViewModel({
+    required this._catalogue,
+    required this._installs,
+    this._settings,
+  }) {
     _catalogue.addListener(notifyListeners);
     _installs.addListener(notifyListeners);
     if (_catalogue.catalogue == null) unawaited(_refresh());
@@ -19,6 +24,10 @@ final class FirstUseTafsirViewModel extends ChangeNotifier {
 
   final CatalogueRepository _catalogue;
   final PackInstallRepository _installs;
+
+  /// The user's Wi-Fi-only choice; null where the app keeps none, which
+  /// reads as its default.
+  final DownloadSettingsRepository? _settings;
 
   bool _unreachable = false;
   bool _requesting = false;
@@ -50,9 +59,26 @@ final class FirstUseTafsirViewModel extends ChangeNotifier {
     if (entry == null || _requesting) return;
     _requesting = true;
     try {
-      await _installs.install(entry.installRequest(wifiOnly: false));
+      await _installs.install(
+        entry.installRequest(
+          wifiOnly:
+              _settings?.wifiOnly ?? DownloadSettingsRepository.wifiOnlyDefault,
+        ),
+      );
     } finally {
       _requesting = false;
+    }
+  }
+
+  void stop() {
+    if (_catalogue.catalogue?.firstUseTafsir case final entry?) {
+      unawaited(_installs.pause(entry.id));
+    }
+  }
+
+  void resume() {
+    if (_catalogue.catalogue?.firstUseTafsir case final entry?) {
+      unawaited(_installs.resume(entry.id));
     }
   }
 

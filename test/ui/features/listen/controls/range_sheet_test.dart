@@ -40,6 +40,8 @@ void main() {
         RangeKind.juz: 1,
         RangeKind.hizb: 2,
         RangeKind.surah: 1,
+        RangeKind.surahSet: 1,
+        RangeKind.toEndOfMushaf: 4,
       });
     });
 
@@ -64,6 +66,8 @@ void main() {
         RangeKind.juz: (1, 1, 2, 2),
         RangeKind.hizb: (1, 1, 4, 4),
         RangeKind.surah: (1, 1, 3, 3),
+        RangeKind.surahSet: (1, 1, 3, 3),
+        RangeKind.toEndOfMushaf: (1, 1, 4, 4),
       });
     });
 
@@ -99,6 +103,75 @@ void main() {
       expect(vm.range, isA<WholeHizb>().having((r) => r.hizb, 'hizb', 2));
       vm.selectKind(RangeKind.surah);
       expect(vm.range, isA<WholeSurah>().having((r) => r.surah, 'surah', 1));
+    });
+
+    test('builds runs of ayat, pages and surahs, and to the end of the '
+        'mushaf (AU-02)', () {
+      final vm = viewModel(
+        playerAt(planOf(builder, WholeSurah(1)), segment: 1),
+      );
+      expect(vm.end, 2);
+      vm.setEnd(4);
+      expect(
+        vm.range,
+        isA<AyahSpan>()
+            .having((r) => r.range.start, 'start', at(1, 2))
+            .having((r) => r.range.end, 'end', at(1, 4)),
+      );
+      vm
+        ..selectKind(RangeKind.page)
+        ..setEnd(3);
+      expect(
+        vm.range,
+        isA<PageSpan>()
+            .having((r) => r.first, 'first', 1)
+            .having((r) => r.last, 'last', 3),
+      );
+      vm
+        ..selectKind(RangeKind.surahSet)
+        ..setEnd(3);
+      expect(vm.surahName?.verbatim, 'Synthetic surah 1');
+      expect(vm.endSurahName?.verbatim, 'Synthetic surah 3');
+      expect(
+        vm.range,
+        isA<SurahSet>().having((r) => r.surahs, 'surahs', [1, 2, 3]),
+      );
+      vm.selectKind(RangeKind.toEndOfMushaf);
+      expect(vm.end, isNull);
+      expect(vm.endSurahName, isNull);
+      expect(
+        vm.range,
+        isA<ToEndOfMushaf>().having((r) => r.from, 'from', at(1, 2)),
+      );
+      vm.selectKind(RangeKind.juz);
+      expect(vm.end, isNull);
+    });
+
+    test('a run ends no earlier than it starts', () {
+      final vm = viewModel(
+        playerAt(planOf(builder, WholeSurah(1)), segment: 0),
+      );
+      vm
+        ..setEnd(2)
+        ..setValue(4);
+      expect(vm.end, 4);
+      vm.setEnd(1);
+      expect(vm.end, 4);
+      vm.setValue(1);
+      expect(vm.end, 4);
+      expect(vm.range, isA<AyahSpan>());
+    });
+
+    test('plays a run of surahs', () async {
+      final player = playerAt(planOf(builder, WholeSurah(1)), segment: 0);
+      final vm = viewModel(player)
+        ..selectKind(RangeKind.surahSet)
+        ..setEnd(2);
+      expect(await vm.play(), isTrue);
+      expect(
+        player.state.plan!.range,
+        isA<SurahSet>().having((r) => r.surahs, 'surahs', [1, 2]),
+      );
     });
 
     test('a surah picked goes on into the next ones as the plan did', () async {
@@ -152,7 +225,7 @@ void main() {
         final player = playerAt(plan, segment: 1);
         expect(player.state.ayah, isNull);
         final vm = opened(player);
-        expect(vm.kinds, [RangeKind.surah]);
+        expect(vm.kinds, [RangeKind.surah, RangeKind.surahSet]);
         expect(vm.value, 18);
       });
 
@@ -195,7 +268,7 @@ void main() {
           segment: 0,
         ),
       );
-      expect(vm.kinds, [RangeKind.surah]);
+      expect(vm.kinds, [RangeKind.surah, RangeKind.surahSet]);
       expect(vm.kind, RangeKind.surah);
     });
 
@@ -226,12 +299,20 @@ void main() {
       expect(find.byType(ModeChips), findsOneWidget);
       await tester.tap(find.text(l10n.goToPage));
       await tester.pumpAndSettle();
-      expect(tester.widget<Stepper>(find.byType(Stepper)).label, l10n.goToPage);
+      expect(
+        tester.widget<Stepper>(find.byType(Stepper).first).label,
+        l10n.goToPage,
+      );
+      expect(
+        tester.widget<Stepper>(find.byType(Stepper).last).label,
+        l10n.rangeTo,
+      );
       await tester.tap(
         find.bySemanticsLabel(l10n.stepperIncrease(l10n.goToPage)),
       );
       await tester.pumpAndSettle();
-      expect(find.text('٢'), findsOneWidget);
+      // The run's end moves with its start.
+      expect(find.text('٢'), findsNWidgets(2));
 
       await tester.tap(find.text(l10n.playerPlay));
       await tester.pumpAndSettle();
@@ -310,7 +391,8 @@ void main() {
       expect(node(decrease), enabled(value: true));
     });
 
-    testWidgets('shows no chips when only surahs can play', (tester) async {
+    testWidgets('offers only surahs and runs of surahs when only surahs can '
+        'play', (tester) async {
       final app = ControlsApp(
         player: playerAt(
           planOf(
@@ -323,7 +405,10 @@ void main() {
         index: index,
       );
       await app.open(tester, Routes.rangeSheet);
-      expect(find.byType(ModeChips), findsNothing);
+      expect(tester.widget<ModeChips>(find.byType(ModeChips)).options, [
+        l10n.goToSurah,
+        l10n.rangeSurahSet,
+      ]);
       expect(find.text(l10n.surahTitle('Synthetic surah 2')), findsOneWidget);
       expect(
         tester.widget<Stepper>(find.byType(Stepper)).label,
@@ -342,6 +427,70 @@ void main() {
       expect(find.byType(Button), findsNothing);
     });
 
+    testWidgets('a run of surahs names its first and last, each stepper '
+        'labelled', (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final player = playerAt(planOf(builder, WholeSurah(1)), segment: 0);
+        final app = ControlsApp(player: player, builder: builder, index: index);
+        await app.open(tester, Routes.rangeSheet);
+
+        // The chip strip scrolls sideways; this chip is past its end.
+        await tester.ensureVisible(find.text(l10n.rangeSurahSet));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text(l10n.rangeSurahSet));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l10n.rangeSurahSet));
+        await tester.pumpAndSettle();
+        final steppers = find.byType(Stepper);
+        expect(tester.widget<Stepper>(steppers.first).label, l10n.rangeFrom);
+        expect(tester.widget<Stepper>(steppers.last).label, l10n.rangeTo);
+        expect(
+          find.text(l10n.surahTitle('Synthetic surah 1')),
+          findsNWidgets(2),
+        );
+
+        await tester.tap(
+          find.bySemanticsLabel(l10n.stepperIncrease(l10n.rangeTo)),
+        );
+        await tester.pumpAndSettle();
+        final last = find.text(l10n.surahTitle('Synthetic surah 2'));
+        expect(last, findsOneWidget);
+        expect(tester.getSemantics(last), isSemantics(isLiveRegion: true));
+
+        await tester.tap(find.text(l10n.playerPlay));
+        await tester.pumpAndSettle();
+        expect(
+          player.state.plan!.range,
+          isA<SurahSet>().having((r) => r.surahs, 'surahs', [1, 2]),
+        );
+      } finally {
+        semantics.dispose();
+      }
+    });
+
+    testWidgets('to the end of the mushaf starts at the ayah heard', (
+      tester,
+    ) async {
+      final player = playerAt(planOf(builder, WholeSurah(1)), segment: 2);
+      final app = ControlsApp(player: player, builder: builder, index: index);
+      await app.open(tester, Routes.rangeSheet);
+
+      await tester.ensureVisible(find.text(l10n.rangeToEndOfMushaf));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.rangeToEndOfMushaf));
+      await tester.pumpAndSettle();
+      final stepper = tester.widget<Stepper>(find.byType(Stepper));
+      expect((stepper.label, stepper.value), (l10n.rangeFrom, 3));
+
+      await tester.tap(find.text(l10n.playerPlay));
+      await tester.pumpAndSettle();
+      expect(
+        player.state.plan!.range,
+        isA<ToEndOfMushaf>().having((r) => r.from, 'from', at(1, 3)),
+      );
+    });
+
     testWidgets('fits at 200% text', (tester) async {
       final app = ControlsApp(
         player: playerAt(planOf(builder, WholeSurah(1)), segment: 0),
@@ -350,7 +499,7 @@ void main() {
       );
       await app.open(tester, Routes.rangeSheet, textScale: 2);
       expect(tester.takeException(), isNull);
-      expect(find.byType(Stepper), findsOneWidget);
+      expect(find.byType(Stepper), findsNWidgets(2));
     });
   });
 }

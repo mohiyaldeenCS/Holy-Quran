@@ -589,6 +589,50 @@ void main() {
     expect(player.commands, ['pause', 'resume', 'nextAyah', 'previousAyah']);
   });
 
+  testWidgets('stop and the previous and next surah are labelled and call the '
+      'player (AU-05, D-251)', (tester) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      final (:player, :viewModel) = _player(_playing());
+      await _pump(tester, viewModel);
+
+      for (final (icon, label, command) in [
+        (IconName.previousSurah, _l10n.previousSurah, 'previousSurah'),
+        (IconName.stop, _l10n.playerStop, 'stop'),
+        (IconName.nextSurah, _l10n.nextSurah, 'nextSurah'),
+      ]) {
+        expect(
+          tester.getSemantics(_button(icon)),
+          matchesSemantics(
+            label: label,
+            isButton: true,
+            hasTapAction: true,
+            hasFocusAction: true,
+            isFocusable: true,
+          ),
+          reason: label,
+        );
+        player.commands.clear();
+        await tester.tap(_button(icon));
+        await tester.pump();
+        expect(player.commands, [command], reason: label);
+      }
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('the surah row sits under previous ayah, play and next ayah', (
+    tester,
+  ) async {
+    await _pump(tester, _player(_playing()).viewModel);
+
+    double centre(IconName icon) => tester.getCenter(_button(icon)).dx;
+    expect(centre(IconName.previousSurah), centre(IconName.previous));
+    expect(centre(IconName.stop), centre(IconName.pause));
+    expect(centre(IconName.nextSurah), centre(IconName.next));
+  });
+
   testWidgets('the speed chip steps the speed and wraps around (AU-06)', (
     tester,
   ) async {
@@ -748,6 +792,174 @@ void main() {
     }
   });
 
+  group('time, seeking, buffering and the repeat counter', () {
+    PlayerState ayahFile({
+      Duration? length = const Duration(seconds: 10),
+      Duration position = const Duration(seconds: 3),
+    }) => _playing(position: position).copyWith(fileDuration: () => length);
+
+    testWidgets('an ayah file of known length shows its track and time, and '
+        'seeks', (tester) async {
+      final (:player, :viewModel) = _player(ayahFile());
+      await _pump(tester, viewModel);
+
+      expect(
+        find.text(_l10n.playerTimeProgress('٠:٠٣', '٠:١٠')),
+        findsOneWidget,
+      );
+      final rect = tester.getRect(find.byType(ProgressBar));
+      await tester.tapAt(Offset(rect.right - rect.width / 4, rect.center.dy));
+      await tester.pump();
+
+      expect(player.commands, ['seek 2500']);
+    });
+
+    testWidgets('an ayah file whose length is not known has no track nor '
+        'time', (tester) async {
+      await _pump(tester, _player(ayahFile(length: null)).viewModel);
+
+      expect(find.byType(ProgressBar), findsNothing);
+      expect(find.textContaining('/'), findsNothing);
+    });
+
+    testWidgets('the track shows but does not seek while not seekable', (
+      tester,
+    ) async {
+      final (:player, :viewModel) = _player(
+        ayahFile().copyWith(inSilence: true),
+      );
+      await _pump(tester, viewModel);
+
+      final rect = tester.getRect(find.byType(ProgressBar));
+      await tester.tapAt(rect.center);
+      await tester.pump();
+
+      expect(player.commands, isEmpty);
+    });
+
+    testWidgets('says it is buffering in place of the time, as a live '
+        'region', (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final (:player, :viewModel) = _player(ayahFile());
+        await _pump(tester, viewModel);
+        expect(find.text(_l10n.playerBuffering), findsNothing);
+
+        player.state = player.state.copyWith(buffering: true);
+        await tester.pump();
+
+        expect(find.text(_l10n.playerBuffering), findsOneWidget);
+        expect(find.textContaining('/'), findsNothing);
+        expect(
+          tester.getSemantics(find.text(_l10n.playerBuffering)),
+          isSemantics(label: _l10n.playerBuffering, isLiveRegion: true),
+        );
+      } finally {
+        semantics.dispose();
+      }
+    });
+
+    testWidgets('shows which hearing of a set repeat is heard, as a live '
+        'region apart from the time', (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final (:player, :viewModel) = _player(
+          ayahFile().copyWith(
+            plan: _plan(repeat: RepeatMode(RepeatUnit.ayah, 3)),
+            repeat: () => 2,
+          ),
+        );
+        await _pump(tester, viewModel);
+
+        final counter = _l10n.repeatCounter(arabicDigits(2), arabicDigits(3));
+        expect(find.text(counter), findsOneWidget);
+        expect(
+          tester.getSemantics(find.text(counter)),
+          isSemantics(label: counter, isLiveRegion: true),
+        );
+        final time = _l10n.playerTimeProgress('٠:٠٣', '٠:١٠');
+        expect(
+          tester.getSemantics(find.text(time)),
+          isSemantics(label: time, isLiveRegion: false),
+        );
+
+        player.state = player.state.copyWith(repeat: () => 3);
+        await tester.pump();
+        expect(
+          find.text(_l10n.repeatCounter(arabicDigits(3), arabicDigits(3))),
+          findsOneWidget,
+        );
+      } finally {
+        semantics.dispose();
+      }
+    });
+
+    testWidgets('an unlimited repeat shows the hearing number alone, as a '
+        'live region (AU-09, D-252)', (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final (:player, :viewModel) = _player(
+          ayahFile().copyWith(
+            plan: _plan(repeat: const RepeatMode.unlimited(RepeatUnit.ayah)),
+            repeat: () => 4,
+          ),
+        );
+        await _pump(tester, viewModel);
+
+        final counter = _l10n.repeatCounterUnlimited(arabicDigits(4));
+        expect(counter, 'التكرار ٤');
+        expect(find.text(counter), findsOneWidget);
+        expect(
+          tester.getSemantics(find.text(counter)),
+          isSemantics(label: counter, isLiveRegion: true),
+        );
+
+        player.state = player.state.copyWith(repeat: () => 5);
+        await tester.pump();
+        expect(
+          find.text(_l10n.repeatCounterUnlimited(arabicDigits(5))),
+          findsOneWidget,
+        );
+      } finally {
+        semantics.dispose();
+      }
+    });
+
+    testWidgets('a plan heard once has no counter', (tester) async {
+      await _pump(
+        tester,
+        _player(ayahFile().copyWith(plan: _plan(), repeat: () => 4)).viewModel,
+      );
+
+      expect(
+        tester.widget<PlayerPanel>(find.byType(PlayerPanel)).repeatCounter,
+        isNull,
+      );
+    });
+  });
+
+  group('the range chip names the plan\'s range', () {
+    for (final (name, range, label) in [
+      ('a set of surahs', SurahSet([1, 2]), _l10n.rangeSurahSet),
+      (
+        'to the end of the mushaf',
+        ToEndOfMushaf(_at(1, 2)),
+        _l10n.rangeToEndOfMushaf,
+      ),
+      ('a single ayah', SingleAyah(_at(1, 2)), _l10n.playOnlyAyah),
+      ('a page span', PageSpan(1, 2), _l10n.rangeSelectorTitle),
+    ]) {
+      testWidgets(name, (tester) async {
+        await _pump(
+          tester,
+          _player(_playing(plan: _plan(range: range))).viewModel,
+        );
+
+        expect(find.text(label), findsOneWidget);
+      });
+    }
+  });
+
   for (final theme in ReadingTheme.values) {
     for (final scale in [1.0, 2.0]) {
       testWidgets('lays out without overflow in ${theme.name} at '
@@ -791,6 +1003,36 @@ void main() {
         await expectLater(
           find.byType(PlayerScreen),
           matchesGoldenFile('goldens/player_screen_${theme.name}.png'),
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'matches the Screens2 player while an ayah file buffers in the four '
+    'themes',
+    tags: 'golden',
+    (tester) async {
+      final viewModel = _player(
+        _playing(
+          plan: _plan(
+            repeat: RepeatMode(RepeatUnit.ayah, 3),
+            silence: const Duration(seconds: 2),
+          ),
+          position: const Duration(milliseconds: 3800),
+        ).copyWith(
+          fileDuration: () => const Duration(seconds: 10),
+          repeat: () => 2,
+          buffering: true,
+        ),
+      ).viewModel;
+      for (final theme in ReadingTheme.values) {
+        await _pump(tester, viewModel, theme: theme);
+        await expectLater(
+          find.byType(PlayerScreen),
+          matchesGoldenFile(
+            'goldens/player_screen_buffering_${theme.name}.png',
+          ),
         );
       }
     },

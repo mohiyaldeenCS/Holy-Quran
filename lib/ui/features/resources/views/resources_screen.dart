@@ -10,6 +10,7 @@ import 'package:holyquran/ui/features/resources/view_models/recitation_section_v
 import 'package:holyquran/ui/features/resources/view_models/resources_view_model.dart';
 import 'package:holyquran/ui/features/resources/views/sections/pack_category_section.dart';
 import 'package:holyquran/ui/features/resources/views/sections/recitation_section.dart';
+import 'package:holyquran/ui/features/resources/views/storage_summary.dart';
 
 /// «مدير الموارد» (`OF-01`), laid out as «خطة الحفظ» of the Search board:
 /// a back button and the title, then a section per category that holds
@@ -94,6 +95,12 @@ class _Body extends StatelessWidget {
             if (viewModel.unreachable)
               IntegrityAlert(
                 title: AppLocalizations.of(context).connectionFailed,
+              ),
+            if (viewModel.freeBytes case final freeBytes?)
+              StorageSummary(
+                usedBytes:
+                    viewModel.installedBytes + (recitations?.audioBytes ?? 0),
+                freeBytes: freeBytes,
               ),
             if (recitations case final recitations?)
               RecitationSection(

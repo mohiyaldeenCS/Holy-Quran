@@ -49,6 +49,31 @@ void main() {
     );
   });
 
+  testWidgets('range sheet with a run of surahs', (tester) async {
+    final vm =
+        RangeSheetViewModel(player: player, builder: builder, index: index)
+          ..selectKind(RangeKind.surahSet)
+          ..setEnd(3);
+    await expectSheetGoldens(
+      tester,
+      'range_sheet_surah_set',
+      (context) => RangeSheet(viewModel: vm),
+    );
+  });
+
+  testWidgets('empty queue sheet', (tester) async {
+    final vm = QueueSheetViewModel(
+      player: FakePlayerRepository(),
+      index: index,
+    );
+    addTearDown(vm.dispose);
+    await expectSheetGoldens(
+      tester,
+      'queue_sheet_empty',
+      (context) => QueueSheet(viewModel: vm),
+    );
+  });
+
   testWidgets('play options sheet', (tester) async {
     final vm = PlayOptionsViewModel(
       address: at(1, 2),

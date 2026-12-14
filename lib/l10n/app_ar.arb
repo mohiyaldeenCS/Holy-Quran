@@ -1713,6 +1713,15 @@
       }
     }
   },
+  "repeatCounterUnlimited": "التكرار {current}",
+  "@repeatCounterUnlimited": {
+    "description": "The hearing number shown while the repeat has no end, so there is no total (AU-09). Wording fixed by the owner's delegate in D-252.",
+    "placeholders": {
+      "current": {
+        "type": "String"
+      }
+    }
+  },
   "rangeFrom": "من",
   "@rangeFrom": {
     "description": "Lead, 2026-10-28, D-128 (5)"
