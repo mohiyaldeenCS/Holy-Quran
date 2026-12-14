@@ -529,6 +529,61 @@ void main() {
     });
   });
 
+  group('the length of a track (AU-05)', () {
+    List<(int, Duration)> lengths(_Engine e) => [
+      for (final event in e.events)
+        if (event case DurationChanged(:final id, :final duration))
+          (id, duration),
+    ];
+
+    test(
+      'is given to the track at the index the player reports, once',
+      () async {
+        final e = await _started();
+        await e.playing(_track(1), next: _track(2));
+
+        e.player
+          ..reportLength(0, const Duration(seconds: 7))
+          ..reportLength(0, const Duration(seconds: 7))
+          ..reportLength(1, const Duration(seconds: 4));
+        await pumpEventQueue();
+
+        expect(lengths(e), [
+          (1, const Duration(seconds: 7)),
+          (2, const Duration(seconds: 4)),
+        ]);
+      },
+    );
+
+    test('of the playlist being replaced is given to no track of the new '
+        'one, and the new one\'s is read when its load finishes', () async {
+      final e = await _started();
+      await e.playing(_track(1));
+      e.player.hold('load');
+      await e.engine.play(_track(3));
+
+      e.player.reportLength(0, const Duration(seconds: 7));
+      await pumpEventQueue();
+      expect(lengths(e), isEmpty);
+
+      e.player.reportLength(0, const Duration(seconds: 9));
+      await pumpEventQueue();
+      e.player.release('load');
+      await pumpEventQueue();
+      expect(lengths(e), [(3, const Duration(seconds: 9))]);
+    });
+
+    test('at an index the player holds no track of ours is dropped', () async {
+      final e = await _started();
+      await e.playing(_track(1));
+
+      e.player.reportLength(1, const Duration(seconds: 7));
+      await pumpEventQueue();
+
+      expect(lengths(e), isEmpty);
+    });
+  });
+
   group('a load that does not finish', () {
     test('holds back no command', () async {
       final e = await _started();

@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/domain/models/playback_rules.dart';
+import 'package:holyquran/domain/models/playback_segment.dart';
 import 'package:holyquran/domain/models/player_state.dart';
+import 'package:holyquran/domain/models/quran_address.dart';
 
 void main() {
   group('PlaybackSpeed', () {
@@ -55,6 +57,75 @@ void main() {
       expect(cleared.error, isNull);
       expect(cleared.stopReason, isNull);
       expect(cleared.position, const Duration(seconds: 7));
+    });
+
+    group('seeking (AU-05)', () {
+      final ayah = QuranAddress('x', 1, 1);
+      PlaybackSegment segment(PlaybackSource source) => PlaybackSegment(
+        kind: SegmentKind.ayah,
+        address: ayah,
+        source: source,
+        repeat: 1,
+      );
+      final file = PlayerState(
+        segment: segment(AyahFile(ayah)),
+        fileDuration: const Duration(seconds: 8),
+      );
+
+      test('moves within an ayah file of known length, held to its ends', () {
+        expect(file.seekLength, const Duration(seconds: 8));
+        expect(file.seekable, isTrue);
+        expect(
+          file.seekTarget(const Duration(seconds: 3)),
+          const Duration(seconds: 3),
+        );
+        expect(
+          file.seekTarget(const Duration(seconds: 9)),
+          const Duration(seconds: 8),
+        );
+        expect(file.seekTarget(const Duration(seconds: -2)), Duration.zero);
+      });
+
+      test('moves within a surah clip by its timing boundaries (D-135)', () {
+        final clip = PlayerState(
+          segment: segment(
+            SurahClip(
+              1,
+              const Duration(seconds: 10),
+              const Duration(seconds: 14),
+            ),
+          ),
+        );
+        expect(clip.seekLength, const Duration(seconds: 4));
+        expect(clip.seekable, isTrue);
+      });
+
+      test('is not offered without a length, in a silence, once stopped or '
+          'failed', () {
+        for (final state in [
+          PlayerState(segment: segment(AyahFile(ayah))),
+          PlayerState(segment: segment(const BasmalaFile())),
+          PlayerState(segment: segment(const SurahFile(1))),
+          file.copyWith(inSilence: true),
+          file.copyWith(stopReason: () => StopReason.user),
+          file.copyWith(error: () => PlayerError.connectionFailed),
+        ]) {
+          expect(state.seekable, isFalse);
+        }
+        expect(
+          PlayerState(segment: segment(const SurahFile(1)))
+              .seekTarget(const Duration(minutes: 5)),
+          const Duration(minutes: 5),
+        );
+      });
+
+      test('copyWith clears the file length on request only', () {
+        expect(
+          file.copyWith(playing: true).fileDuration,
+          const Duration(seconds: 8),
+        );
+        expect(file.copyWith(fileDuration: () => null).fileDuration, isNull);
+      });
     });
   });
 }

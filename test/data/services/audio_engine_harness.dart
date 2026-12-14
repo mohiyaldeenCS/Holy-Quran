@@ -120,6 +120,15 @@ final class _FakePlayer extends Fake implements AudioPlayer {
   Stream<Duration?> get durationStream => const Stream.empty();
 
   @override
+  PlaybackEvent playbackEvent = PlaybackEvent();
+
+  /// The platform reports the length of the track at [index] of its
+  /// playlist, as just_audio's playback event carries it.
+  void reportLength(int index, Duration duration) => _playbackEvents.add(
+    playbackEvent = PlaybackEvent(currentIndex: index, duration: duration),
+  );
+
+  @override
   Stream<Duration> createPositionStream({
     int steps = 800,
     Duration minPeriod = const Duration(milliseconds: 200),

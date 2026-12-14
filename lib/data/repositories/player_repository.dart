@@ -64,7 +64,11 @@ abstract class PlayerRepository extends ChangeNotifier {
 
   Future<void> stop();
 
-  /// Within the current segment.
+  /// Within the current segment's file, in media time whatever the speed,
+  /// held within 0 and [PlayerState.seekLength] when that is known. The
+  /// segment, its hearing and the rules are kept; a seek to the end ends
+  /// the file as if it had played to it. Nothing happens in a silence, after
+  /// a failure or while the file is still being looked for.
   Future<void> seek(Duration position);
 
   Future<void> nextAyah();
@@ -128,6 +132,10 @@ final class EnginePlayerRepository extends PlayerRepository {
   int _serial = 0;
   int _trackIds = 0;
   int? _playingTrack;
+
+  /// The lengths the engine reported, by track, for the playing track and
+  /// those loaded after it.
+  final _lengths = <int, Duration>{};
   _Preload? _preload;
   _Preload? _engineAhead;
   int? _announcedSurah;
@@ -375,6 +383,7 @@ final class EnginePlayerRepository extends PlayerRepository {
         segment: segment,
         segmentIndex: index,
         position: Duration.zero,
+        fileDuration: () => null,
         playing: !paused,
         inSilence: false,
       ),
@@ -383,13 +392,13 @@ final class EnginePlayerRepository extends PlayerRepository {
     _engineAhead = null;
     _preload = null;
     if (ahead != null && identical(ahead.segment, segment)) {
-      _playingTrack = ahead.track.id;
+      _playTrack(ahead.track.id);
       if (ahead.held && !paused) await _engine.resume();
       await _refreshNext();
     } else {
       final track = await _trackFor(segment);
       if (track == null) return;
-      _playingTrack = track.id;
+      _playTrack(track.id);
       if (paused) {
         await _engine.load(track);
         await _refreshNext();
@@ -398,6 +407,24 @@ final class EnginePlayerRepository extends PlayerRepository {
       }
     }
     await _announce(segment.address.surah);
+  }
+
+  /// Makes track [id] the one playing; the lengths of the tracks before it
+  /// are no longer needed.
+  void _playTrack(int id) {
+    _playingTrack = id;
+    _lengths.removeWhere((track, _) => track < id);
+    _showLength();
+  }
+
+  /// Shows the playing track's length when it is an ayah's own file.
+  void _showLength() {
+    final length = _state.segment?.source is AyahFile
+        ? _lengths[_playingTrack]
+        : null;
+    if (length != _state.fileDuration) {
+      _update(_state.copyWith(fileDuration: () => length));
+    }
   }
 
   /// Sets the engine's next track to the plan's next segment when it
@@ -653,8 +680,9 @@ final class EnginePlayerRepository extends PlayerRepository {
 
   Future<void> _seek(Duration position) async {
     if (_playingTrack == null || _state.inSilence || _failed) return;
-    await _engine.seek(position);
-    _update(_state.copyWith(position: position));
+    final target = _state.seekTarget(position);
+    await _engine.seek(target);
+    _update(_state.copyWith(position: target));
   }
 
   Future<void> _pause() async {
@@ -697,9 +725,12 @@ final class EnginePlayerRepository extends PlayerRepository {
     final segment = _rules!.current!;
     _failed = false;
     _preload = null;
+    final length = _state.fileDuration;
     final track = await _trackFor(segment);
     if (track == null) return;
-    _playingTrack = track.id;
+    // The same file again: its length is known until the engine reports it.
+    if (length != null) _lengths[track.id] = length;
+    _playTrack(track.id);
     await _engine.play(track, next: await _nextTrack(), from: _state.position);
   }
 
@@ -789,6 +820,9 @@ final class EnginePlayerRepository extends PlayerRepository {
         if (!_state.inSilence && !_failed && _playingTrack != null) {
           _update(_state.copyWith(position: position));
         }
+      case DurationChanged(:final id, :final duration):
+        _lengths[id] = duration;
+        if (id == _playingTrack) _showLength();
       case BufferingChanged(:final buffering):
         _update(_state.copyWith(buffering: buffering));
       case EngineFailed(:final failure):
