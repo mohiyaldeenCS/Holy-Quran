@@ -148,6 +148,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get playerPosition => 'موضع التلاوة';
 
   @override
+  String playerTimeProgress(String elapsed, String total) {
+    return '$elapsed / $total';
+  }
+
+  @override
+  String get playerBuffering => 'جارٍ التحميل…';
+
+  @override
   String playerSpeedValue(String whole, String fraction) {
     return '$whole٫$fraction×';
   }
@@ -750,6 +758,19 @@ class AppLocalizationsAr extends AppLocalizations {
   String get resourceRedownload => 'إعادة التنزيل';
 
   @override
+  String get resourceRollback => 'الرجوع إلى الإصدار السابق';
+
+  @override
+  String get resourceRollbackConfirmTitle => 'الرجوع إلى الإصدار السابق؟';
+
+  @override
+  String get resourceRollbackConfirmBody =>
+      'يُستبدل الإصدار الحالي بالإصدار السابق المحفوظ على الجهاز.';
+
+  @override
+  String get resourceRollbackConfirmAction => 'رجوع';
+
+  @override
   String get resourceStop => 'إيقاف';
 
   @override
@@ -840,6 +861,12 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get rangeSelectorTitle => 'محدد النطاق';
+
+  @override
+  String get rangeSurahSet => 'مجموعة سور';
+
+  @override
+  String get rangeToEndOfMushaf => 'حتى آخر المصحف';
 
   @override
   String get queueLabel => 'قائمة التشغيل';
