@@ -58,7 +58,14 @@ class PinTest(Base):
     def test_the_apk_version_and_build_number_are_read(self):
         pin = apk_pack.read_pin(self.write(apk_version="1.2.3", apk_build_number=7))
         self.assertEqual((pin["apk_version"], pin["apk_build_number"]), ("1.2.3", 7))
-        self.assertEqual(apk_pack.out_names("1.2.3"), ("holyquran-1.2.3.apk", "holyquran-1.2.3.apk.sha256"))
+        self.assertEqual(
+            apk_pack.out_names("1.2.3"),
+            (
+                "holyquran-1.2.3.apk",
+                "holyquran-1.2.3.apk.sha256",
+                "holyquran-1.2.3.size.json",
+            ),
+        )
 
     def test_a_missing_apk_field_is_refused(self):
         path = self.write()
@@ -354,6 +361,11 @@ class ApkAndOutTest(Base):
         apk_pack.assemble(self.pin, str(self.release), str(self.src), str(self.pack))
         self.apk = self.root / "app.apk"
         support.make_apk(self.apk, self.release)
+        self.size = self.root / "size.json"
+        self.size.write_text('{"synthetic": "size file"}\n')
+
+    def collect(self, out, version):
+        apk_pack.collect(str(self.apk), str(self.size), str(out), version)
 
     def test_the_apk_holds_the_pack(self):
         apk_pack.check_apk(self.pin, str(self.apk), str(self.pack))
@@ -381,11 +393,15 @@ class ApkAndOutTest(Base):
         with self.assertRaisesRegex(apk_pack.ApkError, "not exactly"):
             apk_pack.check_apk(self.pin, str(self.apk), str(self.pack))
 
-    def test_collect_writes_exactly_the_apk_and_its_checksum(self):
+    def test_collect_writes_exactly_the_apk_its_checksum_and_its_size_file(self):
         out = self.root / "out"
         out.mkdir()
-        apk_pack.collect(str(self.apk), str(out), "0.1.0")
-        self.assertEqual(sorted(p.name for p in out.iterdir()), ["holyquran-0.1.0.apk", "holyquran-0.1.0.apk.sha256"])
+        self.collect(out, "0.1.0")
+        self.assertEqual(
+            sorted(p.name for p in out.iterdir()),
+            ["holyquran-0.1.0.apk", "holyquran-0.1.0.apk.sha256", "holyquran-0.1.0.size.json"],
+        )
+        self.assertEqual((out / "holyquran-0.1.0.size.json").read_bytes(), self.size.read_bytes())
         self.assertEqual(
             (out / "holyquran-0.1.0.apk.sha256").read_text(),
             "%s  holyquran-0.1.0.apk\n" % support.sha(self.apk.read_bytes()),
@@ -394,8 +410,11 @@ class ApkAndOutTest(Base):
     def test_the_outputs_are_named_after_the_version(self):
         out = self.root / "out2"
         out.mkdir()
-        apk_pack.collect(str(self.apk), str(out), "2.0.1")
-        self.assertEqual(sorted(p.name for p in out.iterdir()), ["holyquran-2.0.1.apk", "holyquran-2.0.1.apk.sha256"])
+        self.collect(out, "2.0.1")
+        self.assertEqual(
+            sorted(p.name for p in out.iterdir()),
+            ["holyquran-2.0.1.apk", "holyquran-2.0.1.apk.sha256", "holyquran-2.0.1.size.json"],
+        )
         with self.assertRaises(apk_pack.ApkError):
             apk_pack.check_out(str(out), "0.1.0")
 
@@ -404,12 +423,12 @@ class ApkAndOutTest(Base):
         out.mkdir()
         (out / "x").write_bytes(b"")
         with self.assertRaisesRegex(apk_pack.ApkError, "not an empty folder"):
-            apk_pack.collect(str(self.apk), str(out), "0.1.0")
+            self.collect(out, "0.1.0")
 
     def test_check_out_allow_list(self):
         out = self.root / "out"
         out.mkdir()
-        apk_pack.collect(str(self.apk), str(out), "0.1.0")
+        self.collect(out, "0.1.0")
         apk_pack.check_out(str(out), "0.1.0")
         for name, message in (
             ("font.ttf", "never published"),
@@ -417,8 +436,8 @@ class ApkAndOutTest(Base):
             ("UthmanicHafs.ZIP", "never published"),
             ("text.sqlite", "never published"),
             ("manifest.json", "never published"),
-            ("notes.txt", "not one of the two"),
-            ("to-sign.txt", "not one of the two"),
+            ("notes.txt", "not one of the three"),
+            ("to-sign.txt", "not one of the three"),
         ):
             with self.subTest(name=name):
                 (out / name).write_bytes(b"x")
@@ -429,7 +448,7 @@ class ApkAndOutTest(Base):
     def test_check_out_refuses_a_missing_file_a_link_and_a_changed_apk(self):
         out = self.root / "out"
         out.mkdir()
-        apk_pack.collect(str(self.apk), str(out), "0.1.0")
+        self.collect(out, "0.1.0")
         (out / "holyquran-0.1.0.apk").write_bytes(b"changed")
         with self.assertRaisesRegex(apk_pack.ApkError, "does not match"):
             apk_pack.check_out(str(out), "0.1.0")
