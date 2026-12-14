@@ -8,43 +8,43 @@
       "book": 183,
       "id": "tafsir-ziydia-183",
       "version": 1,
-      "manifest": {"name": null, "bytes": null, "sha256": null},
-      "database": {"name": null, "bytes": null, "sha256": null}
+      "manifest": {"name": "tafsir-ziydia-183-1-manifest.json", "bytes": 2719, "sha256": "6d3ce1a2990784f6b45ea51a043b7794eea2578d90fb15aa450955115c1b203b"},
+      "database": {"name": "tafsir-ziydia-183-1-tafsir.sqlite", "bytes": 557056, "sha256": "d16fa08d5bb121561a8a9b34c7cdfbef1aec94f41a93054d3f32ffd7fc39bcbd"}
     },
     {
       "book": 276,
       "id": "tafsir-ziydia-276",
       "version": 1,
-      "manifest": {"name": null, "bytes": null, "sha256": null},
-      "database": {"name": null, "bytes": null, "sha256": null}
+      "manifest": {"name": "tafsir-ziydia-276-1-manifest.json", "bytes": 2718, "sha256": "8d8a7ef7aa42a818c4b5889810bcbc6b38eb02e8c08bb0debdb3fcf474cdb0af"},
+      "database": {"name": "tafsir-ziydia-276-1-tafsir.sqlite", "bytes": 135168, "sha256": "4979375d794d7761c87bd6c641ab07f845a93aadc4d661a10c5f080cb65aed38"}
     },
     {
       "book": 440,
       "id": "tafsir-ziydia-440",
       "version": 1,
-      "manifest": {"name": null, "bytes": null, "sha256": null},
-      "database": {"name": null, "bytes": null, "sha256": null}
+      "manifest": {"name": "tafsir-ziydia-440-1-manifest.json", "bytes": 2396, "sha256": "5aa4e49311fb500a4c44e738d9539b581f445d19f48acddfccbbf0d81fb4fb18"},
+      "database": {"name": "tafsir-ziydia-440-1-tafsir.sqlite", "bytes": 126976, "sha256": "edcbea8de3cb62d9c057a784318d48703252b1f9a0a75123866dd17ea417ffd0"}
     },
     {
       "book": 471,
       "id": "tafsir-ziydia-471",
       "version": 1,
-      "manifest": {"name": null, "bytes": null, "sha256": null},
-      "database": {"name": null, "bytes": null, "sha256": null}
+      "manifest": {"name": "tafsir-ziydia-471-1-manifest.json", "bytes": 2719, "sha256": "9a3b74084a1452cc4ca908d52f2418d2a6d0758264621afc5356ac01a34086e3"},
+      "database": {"name": "tafsir-ziydia-471-1-tafsir.sqlite", "bytes": 1257472, "sha256": "6c8fbc8eec49c901735646aedf4aab9fae91c5200e16bb326361c4b78d170418"}
     },
     {
       "book": 473,
       "id": "tafsir-ziydia-473",
       "version": 1,
-      "manifest": {"name": null, "bytes": null, "sha256": null},
-      "database": {"name": null, "bytes": null, "sha256": null}
+      "manifest": {"name": "tafsir-ziydia-473-1-manifest.json", "bytes": 3010, "sha256": "05a3112170ad74ff8006a64cf4392a1fc3f865f18c41fd1aaa0db359188d4900"},
+      "database": {"name": "tafsir-ziydia-473-1-tafsir.sqlite", "bytes": 2224128, "sha256": "76718ce7557b4f877e8ecbb2764465bc133eed9f08e30b6b8fd4359e9ebd35cd"}
     },
     {
       "book": 514,
       "id": "tafsir-ziydia-514",
       "version": 1,
-      "manifest": {"name": null, "bytes": null, "sha256": null},
-      "database": {"name": null, "bytes": null, "sha256": null}
+      "manifest": {"name": "tafsir-ziydia-514-1-manifest.json", "bytes": 3010, "sha256": "08f6cb55f40171af736ae8353e5915a423f6728abc55ac2f2446ccf05d533721"},
+      "database": {"name": "tafsir-ziydia-514-1-tafsir.sqlite", "bytes": 10924032, "sha256": "c40e13a6359d615da4c84a98898d140aa331c8b33ef5a23e919a2b43627f86d0"}
     }
   ]
 }
