@@ -22,7 +22,7 @@ import 'package:holyquran/ui/features/tafsir/view_models/tafsir_view_model.dart'
 /// `TF-04`): the ayah above; where the surah's tafsir begins, the book's
 /// passage on the surah as a whole under its heading (D-184); the range the
 /// passage explains when it is more than one ayah, the passage, and the
-/// source badge with the copy button beneath it. The copy takes the ayah
+/// source badge with the copy and share buttons beside it. Both take the ayah
 /// passage only, as its attribution names an ayah. An ayah the book has no
 /// passage for shows the fixed sentence (D-033); with no book downloaded,
 /// the book's absence and, while the catalogue offers one, the way to the
@@ -124,6 +124,13 @@ class TafsirBody extends StatelessWidget {
               label: l10n.toolbarCopy,
               tone: IconButtonTone.tint,
               onPressed: viewModel.copy.execute,
+            ),
+          if (passage != null && viewModel.canShare)
+            IconButton(
+              icon: IconName.share,
+              label: l10n.toolbarShare,
+              tone: IconButtonTone.tint,
+              onPressed: viewModel.share.execute,
             ),
         ],
       ),

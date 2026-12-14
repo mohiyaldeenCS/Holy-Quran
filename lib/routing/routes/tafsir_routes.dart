@@ -9,6 +9,7 @@ import 'package:holyquran/data/repositories/pack_integrity_repository.dart';
 import 'package:holyquran/data/repositories/quran_text_repository.dart';
 import 'package:holyquran/data/repositories/tafsir_repository.dart';
 import 'package:holyquran/data/services/clipboard_service.dart';
+import 'package:holyquran/data/services/share_service.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/routes.dart';
@@ -24,7 +25,7 @@ import 'package:provider/provider.dart';
 /// The tafsir reader of the study tab (`TF-02`, `TF-03`) and the tafsir sheet
 /// of the ayah tools (`TF-02`, which the toolbar opens once it exists,
 /// P1-23). Both read the text pack and, when the app provides them, the
-/// tafsir repository, the catalogue and the clipboard; without a tafsir
+/// tafsir repository, the catalogue, the clipboard and the share service; without a tafsir
 /// repository they show the ayah and that no tafsir is downloaded. Without a
 /// text pack the reader shows its title and the alert of the base pack, or
 /// its title alone when the build reads none (D-180).
@@ -131,6 +132,7 @@ TafsirViewModel _viewModel(
         ? null
         : TafsirCopyText(tafsirs: tafsirs, quran: quran, l10n: l10n),
     copyToClipboard: clipboard?.copyText,
+    shareText: context.read<ShareService?>()?.shareText,
     withPicker: withPicker,
   );
 }
