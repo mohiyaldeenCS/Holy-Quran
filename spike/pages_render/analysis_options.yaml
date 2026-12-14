@@ -1,0 +1,6 @@
+# Throwaway spike with its own pubspec; the repository's analysis run does not
+# resolve its packages.
+analyzer:
+  exclude:
+    - "**"
+    - build/**

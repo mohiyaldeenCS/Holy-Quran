@@ -329,3 +329,148 @@ Page sizes are the five records of a page; part tables are not shared out to pag
    digit forms do not (marks −0.1 %).
 3. Page 7's image masks are FlateDecode with a `DecodeParms` that names no
    predictor; they are kept as their decoded bytes.
+
+# S2c — decode and paint cost
+
+Status: **measured; numbers only.** Task S2c of B0.3: the condition of D-265, that
+`package:archive`'s `XZDecoder` decodes the largest page off the UI isolate fast
+enough for page turns to hold NF-02 (60 fps, 99 % of frames under 32 ms). Code:
+`spike/pages_render/` (own pubspec; nothing in the app's `pubspec.yaml`, `lib/` or
+`test/`). Same inputs as S2a and S2b, fetched again 2026-12-14 into new directories
+outside the repository; size and SHA-256 of the zip (`c2fa8d93…2224fb`) and of
+hafsData (`d2960b32…c872ca`) matched before use. Real pages were used, not
+synthetic streams. No drawing data, PDF or encoded page is in the repository.
+
+**Runner:** AMD EPYC 7763 64-Core Processor (Zen 3), a four-vCPU Hyper-V virtual
+machine, 3.24 GHz as reported by `/proc/cpuinfo`, 16 GB; Flutter 3.47.9 (stable),
+`package:archive` 4.7.1. The CPU is a server core; a phone is slower (see the
+conclusion).
+
+## What was encoded and decoded
+
+`export.py` encodes all 604 pages with S2b's candidate (d) (`codec.py` unchanged:
+split streams, per-part shared-subpath table, 30 juz parts), each record wrapped in an
+xz container (LZMA2, preset 9 extreme, CRC32), because `XZDecoder` reads the
+container and S2b measured a raw stream. Every record was decoded again in Python and
+compared with the source operators before it was written (about 200 s wall, four
+cores).
+
+| Bytes | Total | Page median | Page max |
+| --- | --- | --- | --- |
+| Pages, xz containers | 52,124,816 | 86,056 (page 571) | 115,224 (page 77) |
+| Part tables, xz containers (30) | 459,868 | | 25,012 |
+
+Container and check add 0.3 % to S2b's 52,423,404 raw-stream figure. The largest page
+by encoded size is page 77 (it has the white fill of S2a); the median page by encoded
+size is page 571. Page 77 inflates to 236,257 bytes and decodes to 23,825 commands
+over 129,144 path coordinates (about 0.55 MB as flat arrays: `Uint8List` operators,
+`Int32List` coordinates, `Int64List` other operands); page 571 to 201,750 bytes,
+20,478 commands, 111,946 coordinates.
+
+## Decode (AOT)
+
+`dart compile exe`; `package:archive`'s `XZDecoder().decodeBytes` (CRC32 verified)
+for the page's five records, then a Dart port of `decode_record` that expands shared
+subpaths into flat typed arrays; the part's table is decoded once and held. Stopwatch,
+200 timed runs after 10 warm-up runs, in one process; two complete runs, listed as
+run 1 / run 2 (ms):
+
+| | Largest (77) median | p99 | Median page (571) median | p99 |
+| --- | --- | --- | --- | --- |
+| xz, five records | 9.31 / 9.42 | 10.48 / 10.46 | 6.99 / 7.01 | 8.13 / 7.84 |
+| Parse to commands | 2.29 / 2.11 | 3.82 / 2.71 | 2.17 / 2.04 | 3.33 / 2.95 |
+| **Total** | **11.62 / 11.53** | **13.65 / 12.86** | **9.27 / 9.09** | **10.32 / 10.03** |
+| Total, xz without verify | 11.05 / 10.91 | 12.28 / 12.21 | 9.13 / 9.02 | 10.18 / 10.95 |
+| Total, first 50 runs only | 11.62 / 11.57 | 13.81 / 12.63 | 9.15 / 8.97 | 10.32 / 9.91 |
+
+- First decode of a page in the process, with no warm-up for it: 11.05 / 11.79 ms
+  (largest), 8.77 / 10.18 ms (median page).
+- Part table (30 parts): median 1.54 / 1.55 ms, maximum 2.64 / 3.22 ms; needed once per
+  part, not per page.
+- All 604 pages, second decode of each: median 9.05 / 8.99 ms, p99 11.19 / 10.93 ms,
+  slowest page 12.56 / 13.10 ms.
+- `Isolate.run` round trip (spawn a worker, copy the xz bytes in, decode, return the
+  typed arrays), 30 runs: largest 16.38 / 15.54 ms median, 21.21 / 18.66 ms p99 (the
+  maximum of the 30); median page 13.83 / 12.38 ms median, 18.76 / 15.89 ms p99.
+
+**Equality with the Python decoder:** the Dart output of all five records, written as
+one line per operator (operator, then operands: path coordinates as integers, other
+numbers as digits and decimal places, names and image bytes as hex), is byte-for-byte
+equal to the dump of the Python `decode_record` for 25 pages: 1, 2, 7, 22, 50, 77,
+86, 102, 142, 182, 222, 262, 302, 342, 382, 422, 462, 502, 542, 582, 598, 600, 602,
+603, 604 (pages 7, 50, 77 and 86 are S2a's odd cases). The SHA-256 of the same dump
+is equal to Python's for all 604 pages. The vectors are in the output directory, not
+in the repository.
+
+## Paint, CPU side
+
+`flutter test` (JIT inside `flutter_tester`, so the Dart parts are not AOT; the
+`dart:ui` calls are native). The decoded commands are interpreted into `Path`s (move,
+line, cubic with `v` and `y` expanded, close, `re`, `f`/`f*` fill rules, `q`/`Q`, `cm`,
+form `Matrix` and `BBox` clips, `W n` clips, `k`/`scn`/`g` colours) and a list of draw
+calls; the list is then replayed on a `PictureRecorder` canvas (y flipped, ×3). Page 7's
+invisible image masks are skipped. A render of page 77 to PNG (outside the repository)
+was looked at once and drew the page correctly. 100 runs after 15 warm-up runs, ms:
+
+| | Largest (77) median | p99 | Median page (571) median | p99 |
+| --- | --- | --- | --- | --- |
+| Build `Path`s and draw list | 1.51 | 5.55 | 1.18 | 5.57 |
+| Record into a `Picture` | 0.25 | 0.94 | 0.23 | 1.02 |
+| **Build + record** | **1.89** | **5.87** | **1.42** | **5.86** |
+| Decode xz + parse, same JIT process | 12.60 | 23.32 | 9.64 | 19.30 |
+
+- `Picture.approximateBytesUsed`: 2,504 bytes (page 77), 4,424 bytes (page 571). It
+  counts the recorded draw calls (159 entries, 21 `drawPath`; 305 and 41), not the
+  points of the paths (129,144 coordinates are about 0.5 MB as 32-bit floats by
+  arithmetic, not measured). Real memory of the paths was not measured.
+- Software rasterisation of page 77 at 1148 × 1641 on the runner CPU, five runs:
+  median 33.3 / 29.9 ms, maximum 38.7 / 40.8 ms. Informational only; a phone rasterises on
+  its GPU and this says nothing about it.
+
+## Device harness (not run)
+
+`spike/pages_render/integration_test/pages_turn.dart`, with `prepare_device_assets.py`
+and the steps in `spike/pages_render/README.md`: 20 pages (every 30th from page 1) are
+turned, each decoded on a worker isolate while the previous one shows and animates;
+then three zooms to 4× with a pan. It prints one line `S2C_REPORT {…}`: decode time on
+the worker, path build and record time on the UI isolate, and, for turns and zooms,
+frame build, raster and total times (median, p99, maximum) and the shares of frames under
+16.7 ms and under 32 ms. Run with `flutter drive --profile` on the owner's phone.
+
+## Conclusion against D-265's condition
+
+Measured on the runner: the largest page decodes in 11.5–11.6 ms median and 12.9–13.7
+ms p99 (AOT, xz and parse), the median page in 9.1–9.3 ms and 10.0–10.3 ms, every page
+in at most 13.1 ms, the Dart output equals the Python decoder's on 25 pages byte for
+byte and on all 604 by hash; building the paths and recording the picture takes 1.9 ms
+median and 5.9 ms p99 for the largest page (JIT).
+
+Assumption, not measured: a mid-range phone core is 4× slower than this runner for
+this work (LZMA decoding is branchy and bound by memory latency; the assumption is
+about a 2–2.4 GHz out-of-order core of the Cortex-A76 class against 3.2 GHz Zen 3),
+and 6× as a stress case for a little core. Then:
+
+| Largest page | Runner | At 4× | At 6× |
+| --- | --- | --- | --- |
+| Decode, worker isolate, median / p99 | 11.5 / 13.7 ms | 46 / 55 ms | 69 / 82 ms |
+| Same with the isolate spawn and return | 15.5 / 21.2 ms | 62 / 85 ms | 93 / 127 ms |
+| Part table, once per part, median / max | 1.5 / 3.2 ms | 6 / 13 ms | 9 / 19 ms |
+| Build + record, UI isolate, median / p99 | 1.9 / 5.9 ms | 8 / 24 ms | 11 / 35 ms |
+
+- **Decoding the next page on a background isolate while the current one shows is
+  feasible on these numbers, and the zlib fallback is not needed for decode cost.**
+  Even at 6× the worker finishes in under 0.13 s, against a page that is read for
+  seconds; the UI isolate carries none of it. A turn to a page that was not prefetched
+  (a jump) would wait about the same time plus the build, under 0.2 s at 6×.
+- **What the decoder does not remove is the UI-isolate work**, which does not depend on
+  the codec: `Path` and `Picture` objects cannot be handed between isolates, so
+  building and recording (1.9 ms median, 5.9 ms p99 on the runner) happen on the UI
+  isolate. At 4× the p99 (24 ms) fits one 32 ms frame only with little left over; at
+  6× (35 ms) it does not. The JIT run overstates the Dart part somewhat (the same decode took 12.6 ms
+  in the JIT process against 11.6 ms in AOT, 8 % more) and the p99 comes from 100
+  runs. Whether to split the build over several frames (for
+  example one layer per frame) is for the device harness to decide; it was not
+  measured here.
+- Not measured and therefore open until the device run: frame times during a turn and
+  during zoom to 4× (raster cost on a GPU), memory of the `Path`s of three pages, CPU
+  contention with audio playback, and battery.
