@@ -111,6 +111,9 @@ void main() {
       'search_warm': 5,
       'word_sheet': 10,
       'ayah_sheet': 10,
+      'audio_start': 5,
+      'audio_start_streamed': 5,
+      'background_playback': 1,
     });
   });
 
