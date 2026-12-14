@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import 'package:holyquran/data/repositories/quran_index_repository.dart';
@@ -6,13 +8,15 @@ import 'package:holyquran/data/repositories/tafsir_search_repository.dart';
 import 'package:holyquran/domain/models/pack_text.dart';
 import 'package:holyquran/domain/models/search_hit.dart';
 import 'package:holyquran/ui/features/search/view_models/tafsir_search_card.dart';
+import 'package:holyquran/ui/features/tafsir/view_models/tafsir_choice.dart';
 import 'package:holyquran/utils/result.dart';
 
 /// The search of the tafsir books' passages (`TF-07`) behind the search
 /// screen's tafsir mode: what was searched, the passages found with the book
 /// each is from, and whether the search failed. Every installed book is
-/// searched, in the installer's order; matching is the repository's, and
-/// this touches no text.
+/// searched by default, in the installer's order; matching is the repository's, and
+/// this touches no text. One book can be chosen to search alone, and none
+/// chosen means all.
 final class TafsirSearchViewModel extends ChangeNotifier {
   TafsirSearchViewModel({
     required this._search,
@@ -20,6 +24,7 @@ final class TafsirSearchViewModel extends ChangeNotifier {
     required this._index,
   }) : _books = _bookIds(_tafsirs) {
     _tafsirs.addListener(_booksChanged);
+    unawaited(_readTitles());
   }
 
   final TafsirSearchRepository _search;
@@ -27,6 +32,9 @@ final class TafsirSearchViewModel extends ChangeNotifier {
   final QuranIndexRepository _index;
 
   List<String> _books;
+  String? _book;
+  List<TafsirChoice> _choices = const [];
+  int _titlesRead = 0;
   String _typed = '';
   String? _query;
   List<TafsirSearchCard>? _cards;
@@ -41,6 +49,14 @@ final class TafsirSearchViewModel extends ChangeNotifier {
   /// Whether any tafsir book is installed. Without one there is nothing to
   /// search.
   bool get hasTafsirs => _books.isNotEmpty;
+
+  /// The books one can be chosen from, with the one chosen marked, in the
+  /// installer's order; empty while there is no choice to make, which is
+  /// with fewer than two books whose title is readable.
+  List<TafsirChoice> get books => _choices.length < 2 ? const [] : _choices;
+
+  /// Whether every installed book is searched.
+  bool get allBooks => _book == null;
 
   /// The text of the field, as last reported by [edit].
   String get typed => _typed;
@@ -68,7 +84,21 @@ final class TafsirSearchViewModel extends ChangeNotifier {
     _notify();
   }
 
-  /// Searches the installed books for [text].
+  /// Searches [book], a pack id, alone from now on, or every installed book
+  /// when it is null, and repeats the search that was made.
+  Future<void> chooseBook(String? book) async {
+    if (book == _book || (book != null && !_books.contains(book))) return;
+    _book = book;
+    _choices = _marked(_choices);
+    final query = _query;
+    if (query == null) {
+      _notify();
+      return;
+    }
+    await submit(query);
+  }
+
+  /// Searches the chosen book, or the installed books, for [text].
   Future<void> submit(String text) async {
     _typed = text;
     final query = text.trim();
@@ -85,7 +115,10 @@ final class TafsirSearchViewModel extends ChangeNotifier {
       _notify();
       return;
     }
-    final found = await _search.search(query, _books);
+    final found = await _search.search(
+      query,
+      _book == null ? _books : [_book!],
+    );
     if (generation != _generation) return;
     switch (found) {
       case Ok(:final value):
@@ -140,9 +173,41 @@ final class TafsirSearchViewModel extends ChangeNotifier {
     final books = _bookIds(_tafsirs);
     if (listEquals(books, _books)) return;
     _books = books;
+    if (!books.contains(_book)) _book = null;
     _forget();
+    unawaited(_readTitles());
     _notify();
   }
+
+  /// The title of each book, for the choice; a book whose pack cannot be
+  /// read has none and is not offered.
+  Future<void> _readTitles() async {
+    final read = ++_titlesRead;
+    final choices = <TafsirChoice>[];
+    for (final id in _books) {
+      final title = switch (await _tafsirs.book(id)) {
+        Ok(:final value) => value.title,
+        Failure() => null,
+      };
+      if (read != _titlesRead || _disposed) return;
+      if (title != null) {
+        choices.add(
+          TafsirChoice(packId: id, title: title, chosen: id == _book),
+        );
+      }
+    }
+    _choices = choices;
+    _notify();
+  }
+
+  List<TafsirChoice> _marked(List<TafsirChoice> choices) => [
+    for (final choice in choices)
+      TafsirChoice(
+        packId: choice.packId,
+        title: choice.title,
+        chosen: choice.packId == _book,
+      ),
+  ];
 
   void _forget() {
     _generation++;

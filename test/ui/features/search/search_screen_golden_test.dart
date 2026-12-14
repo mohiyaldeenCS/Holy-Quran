@@ -68,6 +68,28 @@ void main() {
       );
     });
 
+    testWidgets('the tafsir mode with a choice of book in ${theme.name}', (
+      tester,
+    ) async {
+      await pumpSearchApp(
+        tester,
+        fixture,
+        theme: theme,
+        search: searchFinding(const []),
+        tafsirSearch: tafsirSearchFinding(fixture.index.riwaya),
+        tafsirs: tafsirsWithTwo(),
+      );
+      await tester.tap(
+        find.text(lookupAppLocalizations(const Locale('ar')).searchModeTafsir),
+      );
+      await tester.pumpAndSettle();
+
+      await expectLater(
+        find.byType(WidgetsApp),
+        matchesGoldenFile('goldens/search_tafsir_books_${theme.name}.png'),
+      );
+    });
+
     for (final installed in [true, false]) {
       testWidgets('the tafsir mode ${installed ? 'results' : 'without a book'}'
           ' in ${theme.name}', (tester) async {

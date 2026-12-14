@@ -20,6 +20,7 @@ import 'package:holyquran/ui/features/search/view_models/tafsir_search_view_mode
 import 'package:holyquran/ui/features/search/views/pinned_controls.dart';
 import 'package:holyquran/ui/features/search/views/search_history.dart';
 import 'package:holyquran/ui/features/search/views/search_results.dart';
+import 'package:holyquran/ui/features/search/views/tafsir_search_books.dart';
 import 'package:holyquran/ui/features/search/views/tafsir_search_results.dart';
 
 /// The search screen (`SR-01` to `SR-07`, `SR-10`) as the Search board draws
@@ -245,6 +246,9 @@ class _Controls extends StatelessWidget {
       children: [
         SearchField(
           controller: field,
+          hint: tafsirMode && tafsir != null
+              ? l10n.searchFieldHintTafsir
+              : null,
           onChanged: onEdited,
           onSubmitted: onSubmitted,
         ),
@@ -259,6 +263,7 @@ class _Controls extends StatelessWidget {
               : viewModel.kindIndex,
           onChanged: onMode,
         ),
+        if (tafsirMode && tafsir != null) TafsirSearchBooks(viewModel: tafsir),
         if (!tafsirMode)
           ModeChips(
             label: l10n.searchScopeLabel,

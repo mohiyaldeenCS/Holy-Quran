@@ -454,6 +454,12 @@ abstract class AppLocalizations {
   /// **'ابحث في القرآن'**
   String get searchFieldHint;
 
+  /// The search field's placeholder and spoken name while the tafsir mode is selected (TF-07). Wording approved by the lead under the owner's delegation, D-128 (5), D-249.
+  ///
+  /// In ar, this message translates to:
+  /// **'ابحث في التفاسير'**
+  String get searchFieldHintTafsir;
+
   /// Spoken name of the button that clears the search field while it holds text (D-089, 5).
   ///
   /// In ar, this message translates to:

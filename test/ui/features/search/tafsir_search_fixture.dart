@@ -18,6 +18,9 @@ import '../../../../testing/fakes/fake_tafsir_search_repository.dart';
 const tafsirQuery = 'beta';
 
 const tafsirBookId = 'synthetic-tafsir';
+const secondBookId = 'synthetic-tafsir-two';
+
+const secondBookTitle = PackText.fromPack('Second synthetic book title');
 
 // Synthetic passages, with the query at known offsets.
 const rangePassage = 'synthetic alpha beta gamma passage';
@@ -57,6 +60,24 @@ FakeTafsirRepository tafsirsWith({bool installed = true}) =>
         ),
       },
     )..positions = (packId, _) => Failure(TafsirNotInstalled(packId));
+
+/// A fake tafsir repository with two synthetic books installed.
+FakeTafsirRepository tafsirsWithTwo() => FakeTafsirRepository(
+  installed: [installedBook(), installedBook(secondBookId)],
+  books: {
+    for (final (id, title) in [
+      (tafsirBookId, bookTitle),
+      (secondBookId, secondBookTitle),
+    ])
+      id: TafsirBook(
+        title: title,
+        author: const PackText.fromPack('Synthetic author'),
+        publisher: null,
+        edition: null,
+        editor: null,
+      ),
+  },
+)..positions = (packId, _) => Failure(TafsirNotInstalled(packId));
 
 SearchMatch matchOf(String text, String word) {
   final start = text.indexOf(word);

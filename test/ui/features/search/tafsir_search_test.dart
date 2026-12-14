@@ -12,6 +12,7 @@ import 'package:holyquran/ui/core/l10n/arabic_digits.dart';
 import 'package:holyquran/ui/core/widgets/button.dart';
 import 'package:holyquran/ui/core/widgets/match_highlight.dart';
 import 'package:holyquran/ui/core/widgets/mode_chips.dart';
+import 'package:holyquran/ui/core/widgets/radio_row.dart';
 import 'package:holyquran/ui/core/widgets/search_result.dart';
 import 'package:holyquran/ui/core/widgets/tafsir_search_result.dart';
 import 'package:holyquran/ui/core/widgets/tafsir_text.dart';
@@ -67,6 +68,61 @@ void main() {
       expect(model.cards.last.surahLevel, isTrue);
       expect(model.cards.last.ayah, QuranAddress(index.riwaya, 2, 1));
       expect(model.occurrences, 3);
+    });
+
+    test('searches every installed book until one is chosen, then that one '
+        'alone, and back', () async {
+      final search = tafsirSearchFinding(index.riwaya);
+      final model = TafsirSearchViewModel(
+        search: search,
+        tafsirs: tafsirsWithTwo(),
+        index: index,
+      );
+      addTearDown(model.dispose);
+      await pumpEventQueue();
+      expect(model.books.map((book) => book.packId), [
+        tafsirBookId,
+        secondBookId,
+      ]);
+      expect(model.allBooks, isTrue);
+
+      await model.submit(tafsirQuery);
+      await model.chooseBook(secondBookId);
+      await model.chooseBook(null);
+
+      expect(search.searches.map((s) => s.$2), [
+        [tafsirBookId, secondBookId],
+        [secondBookId],
+        [tafsirBookId, secondBookId],
+      ]);
+      expect(model.allBooks, isTrue);
+    });
+
+    test('a chosen book that is removed falls back to all', () async {
+      final tafsirs = tafsirsWithTwo();
+      final model = TafsirSearchViewModel(
+        search: tafsirSearchFinding(index.riwaya),
+        tafsirs: tafsirs,
+        index: index,
+      );
+      addTearDown(model.dispose);
+      await pumpEventQueue();
+      await model.chooseBook(secondBookId);
+      expect(model.allBooks, isFalse);
+      expect(model.books.last.chosen, isTrue);
+
+      tafsirs.installed = [installedBook()];
+      await pumpEventQueue();
+
+      expect(model.allBooks, isTrue);
+      expect(model.books, isEmpty);
+    });
+
+    test('offers no choice of book with fewer than two', () async {
+      final model = open(tafsirSearchFinding(index.riwaya));
+      await pumpEventQueue();
+
+      expect(model.books, isEmpty);
     });
 
     test('finds nothing without asking the repository for an empty '
@@ -201,6 +257,65 @@ void main() {
         _l10n.searchModeBare,
         _l10n.searchModeTafsir,
       ]);
+    });
+
+    testWidgets('the field asks for the tafsirs in the tafsir mode, and for '
+        'the Quran otherwise', (tester) async {
+      await openTafsirMode(tester);
+      expect(find.text(_l10n.searchFieldHintTafsir), findsOneWidget);
+      expect(find.text(_l10n.searchFieldHint), findsNothing);
+
+      await tester.tap(find.text(_l10n.searchModeWord));
+      await tester.pumpAndSettle();
+
+      expect(find.text(_l10n.searchFieldHint), findsOneWidget);
+      expect(find.text(_l10n.searchFieldHintTafsir), findsNothing);
+    });
+
+    testWidgets('a book can be chosen to search alone', (tester) async {
+      final repository = tafsirSearchFinding(fixture.index.riwaya);
+      await pumpSearchApp(
+        tester,
+        fixture,
+        search: searchFinding(const []),
+        tafsirSearch: repository,
+        tafsirs: tafsirsWithTwo(),
+      );
+      await tester.tap(find.text(_l10n.searchModeTafsir));
+      await tester.pumpAndSettle();
+      expect(find.byType(RadioRow), findsNWidgets(3));
+
+      await tester.tap(find.byKey(const ValueKey(secondBookId)));
+      await tester.pumpAndSettle();
+      await search(tester, tafsirQuery);
+
+      expect(repository.searches.last.$2, [secondBookId]);
+    });
+
+    testWidgets('a passage sits on the Quran result\'s card frame', (
+      tester,
+    ) async {
+      await openTafsirMode(tester);
+      await search(tester, tafsirQuery);
+
+      final card = tester.widget<Container>(
+        find
+            .descendant(
+              of: find.byType(TafsirSearchResult).first,
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      final decoration = card.decoration! as BoxDecoration;
+      final padding = card.padding! as EdgeInsets;
+      expect(decoration.borderRadius, SearchResult.radius);
+      expect(padding.bottom, SearchResult.bottomInset);
+    });
+
+    testWidgets('no choice of book is shown with one book', (tester) async {
+      await openTafsirMode(tester);
+
+      expect(find.byType(RadioRow), findsNothing);
     });
 
     testWidgets('shows the passages whole with their book and the count, '
