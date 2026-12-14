@@ -110,6 +110,9 @@ final class FlowSession {
               : (file) => UserDatabase(NativeDatabase(file)),
         ),
         settingsProviders,
+        // A user who has been through the first-run setup (LV-01), so that
+        // the flows start on the screen they exercise.
+        (d) => d.read<AppSettingsRepository>().setLevelChosen(true),
         readingProviders,
         (d) => testCopy == null
             ? provideQuran(
