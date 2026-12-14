@@ -17,10 +17,13 @@ import 'package:holyquran/data/services/catalogue_service.dart';
 import 'package:holyquran/data/services/download_service.dart';
 import 'package:holyquran/domain/models/catalogue.dart';
 import 'package:holyquran/domain/models/install_job.dart';
+import 'package:holyquran/domain/models/pack_manifest.dart';
 import 'package:holyquran/domain/models/playback_plan_builder.dart';
 import 'package:holyquran/domain/models/playback_segment.dart';
 import 'package:holyquran/domain/models/player_state.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/ui/features/resources/view_models/first_use_tafsir_view_model.dart';
+import 'package:holyquran/ui/features/resources/view_models/resources_view_model.dart';
 import 'package:holyquran/utils/result.dart';
 
 import '../../testing/application_support.dart';
@@ -78,8 +81,9 @@ void main() {
   Future<_Served> served({
     required bool signed,
     bool withSignature = true,
+    Map<String, Object?>? json,
   }) async {
-    final catalogue = catalogueBytes(syntheticCatalogueJson());
+    final catalogue = catalogueBytes(json ?? syntheticCatalogueJson());
     final signature = signed
         ? (await Ed25519().sign(catalogue, keyPair: key)).bytes
         : (await Ed25519().sign(
@@ -191,6 +195,55 @@ void main() {
       ),
     );
     expect(installs.calls, [('install', 'synthetic-recitation')]);
+  });
+
+  test('a catalogue of format 2 brings its tafsirs to the resource manager '
+      'and the first-use offer by its role, and its timing pack to no '
+      'list of its own (C2, TF-06)', () async {
+    final json = syntheticCatalogueJson(timing: true);
+    final packs = [...json['packs']! as List<Object?>];
+    final tafsir = packs[1]! as Map<String, Object?>;
+    final tafsirIds = [
+      tafsir['id']! as String,
+      for (var n = 1; n <= 5; n++) 'synthetic-tafsir-$n',
+    ];
+    packs.insertAll(2, [
+      for (final id in tafsirIds.skip(1)) {...tafsir, 'id': id, 'role': null},
+    ]);
+    final dependencies = await start(
+      await served(signed: true, json: {...json, 'packs': packs}),
+    );
+    final catalogue = dependencies.read<CatalogueRepository>();
+    final recitations = dependencies.read<RecitationRepository>();
+    await settle(() => recitations.recitations.isNotEmpty);
+
+    expect(
+      [for (final r in recitations.recitations) (r.id, r.timingPackId)],
+      [('synthetic-listed', syntheticTimingPackId)],
+    );
+    final resources = ResourcesViewModel(
+      catalogue: catalogue,
+      installs: installs,
+      integrity: dependencies.read<PackIntegrityRepository>(),
+      freeBytes: () async => null,
+    );
+    addTearDown(resources.dispose);
+    final firstUse = FirstUseTafsirViewModel(
+      catalogue: catalogue,
+      installs: installs,
+    );
+    addTearDown(firstUse.dispose);
+
+    final rows = {
+      for (final section in resources.sections)
+        section.kind: [for (final row in section.rows) row.entry.id],
+    };
+    expect(rows[PackKind.tafsir], tafsirIds);
+    expect(
+      rows.values.expand((ids) => ids),
+      isNot(contains(syntheticTimingPackId)),
+    );
+    expect(firstUse.row?.entry.id, tafsirIds.first);
   });
 
   for (final (name, signature, refusal) in [

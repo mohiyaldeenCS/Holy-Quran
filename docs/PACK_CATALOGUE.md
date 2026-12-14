@@ -91,7 +91,8 @@ refused at every level, so a field is added only with a new format version.
 - `format` is `holyquran-catalogue`. `format_version` is `1` or `2`; any other value
   makes the catalogue unsupported, and the app keeps the last one it accepted. A new
   format is published at a new address, so that apps already installed keep reading
-  theirs: format 2 is Release `catalogue-2`, and `catalogue` stays at format 1.
+  theirs: format 2 is Release `catalogue-2`, and `catalogue` stays at format 1. Since
+  C2 the app's address is `catalogue-2`.
 - `date` is the day the catalogue was published, `YYYY-MM-DD`, a calendar date.
 - `packs` and `recitations` are lists; either may be empty.
 
