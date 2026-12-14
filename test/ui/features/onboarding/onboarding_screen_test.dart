@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:holyquran/data/repositories/app_settings_repository.dart';
+import 'package:holyquran/data/repositories/chosen_recitation_repository.dart';
 import 'package:holyquran/data/repositories/recitation_repository.dart';
 import 'package:holyquran/domain/models/catalogue_entry.dart';
 import 'package:holyquran/domain/models/ui_level.dart';
@@ -20,6 +21,7 @@ import 'package:holyquran/ui/features/onboarding/views/onboarding_screen.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../testing/fakes/fake_app_settings_repository.dart';
+import '../../../../testing/fakes/fake_chosen_recitation_repository.dart';
 import '../../../../testing/fakes/fake_recitation_repository.dart';
 import '../../../../testing/test_app.dart';
 import '../settings/text_fit.dart';
@@ -32,6 +34,7 @@ Future<GoRouter> _pumpApp(
   FakeAppSettingsRepository settings, {
   String? location,
   List<CatalogueRecitation> recitations = const [],
+  FakeChosenRecitationRepository? chosen,
 }) async {
   final router = createRouter();
   final app = ChangeNotifierProvider<AppSettingsRepository>.value(
@@ -39,10 +42,19 @@ Future<GoRouter> _pumpApp(
     child: QuranApp(router: router),
   );
   await tester.pumpWidget(
-    recitations.isEmpty
+    recitations.isEmpty && chosen == null
         ? app
-        : ListenableProvider<RecitationRepository>.value(
-            value: FakeRecitationRepository(recitations),
+        : MultiProvider(
+            providers: [
+              ListenableProvider<RecitationRepository>.value(
+                value: FakeRecitationRepository(recitations),
+              ),
+              ListenableProvider<ChosenRecitationRepository>.value(
+                value:
+                    chosen ??
+                    FakeChosenRecitationRepository(recitations: recitations),
+              ),
+            ],
             child: app,
           ),
   );
@@ -50,6 +62,13 @@ Future<GoRouter> _pumpApp(
   await tester.pumpAndSettle();
   return router;
 }
+
+/// A recitation's row: its reciter and its style, which tells apart two
+/// recitations of one reciter.
+String _row(CatalogueRecitation recitation) => [
+  recitation.recitation.reciter,
+  recitation.recitation.style,
+].join(_l10n.dataSeparator);
 
 Future<void> _pass(WidgetTester tester, String button) async {
   await tester.tap(find.text(button));
@@ -104,7 +123,7 @@ void main() {
     await _pass(tester, _l10n.setupContinue);
 
     for (final recitation in recitations) {
-      expect(colorOf(recitation.recitation.reciter), ink);
+      expect(colorOf(_row(recitation)), ink);
     }
   });
 
@@ -138,8 +157,8 @@ void main() {
     await _pass(tester, _l10n.setupContinue);
     expect(find.text(_l10n.setupStepRecitation), findsOneWidget);
     expect(find.text(_l10n.setupRecitationPrompt), findsOneWidget);
-    expect(_chosen(tester), [false, false]);
-    await tester.tap(find.text(recitations.last.recitation.reciter));
+    expect(_chosen(tester), [true, false]);
+    await tester.tap(find.text(_row(recitations.last)));
     await tester.pump();
     expect(_chosen(tester), [false, true]);
     expect(settings.levelChosen, isFalse);
@@ -149,6 +168,34 @@ void main() {
     expect(settings.levelChosen, isTrue);
     expect(find.byType(HomeScreen), findsOneWidget);
     expect(router.state.uri.path, Routes.home);
+  });
+
+  testWidgets('offers the recitations that arrive after it opened, the '
+      'first selected, and stores the choice (D-224)', (tester) async {
+    final settings = FakeAppSettingsRepository();
+    final chosen = FakeChosenRecitationRepository();
+    await _pumpApp(
+      tester,
+      settings,
+      location: Routes.onboarding,
+      chosen: chosen,
+    );
+    await _pass(tester, _l10n.setupContinue);
+    expect(find.text(_l10n.setupFinish), findsOneWidget);
+
+    final recitations = twoReadyRecitations();
+    chosen.recitations = recitations;
+    await tester.pump();
+    await _pass(tester, _l10n.setupContinue);
+
+    expect(find.text(_l10n.setupStepRecitation), findsOneWidget);
+    expect(find.text(_row(recitations.first)), findsOneWidget);
+    expect(find.text(_row(recitations.last)), findsOneWidget);
+    expect(_chosen(tester), [true, false]);
+    await _pass(tester, _l10n.setupFinish);
+
+    expect(chosen.calls.last, ('choose', recitations.first.id));
+    expect(settings.levelChosen, isTrue);
   });
 
   testWidgets('with no Ready recitation the level step ends the setup '

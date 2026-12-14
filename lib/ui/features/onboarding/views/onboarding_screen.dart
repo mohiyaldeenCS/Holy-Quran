@@ -167,15 +167,24 @@ class _RecitationChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final style = RadioRow.labelStyle.copyWith(color: context.colors.ink);
+    final selected = viewModel.recitation;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final recitation in viewModel.recitations)
           RadioRow(
-            selected: recitation == viewModel.recitation,
+            selected: recitation == selected,
             onTap: () => viewModel.selectRecitation(recitation),
-            child: Text(recitation.recitation.reciter, style: style),
+            // Two recitations may share a reciter; the style tells them apart.
+            child: Text(
+              [
+                recitation.recitation.reciter,
+                recitation.recitation.style,
+              ].join(l10n.dataSeparator),
+              style: style,
+            ),
           ),
       ],
     );

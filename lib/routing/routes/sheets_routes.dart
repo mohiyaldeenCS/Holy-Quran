@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:holyquran/data/repositories/category_repository.dart';
+import 'package:holyquran/data/repositories/chosen_recitation_repository.dart';
 import 'package:holyquran/data/repositories/note_repository.dart';
 import 'package:holyquran/data/repositories/pack_integrity_repository.dart';
 import 'package:holyquran/data/repositories/player_repository.dart';
@@ -67,6 +68,7 @@ Widget _ayah(BuildContext context, GoRouterState state) {
         notes: _notes(context),
         player: _player(context),
         integrity: context.read<PackIntegrityRepository?>(),
+        chosen: context.read<ChosenRecitationRepository?>(),
       ),
       builder: (context, _) => AyahSheetView(viewModel: context.read()),
     ),

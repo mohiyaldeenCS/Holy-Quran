@@ -278,12 +278,14 @@ final _userModelName = RegExp(
 );
 
 /// Files that read the user's database for settings only (the chosen tafsir
-/// book, the Wi-Fi-only choice, the preferred quality) and hold nothing the
-/// user wrote or read; they may sit beside the installer. D-158 (4) names them.
+/// book, the Wi-Fi-only choice, the preferred quality, the recitation
+/// listened with) and hold nothing the user wrote or read; they may sit
+/// beside the installer. D-158 (4) names them.
 const _settingsOnly = [
   'lib/data/repositories/tafsir_repository.dart',
   'lib/data/repositories/download_settings_repository.dart',
   'lib/data/repositories/recitation_locator.dart',
+  'lib/data/repositories/chosen_recitation_repository.dart',
 ];
 
 /// The only user-data files a [_settingsOnly] file may reach.

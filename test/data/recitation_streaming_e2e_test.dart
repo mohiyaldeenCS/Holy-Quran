@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/data/repositories/catalogue_repository.dart';
+import 'package:holyquran/data/repositories/chosen_recitation_repository.dart';
 import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/data/repositories/local_pack_repository.dart';
 import 'package:holyquran/data/repositories/pack_install_repository.dart';
@@ -506,6 +507,45 @@ void main() {
           isA<RecitationFileNotInPack>(),
         ),
       );
+    });
+  });
+
+  group('a fresh install', () {
+    test('plays an ayah: the pack is installed as the ayah is first located, '
+        'and the ayah is streamed from the pack\'s https address', () async {
+      // What the app's start does: the catalogue is fetched and the
+      // installer started, neither waited for; nothing else is done.
+      unawaited(catalogue.refresh());
+      unawaited(installer.start());
+      await pumpEventQueue();
+      final chosen = LocalChosenRecitationRepository(
+        recitations: recitations,
+        catalogue: catalogue,
+        installs: installer,
+        settings: settings,
+      );
+      for (var i = 0; i < 200 && chosen.current == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(installer.installed, isEmpty);
+
+      final found = await recitationLocator(
+        recitations: recitations,
+        settings: settings,
+        prepare: chosen.prepare,
+      )(chosen.current!.recitation, AyahFile(_a(2, 1)));
+
+      final row = served.files.singleWhere(
+        (f) =>
+            f.qualityKbps == 128 &&
+            f.surah == 2 &&
+            f.ayah == 1 &&
+            f.part == 'ayah',
+      );
+      expect(installer.installed.single.id, _pack);
+      expect(found?.streamed, isTrue);
+      expect(found?.uri.scheme, 'https');
+      expect(found?.uri, Uri.parse('${served.baseUrl}${row.path}'));
     });
   });
 

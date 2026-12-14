@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:holyquran/config/catalogue_config.dart';
 import 'package:holyquran/config/dependencies.dart';
 import 'package:holyquran/config/providers/recitation_download_providers.dart';
 import 'package:holyquran/config/signing_keys.dart';
 import 'package:holyquran/data/repositories/catalogue_repository.dart';
+import 'package:holyquran/data/repositories/chosen_recitation_repository.dart';
 import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/data/repositories/local_pack_repository.dart';
 import 'package:holyquran/data/repositories/pack_install_repository.dart';
@@ -18,32 +21,51 @@ import 'package:holyquran/data/services/recitation_file_store.dart';
 
 /// Provides the [CatalogueRepository] over the catalogue address, and the
 /// recitations it lists.
-Future<void> catalogueProviders(Dependencies dependencies) async {
-  dependencies.provideListenable<CatalogueRepository>(
-    catalogueRepository(catalogueUrl),
-  );
+Future<void> catalogueProviders(Dependencies dependencies) async =>
+    provideCatalogue(dependencies, catalogueRepository(catalogueUrl));
+
+/// Provides [catalogue] and the recitations it lists, and fetches it without
+/// waiting, so that a fresh install lists the recitations at start, before
+/// any screen asks for the catalogue (D-224).
+void provideCatalogue(
+  Dependencies dependencies,
+  RemoteCatalogueRepository catalogue,
+) {
+  dependencies.provideListenable<CatalogueRepository>(catalogue);
   provideRecitations(dependencies);
+  unawaited(catalogue.refresh());
 }
 
 /// Provides the [RecitationRepository] over the catalogue, the installer and
 /// the integrity repository earlier areas provided. Recitations are played
 /// from verified packs, so without the catalogue or the integrity repository,
-/// which needs a base pack, none is provided. The downloads of their audio
-/// are provided with them, over the downloader the installer uses and the
-/// download settings, when the settings area provided those.
+/// which needs a base pack, none is provided. The recitation played with,
+/// over the user's choice in the download settings, and the downloads of
+/// their audio, over the downloader the installer uses, are provided with
+/// them when the settings area provided those settings.
 void provideRecitations(Dependencies dependencies) {
   final catalogue = dependencies.tryRead<CatalogueRepository>();
   final integrity = dependencies.tryRead<PackIntegrityRepository>();
   if (catalogue == null || integrity == null) return;
+  final installs = dependencies.read<PackInstallRepository>();
   final recitations = recitationRepository(
     catalogue: catalogue,
-    installs: dependencies.read<PackInstallRepository>(),
+    installs: installs,
     integrity: integrity,
   );
   dependencies.provideListenable<RecitationRepository>(recitations);
-  final downloads = dependencies.tryRead<DownloadService>();
   final settings = dependencies.tryRead<DownloadSettingsRepository>();
-  if (downloads == null || settings == null) return;
+  if (settings == null) return;
+  dependencies.provideListenable<ChosenRecitationRepository>(
+    LocalChosenRecitationRepository(
+      recitations: recitations,
+      catalogue: catalogue,
+      installs: installs,
+      settings: settings,
+    ),
+  );
+  final downloads = dependencies.tryRead<DownloadService>();
+  if (downloads == null) return;
   dependencies.provideListenable<RecitationDownloadRepository>(
     recitationDownloadRepository(
       recitations: recitations,
@@ -56,17 +78,23 @@ void provideRecitations(Dependencies dependencies) {
 /// The catalogue at [address] on the device's services: `https` only, its
 /// last accepted copy under application support, and a catalogue whose
 /// signature was not checked accepted outside release builds (D-108).
-/// Nothing touches a plugin until [RemoteCatalogueRepository.refresh].
-RemoteCatalogueRepository catalogueRepository(Uri address) =>
-    RemoteCatalogueRepository(
-      address: address,
-      service: const CatalogueService(),
-      openStore: () async =>
-          CatalogueStore('${await applicationSupportPath()}/catalogue'),
-      verifier: Ed25519ManifestVerifier(manifestPublicKeys),
-      policy: UrlPolicy.httpsOnly,
-      acceptUnchecked: !kReleaseMode,
-    );
+/// Nothing touches a plugin until [RemoteCatalogueRepository.refresh]. A test
+/// gives its own [service], [keys] and [acceptUnchecked] to build it as a
+/// release build does.
+RemoteCatalogueRepository catalogueRepository(
+  Uri address, {
+  CatalogueService service = const CatalogueService(),
+  List<List<int>> keys = manifestPublicKeys,
+  bool acceptUnchecked = !kReleaseMode,
+}) => RemoteCatalogueRepository(
+  address: address,
+  service: service,
+  openStore: () async =>
+      CatalogueStore('${await applicationSupportPath()}/catalogue'),
+  verifier: Ed25519ManifestVerifier(keys),
+  policy: UrlPolicy.httpsOnly,
+  acceptUnchecked: acceptUnchecked,
+);
 
 /// The recitations [catalogue] lists, played from the recitation packs
 /// [installs] holds, each verified once per session and reported to

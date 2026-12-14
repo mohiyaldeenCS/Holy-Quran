@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:holyquran/domain/models/catalogue_entry.dart';
 import 'package:holyquran/domain/models/playback_range.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/domain/models/recitation.dart';
@@ -9,6 +10,7 @@ import 'package:holyquran/ui/core/widgets/button.dart';
 import 'package:holyquran/ui/features/listen/view_models/controls/play_options_view_model.dart';
 import 'package:holyquran/ui/features/listen/views/controls/play_options_sheet.dart';
 
+import '../../../../../testing/fakes/fake_chosen_recitation_repository.dart';
 import '../../../../../testing/fakes/fake_player_repository.dart';
 import 'controls_harness.dart';
 
@@ -25,13 +27,32 @@ void main() {
 
   PlayOptionsViewModel viewModel(
     FakePlayerRepository player,
-    QuranAddress address,
-  ) => PlayOptionsViewModel(
+    QuranAddress address, {
+    FakeChosenRecitationRepository? chosen,
+  }) => PlayOptionsViewModel(
     address: address,
     player: player,
     builder: builder,
     index: index,
+    chosen: chosen,
   );
+
+  /// The app's current recitation, of another id than the plans'.
+  final current = CatalogueRecitation(
+    recitation: Recitation(
+      id: 'synthetic-current',
+      reciter: 'Synthetic current reciter',
+      riwaya: 'hafs',
+      style: 'Synthetic style',
+      unit: RecitationUnit.ayah,
+      hasWordTiming: false,
+      rightsComplete: true,
+    ),
+    qualities: const [64],
+    packId: 'synthetic-current-pack',
+  );
+  FakeChosenRecitationRepository chosen() =>
+      FakeChosenRecitationRepository(recitations: [current]);
 
   group('PlayOptionsViewModel', () {
     test('offers the five ends of AU-03 in order', () {
@@ -124,6 +145,65 @@ void main() {
       expect(viewModel(player, at(1, 5)).options, isEmpty);
       expect(viewModel(player, at(4, 1)).options, isEmpty);
       expect(viewModel(player, QuranAddress('warsh', 1, 1)).options, isEmpty);
+    });
+  });
+
+  group('with the app\'s current recitation (D-224)', () {
+    test('before any plan, offers the five ends and plays with it', () async {
+      final player = playerAt(null);
+      final vm = viewModel(player, at(1, 2), chosen: chosen());
+
+      expect(vm.options, AyahToolEnd.values);
+      expect(await vm.play(AyahToolEnd.surah), isTrue);
+
+      final plan = player.state.plan!;
+      expect(plan.recitation, current.recitation);
+      expect((plan.range as FromAyahTool).until, AyahToolEnd.surah);
+      expect(plan.repeat, RepeatMode.once);
+      expect(plan.silence, Duration.zero);
+    });
+
+    test('with a plan, plays with it and keeps the plan\'s repeat and '
+        'silence', () async {
+      final player = playerAt(
+        planOf(
+          builder,
+          WholeSurah(3),
+          repeat: RepeatMode(RepeatUnit.ayah, 2),
+          silence: const Duration(seconds: 3),
+        ),
+      );
+      final vm = viewModel(player, at(1, 2), chosen: chosen());
+
+      expect(await vm.play(AyahToolEnd.page), isTrue);
+
+      final plan = player.state.plan!;
+      expect(plan.recitation, current.recitation);
+      expect(plan.repeat, RepeatMode(RepeatUnit.ayah, 2));
+      expect(plan.silence, const Duration(seconds: 3));
+    });
+
+    testWidgets('the sheet offers the ends of AU-03 before any plan', (
+      tester,
+    ) async {
+      final player = playerAt(null);
+      final app = ControlsApp(
+        player: player,
+        builder: builder,
+        index: index,
+        chosen: chosen(),
+      );
+      await app.open(tester, Routes.playOptionsSheet(at(1, 2)));
+
+      expect(
+        tester.widgetList<Button>(find.byType(Button)).map((b) => b.label),
+        [...allLabels, l10n.addToQueue],
+      );
+      await tester.tap(find.text(l10n.playToSurahEnd));
+      await tester.pumpAndSettle();
+
+      expect(player.state.plan!.recitation, current.recitation);
+      expect(app.sheetOpen, isFalse);
     });
   });
 

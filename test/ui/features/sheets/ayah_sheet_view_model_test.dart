@@ -31,6 +31,7 @@ void main() {
       notes: notes ? world.notes : null,
       player: player ? world.player : null,
       integrity: world.integrity,
+      chosen: world.chosen,
     );
     addTearDown(model.dispose);
     return model;
@@ -312,6 +313,21 @@ void main() {
 
       world.player.state = PlayerState.idle;
       expect(model.canPlay, isFalse);
+      expect(heard, 1);
+    });
+
+    sheetsTest('is offered before a plan once a recitation is current, and '
+        'heard when one comes (D-224)', (tester, world) async {
+      world.player = FakePlayerRepository();
+      final model = open(world, 1, 2);
+      await waitUntil(tester, () => model.loaded);
+      expect(model.canPlay, isFalse);
+      var heard = 0;
+      model.addListener(() => heard++);
+
+      world.chosen.recitations = [currentRecitation()];
+
+      expect(model.canPlay, isTrue);
       expect(heard, 1);
     });
 

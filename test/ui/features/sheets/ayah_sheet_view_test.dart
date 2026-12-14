@@ -441,6 +441,23 @@ void main() {
       expect(_button(sheetsL10n.contextPlayFromAyah), findsNothing);
     });
 
+    sheetsTest('is shown before any plan when a recitation is current, and '
+        'plays with it (D-224)', (tester, world) async {
+      world.player = FakePlayerRepository();
+      world.chosen.recitations = [currentRecitation()];
+      await _open(tester, world, ayah: world.ayah(1, 3));
+
+      await tester.ensureVisible(_button(sheetsL10n.contextPlayFromAyah));
+      await tester.tap(_button(sheetsL10n.contextPlayFromAyah));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(Button, sheetsL10n.playOnlyAyah));
+      await tester.pumpAndSettle();
+
+      final plan = world.player.state.plan!;
+      expect(plan.recitation, currentRecitation().recitation);
+      expect((plan.range as FromAyahTool).ayah, world.ayah(1, 3));
+    });
+
     sheetsTest('appears once a plan is played, while the sheet is open', (
       tester,
       world,

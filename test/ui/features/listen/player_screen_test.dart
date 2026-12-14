@@ -3,6 +3,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:holyquran/domain/models/catalogue_entry.dart';
 import 'package:holyquran/domain/models/playback_plan.dart';
 import 'package:holyquran/domain/models/playback_range.dart';
 import 'package:holyquran/domain/models/playback_segment.dart';
@@ -20,11 +21,15 @@ import 'package:holyquran/ui/core/widgets/icon_paths.g.dart';
 import 'package:holyquran/ui/core/widgets/mini_player.dart';
 import 'package:holyquran/ui/core/widgets/player_panel.dart';
 import 'package:holyquran/ui/core/widgets/progress_bar.dart';
+import 'package:holyquran/ui/core/widgets/surah_list_item.dart';
+import 'package:holyquran/ui/features/listen/view_models/listen_surahs_view_model.dart';
 import 'package:holyquran/ui/features/listen/view_models/player_view_model.dart';
 import 'package:holyquran/ui/features/listen/views/player_screen.dart';
 
+import '../../../../testing/fakes/fake_chosen_recitation_repository.dart';
 import '../../../../testing/fakes/fake_player_repository.dart';
 import '../../../../testing/fakes/fake_quran_index_repository.dart';
+import 'controls/controls_harness.dart' show syntheticBuilder;
 
 final _l10n = lookupAppLocalizations(const Locale('ar'));
 
@@ -85,13 +90,18 @@ const _sheets = [
   Routes.silenceSheet,
 ];
 
-GoRouter _router(PlayerViewModel? viewModel, List<String> sheets) => GoRouter(
+GoRouter _router(
+  PlayerViewModel? viewModel,
+  List<String> sheets, {
+  ListenSurahsViewModel? surahs,
+}) => GoRouter(
   initialLocation: Routes.listen,
   routes: [
     GoRoute(
       path: Routes.listen,
-      builder: (context, state) =>
-          Scaffold(body: PlayerScreen(viewModel: viewModel)),
+      builder: (context, state) => Scaffold(
+        body: PlayerScreen(viewModel: viewModel, surahs: surahs),
+      ),
       routes: [
         GoRoute(
           path: RoutePaths.recitations,
@@ -114,12 +124,13 @@ Future<GoRouter> _pump(
   double textScale = 1,
   Size size = const Size(390, 844),
   List<String> sheets = _sheets,
+  ListenSurahsViewModel? surahs,
 }) async {
   tester.view
     ..physicalSize = size
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final router = _router(viewModel, sheets);
+  final router = _router(viewModel, sheets, surahs: surahs);
   addTearDown(router.dispose);
   await tester.pumpWidget(
     MaterialApp.router(
@@ -153,6 +164,41 @@ Future<GoRouter> _pump(
   return (player: player, viewModel: viewModel);
 }
 
+/// The app's current recitation, which no plan names.
+final _current = CatalogueRecitation(
+  recitation: Recitation(
+    id: 'synthetic-current',
+    reciter: 'Synthetic current reciter',
+    riwaya: 'hafs',
+    style: 'Synthetic current style',
+    unit: RecitationUnit.ayah,
+    hasWordTiming: false,
+    rightsComplete: true,
+  ),
+  qualities: const [64],
+  packId: 'synthetic-current-pack',
+);
+
+({
+  FakePlayerRepository player,
+  PlayerViewModel viewModel,
+  ListenSurahsViewModel surahs,
+  FakeChosenRecitationRepository chosen,
+})
+_listen([PlayerState state = PlayerState.idle]) {
+  final (:player, :viewModel) = _player(state);
+  final index = FakeQuranIndexRepository.synthetic();
+  final chosen = FakeChosenRecitationRepository(recitations: [_current]);
+  final surahs = ListenSurahsViewModel(
+    player: player,
+    builder: syntheticBuilder(index),
+    index: index,
+    chosen: chosen,
+  );
+  addTearDown(surahs.dispose);
+  return (player: player, viewModel: viewModel, surahs: surahs, chosen: chosen);
+}
+
 Finder _button(IconName icon) => find.byWidgetPredicate(
   (widget) => widget is PlayerButton && widget.icon == icon,
 );
@@ -169,6 +215,92 @@ void main() {
     expect(find.byType(ds.IconButton), findsNothing);
     expect(find.text(_l10n.playerChange), findsOneWidget);
     expect(find.byType(PlayerPanel), findsNothing);
+  });
+
+  group('the surahs (D-224)', () {
+    testWidgets('before any plan, the card names the current recitation and '
+        'the surahs are listed', (tester) async {
+      final (:viewModel, :surahs, player: _, chosen: _) = _listen();
+      await _pump(tester, viewModel, surahs: surahs);
+
+      expect(find.text(_current.recitation.reciter), findsOneWidget);
+      expect(find.text(_current.recitation.style), findsOneWidget);
+      expect(find.byType(SurahListItem), findsNWidgets(3));
+      expect(find.byType(PlayerPanel), findsNothing);
+    });
+
+    testWidgets('a tap on a surah plays it whole with the current recitation '
+        'and runs on (AU-04)', (tester) async {
+      final (:player, :viewModel, :surahs, chosen: _) = _listen();
+      await _pump(tester, viewModel, surahs: surahs);
+
+      await tester.tap(find.byType(SurahListItem).at(1));
+      await tester.pumpAndSettle();
+
+      final plan = player.state.plan!;
+      expect(plan.recitation, _current.recitation);
+      expect((plan.range as WholeSurah).surah, 2);
+      expect(plan.continuesToNextSurah, isTrue);
+      expect(find.byType(PlayerPanel), findsOneWidget);
+    });
+
+    testWidgets('a loaded plan keeps its recitation on the card, and its '
+        'repeat and silence for the surah played', (tester) async {
+      final (:player, :viewModel, :surahs, chosen: _) = _listen(
+        _playing(
+          plan: _plan(
+            repeat: RepeatMode(RepeatUnit.ayah, 2),
+            silence: const Duration(seconds: 3),
+          ),
+        ),
+      );
+      await _pump(tester, viewModel, surahs: surahs);
+      expect(find.text(_recitation.reciter), findsOneWidget);
+      expect(find.text(_current.recitation.reciter), findsNothing);
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SurahListItem).first);
+      await tester.pumpAndSettle();
+
+      final plan = player.state.plan!;
+      expect(plan.recitation, _current.recitation);
+      expect(plan.repeat, RepeatMode(RepeatUnit.ayah, 2));
+      expect(plan.silence, const Duration(seconds: 3));
+    });
+
+    testWidgets('the panel stays at the foot of the first screen, the surahs '
+        'after it', (tester) async {
+      final (:viewModel, :surahs, player: _, chosen: _) = _listen(_playing());
+      await _pump(tester, viewModel, surahs: surahs);
+
+      expect(
+        tester.getBottomLeft(find.byType(PlayerPanel)).dy,
+        moreOrLessEquals(844),
+      );
+      expect(find.byType(SurahListItem).hitTestable(), findsNothing);
+    });
+
+    testWidgets('asks for the catalogue when it lists no recitation, and lists '
+        'no surah until one comes', (tester) async {
+      final (:viewModel, :surahs, :chosen, player: _) = _listen();
+      chosen.recitations = const [];
+      final empty = ListenSurahsViewModel(
+        player: FakePlayerRepository(),
+        builder: syntheticBuilder(FakeQuranIndexRepository.synthetic()),
+        index: FakeQuranIndexRepository.synthetic(),
+        chosen: chosen,
+      );
+      addTearDown(empty.dispose);
+      await _pump(tester, viewModel, surahs: empty);
+
+      expect(chosen.calls, [('refresh', null)]);
+      expect(find.byType(SurahListItem), findsNothing);
+
+      chosen.recitations = [_current];
+      await tester.pump();
+      expect(find.byType(SurahListItem), findsNWidgets(3));
+    });
   });
 
   testWidgets('with a player, the queue button opens the queue', (
