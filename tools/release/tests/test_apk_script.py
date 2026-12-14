@@ -17,7 +17,7 @@ import apk_support as support  # noqa: E402
 
 ROOT = HERE.parents[2]
 SCRIPT = ROOT / "tools" / "release" / "apk.sh"
-TWO = ["holyquran-0.1.0.apk", "holyquran-0.1.0.apk.sha256"]
+TWO = ["holyquran-0.1.0.apk", "holyquran-0.1.0.apk.sha256", "holyquran-0.1.0.size.json"]
 
 
 class ScriptTest(unittest.TestCase):
@@ -45,7 +45,7 @@ class ScriptTest(unittest.TestCase):
         self.assertFalse((self.dry / "app" / "assets" / "packs").exists())
         self.assertEqual(list(self.tmp.iterdir()), [])
 
-    def test_the_dry_run_leaves_exactly_the_apk_and_its_checksum(self):
+    def test_the_dry_run_leaves_exactly_the_apk_its_checksum_and_its_size_file(self):
         done = self.run_script(str(self.out))
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(sorted(p.name for p in self.out.iterdir()), TWO)
@@ -56,7 +56,7 @@ class ScriptTest(unittest.TestCase):
     def test_the_steps_ran_and_the_checkout_is_put_back(self):
         done = self.run_script(str(self.out))
         self.assertEqual(done.returncode, 0, done.stderr)
-        for step in ("2/10 reading the pin", "5/10 assembling", "6/10 placing", "9/10 checking"):
+        for step in ("2/11 reading the pin", "5/11 assembling", "6/11 placing", "9/11 checking", "10/11 NF-06"):
             self.assertIn(step, done.stdout)
         self.assert_checkout_untouched()
 
@@ -79,7 +79,7 @@ class ScriptTest(unittest.TestCase):
         support.write_pin(pin, document)
         done = self.run_script(str(self.out))
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(sorted(p.name for p in self.out.iterdir()), ["holyquran-1.2.3.apk", "holyquran-1.2.3.apk.sha256"])
+        self.assertEqual(sorted(p.name for p in self.out.iterdir()), ["holyquran-1.2.3.apk", "holyquran-1.2.3.apk.sha256", "holyquran-1.2.3.size.json"])
 
     def test_a_bad_apk_version_or_build_number_stops_before_anything_is_built(self):
         for key, value in (("apk_version", "1.0"), ("apk_build_number", 0)):
@@ -94,6 +94,39 @@ class ScriptTest(unittest.TestCase):
                 self.assertIn(key, done.stderr)
                 self.assertEqual(list(self.out.iterdir()), [])
                 self.assert_checkout_untouched()
+
+    def test_the_size_file_holds_the_figures_and_their_targets(self):
+        self.assertEqual(self.run_script(str(self.out)).returncode, 0)
+        report = json.loads((self.out / TWO[2]).read_text())
+        apk = (self.dry / "app.apk").stat().st_size
+        self.assertEqual(report["apk"], {"bytes": apk, "target_bytes": 100000, "over_target": False})
+        self.assertEqual(report["base_download"]["bytes"], apk + 1100 + 2060)
+        self.assertIn("estimate", report["per_abi_estimate"]["note"])
+
+    def test_the_sizes_are_printed(self):
+        done = self.run_script(str(self.out))
+        self.assertIn("the base download", done.stdout)
+
+    def test_an_apk_over_its_target_warns_and_the_release_still_publishes(self):
+        (self.dry / "size_targets.json").write_text('{"apk_bytes": 1, "base_download_bytes": 100000}')
+        done = self.run_script(str(self.out))
+        self.assertEqual(done.returncode, 0)
+        self.assertIn("WARNING", done.stdout)
+        self.assertIn("NF-06", done.stdout)
+        report = json.loads((self.out / TWO[2]).read_text())
+        self.assertTrue(report["apk"]["over_target"])
+        self.assertEqual(sorted(p.name for p in self.out.iterdir()), sorted(TWO))
+        self.assert_checkout_untouched()
+
+    def test_a_catalogue_the_size_check_cannot_read_still_publishes_without_the_base_download(self):
+        (self.dry / "catalogue.json").write_text("{}")
+        done = self.run_script(str(self.out))
+        self.assertEqual(done.returncode, 0)
+        self.assertIn("WARNING", done.stdout)
+        report = json.loads((self.out / TWO[2]).read_text())
+        self.assertIsNone(report["base_download"])
+        self.assertTrue(report["base_download_error"])
+        self.assertEqual(sorted(p.name for p in self.out.iterdir()), sorted(TWO))
 
     def test_the_committed_pin_holds_the_apk_version_and_build_number(self):
         document = json.loads((ROOT / "tools/release/base_pack.json").read_text())
