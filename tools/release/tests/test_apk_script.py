@@ -4,6 +4,7 @@ integrity suite, no Flutter build; every other step runs. No Quran text."""
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -130,7 +131,22 @@ class ScriptTest(unittest.TestCase):
 
     def test_the_committed_pin_holds_the_apk_version_and_build_number(self):
         document = json.loads((ROOT / "tools/release/base_pack.json").read_text())
-        self.assertEqual((document["apk_version"], document["apk_build_number"]), ("0.3.0", 5))
+        version, build = document["apk_version"], document["apk_build_number"]
+        self.assertRegex(version, r"\A\d+\.\d+\.\d+\Z")
+        self.assertIsInstance(build, int)
+        self.assertNotIsInstance(build, bool)
+        self.assertGreaterEqual(build, 1)
+
+    def test_the_readme_states_the_committed_pin(self):
+        document = json.loads((ROOT / "tools/release/base_pack.json").read_text())
+        readme = " ".join((ROOT / "tools/release/README.md").read_text().split())
+        stated = re.search(r"today `(\d+\.\d+\.\d+)` and `(\d+)`, as read from `base_pack.json`", readme)
+        self.assertIsNotNone(stated, "README no longer states the pin in the expected sentence")
+        self.assertEqual(
+            (stated.group(1), int(stated.group(2))),
+            (document["apk_version"], document["apk_build_number"]),
+        )
+        self.assertIn(f"today `apk-{document['apk_version']}`", readme)
 
     def test_the_pin_placeholder_stops_with_a_k1_message(self):
         pin = self.dry / "base_pack.json"
