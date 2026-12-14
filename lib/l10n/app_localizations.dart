@@ -2176,6 +2176,12 @@ abstract class AppLocalizations {
   /// **'التكرار {current} من {total}'**
   String repeatCounter(String current, String total);
 
+  /// The hearing number shown while the repeat has no end, so there is no total (AU-09). Wording fixed by the owner's delegate in D-252.
+  ///
+  /// In ar, this message translates to:
+  /// **'التكرار {current}'**
+  String repeatCounterUnlimited(String current);
+
   /// Lead, 2026-10-28, D-128 (5)
   ///
   /// In ar, this message translates to:

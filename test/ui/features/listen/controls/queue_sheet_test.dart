@@ -171,6 +171,30 @@ void main() {
       expect(find.bySemanticsLabel(l10n.resourceDelete), findsNWidgets(2));
     });
 
+    testWidgets('says the queue is empty, and only then (AU-17)', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final player = queued([surah2]);
+        final app = ControlsApp(player: player, builder: builder, index: index);
+        await app.open(tester, Routes.queueSheet);
+        expect(find.text(l10n.queueEmpty), findsNothing);
+
+        await tester.tap(find.byType(IconButton));
+        await tester.pumpAndSettle();
+
+        expect(player.state.queue, isEmpty);
+        expect(find.text(l10n.queueEmpty), findsOneWidget);
+        expect(
+          tester.getSemantics(find.text(l10n.queueEmpty)),
+          isSemantics(label: l10n.queueEmpty, isLiveRegion: true),
+        );
+      } finally {
+        semantics.dispose();
+      }
+    });
+
     testWidgets('stops listening to the player once closed', (tester) async {
       final player = queued([surah2, juz1]);
       final app = ControlsApp(player: player, builder: builder, index: index);
