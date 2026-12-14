@@ -10,6 +10,9 @@ enum PackRowAlert {
   /// A file of the last install job did not arrive.
   connection,
 
+  /// The last rollback of the pack did not happen (`OF-06`).
+  rollbackFailed,
+
   /// The job is stopped because the device lacks the space for it.
   lowSpace,
 }
@@ -21,6 +24,7 @@ final class PackRowState {
     this.resource, {
     required this.integrityFailed,
     this.previousVersion,
+    this.rollbackFailed = false,
   });
 
   final Resource resource;
@@ -29,6 +33,9 @@ final class PackRowState {
   /// The version kept on the device beside the installed one; null when
   /// there is none (`OF-06`).
   final int? previousVersion;
+
+  /// The user's last rollback of this pack failed.
+  final bool rollbackFailed;
 
   CatalogueEntry get entry => resource.entry;
 
@@ -68,13 +75,19 @@ final class PackRowState {
   /// The catalogue has a newer version than the installed one (`OF-06`).
   bool get canUpdate => state is ResourceUpdateAvailable;
 
-  /// A kept previous version can come back, while no job runs (`OF-06`).
-  bool get canRollback =>
-      previousVersion != null &&
-      (state is ResourceDownloaded || state is ResourceUpdateAvailable);
+  /// An older version kept on the device can come back, while no job runs
+  /// (`OF-06`). A kept version that is newer than the installed one is what
+  /// a rollback left behind: the update brings it back.
+  bool get canRollback => switch ((state, previousVersion)) {
+    (ResourceDownloaded(:final version), final previous?) => previous < version,
+    (ResourceUpdateAvailable(:final installedVersion), final previous?) =>
+      previous < installedVersion,
+    _ => false,
+  };
 
   PackRowAlert? get alert {
     if (integrityFailed) return PackRowAlert.integrity;
+    if (rollbackFailed) return PackRowAlert.rollbackFailed;
     if (state case ResourceDownloading(job: InstallStoppedLowSpace())) {
       return PackRowAlert.lowSpace;
     }

@@ -910,6 +910,139 @@ void main() {
       expect(exists('packs/$_text/1'), isFalse);
     });
 
+    group('an update after a rollback', () {
+      Future<LocalPackInstallRepository> rolledBack({
+        void Function(String packId)? onPackChanged,
+      }) async {
+        final repository = await started(onPackChanged: onPackChanged);
+        await install(repository, _text, 1);
+        await install(repository, _text, 2);
+        expect(
+          await repository.rollback(_text),
+          installedAs(_text, 1, previous: 2),
+        );
+        return repository;
+      }
+
+      test('rolls forward to the kept version without a download', () async {
+        final changed = <String>[];
+        final repository = await rolledBack(onPackChanged: changed.add);
+        changed.clear();
+        final requests = server.requests.length;
+
+        expect(
+          await install(repository, _text, 2),
+          installedAs(_text, 2, previous: 1),
+        );
+
+        expect(server.requests, hasLength(requests));
+        expect(repository.jobs, isEmpty);
+        expect(
+          [
+            for (final p in repository.installed)
+              (p.version, p.previousVersion),
+          ],
+          [(2, 1)],
+        );
+        expect(changed, [_text]);
+        await expectServedBytes(_text, 2);
+        expect(exists('packs/$_text/1'), isTrue);
+      });
+
+      test('can be followed by another rollback and another update', () async {
+        final repository = await rolledBack();
+        await install(repository, _text, 2);
+        expect(
+          await repository.rollback(_text),
+          installedAs(_text, 1, previous: 2),
+        );
+        expect(
+          await install(repository, _text, 2),
+          installedAs(_text, 2, previous: 1),
+        );
+      });
+
+      test(
+        'refuses a kept copy that is not the one the catalogue lists',
+        () async {
+          final repository = await rolledBack();
+          final request = await requestFor(_text, 2, manifestSha256: 'f' * 64);
+
+          expect(
+            await repository.install(request),
+            failedWith(isA<AlreadyInstalled>()),
+          );
+          expect(
+            [
+              for (final p in repository.installed)
+                (p.version, p.previousVersion),
+            ],
+            [(1, 2)],
+          );
+        },
+      );
+
+      test('refuses a kept copy that no longer verifies, and stays on the '
+          'active version', () async {
+        final repository = await rolledBack();
+        final file = File('${support.path}/packs/$_text/2/$textFileName');
+        await file.writeAsBytes([...await file.readAsBytes(), 1]);
+
+        expect(
+          await install(repository, _text, 2),
+          failedWith(isA<VerificationFailed>()),
+        );
+        expect(
+          [
+            for (final p in repository.installed)
+              (p.version, p.previousVersion),
+          ],
+          [(1, 2)],
+        );
+      });
+
+      test('refuses a kept copy whose signature was not checked in a '
+          'release build', () async {
+        await rolledBack();
+        final release = await started(acceptUnchecked: false);
+
+        expect(
+          await install(release, _text, 2),
+          failedWith(isA<SignatureNotChecked>()),
+        );
+        expect(
+          [for (final p in release.installed) (p.version, p.previousVersion)],
+          [(1, 2)],
+        );
+      });
+
+      test('fetches the newer version when its files are gone', () async {
+        final repository = await rolledBack();
+        await Directory('${support.path}/packs/$_text/2')
+            .delete(recursive: true);
+
+        expect(
+          await install(repository, _text, 2),
+          installedAs(_text, 2, previous: 1),
+        );
+        await expectServedBytes(_text, 2);
+      });
+
+      test('is refused while a job for the pack runs', () async {
+        final repository = await rolledBack();
+        downloads.gates[textFileName] = Completer();
+        final installing = install(repository, _text, 3);
+        await downloads.reached.stream.first;
+
+        expect(
+          await install(repository, _text, 2),
+          failedWith(isA<AlreadyQueued>()),
+        );
+        downloads.gates[textFileName]!.complete();
+        await installing;
+      });
+    });
+
     test(
       'delete leaves other packs and every other folder untouched',
       () async {

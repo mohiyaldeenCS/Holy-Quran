@@ -774,6 +774,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get resourceRollbackConfirmAction => 'رجوع';
 
   @override
+  String get resourceRollbackFailed => 'تعذّر الرجوع إلى الإصدار السابق';
+
+  @override
   String get resourceStop => 'إيقاف';
 
   @override

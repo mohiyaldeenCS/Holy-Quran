@@ -30,7 +30,9 @@ abstract interface class PackInstallRepository implements Listenable {
   /// The queue in order, the running job first, then the jobs that failed.
   List<InstallJob> get jobs;
 
-  /// Queues [request] and completes when it is installed or has failed.
+  /// Queues [request] and completes when it is installed or has failed. A
+  /// newer version kept beside the active one after a rollback is not
+  /// fetched again: it is verified and made active at once (`OF-06`).
   Future<Result<InstalledPack>> install(InstallRequest request);
 
   Future<void> pause(String packId);
@@ -164,18 +166,30 @@ final class LocalPackInstallRepository extends ChangeNotifier
       if (!_policy.allows(url)) return Failure(UrlNotAllowed(id, url));
     }
     if (await _unavailable() case final failure?) return Failure(failure);
-    if (_installed.any(
-      (pack) =>
-          pack.id == id &&
-          (pack.version == request.version ||
-              pack.previousVersion == request.version),
-    )) {
+    final installed = _installed.where((pack) => pack.id == id).firstOrNull;
+    // After a rollback the newer version is the kept one: it comes back by
+    // swapping the two when its files are still on the device, and is
+    // fetched like any other when they are not.
+    final newerKept =
+        installed != null &&
+        installed.previousVersion == request.version &&
+        request.version > installed.version;
+    if (installed != null &&
+        (installed.version == request.version ||
+            installed.previousVersion == request.version && !newerKept)) {
       return Failure(AlreadyInstalled(id, request.version));
     }
+    final keptOnDevice =
+        newerKept &&
+        await _files.sizeOf(
+              '${_store!.versionPath(id, request.version)}/$_manifest',
+            ) !=
+            null;
     if (_jobOf(id) != null || _changing.contains(id)) {
       return Failure(AlreadyQueued(id));
     }
     _failed.remove(id);
+    if (keptOnDevice) return _rollForward(request);
     final job = _Job(request);
     _queue.add(job);
     _notify();
@@ -252,27 +266,66 @@ final class LocalPackInstallRepository extends ChangeNotifier
       return Failure(AlreadyQueued(packId));
     }
     try {
-      switch (await _store!.rollback(packId)) {
-        case Failure(:final error):
-          return Failure(error);
-        case Ok(:final value):
-          await _reloadAfterChange(packId);
-          return switch (_installed
-              .where((pack) => pack.id == packId)
-              .firstOrNull) {
-            final pack? => Ok(pack),
-            null => Failure(
-              StoreFailed(
-                packId,
-                'manifest of version ${value.active} not readable',
-              ),
-            ),
-          };
-      }
+      return await _swapVersions(packId);
     } on Exception catch (e) {
       return Failure(StoreFailed(packId, '$e'));
     } finally {
       _changing.remove(packId);
+    }
+  }
+
+  /// Makes the kept newer version the active one again, after checking that
+  /// it is the catalogue's and that it still verifies.
+  Future<Result<InstalledPack>> _rollForward(InstallRequest request) async {
+    final id = request.packId;
+    if (!_changing.add(id)) return Failure(AlreadyQueued(id));
+    try {
+      final directory = _store!.versionPath(id, request.version);
+      final expected = request.manifest;
+      if (!await _matches(
+        '$directory/$_manifest',
+        expected.bytes,
+        expected.sha256,
+      )) {
+        return Failure(AlreadyInstalled(id, request.version));
+      }
+      switch (await _verifier.verify(directory)) {
+        case Ok(:final value):
+          if (!value.signatureChecked && !_acceptUnchecked) {
+            return Failure(SignatureNotChecked(id));
+          }
+        case Failure(error: final PackFailure failure):
+          return Failure(VerificationFailed(id, failure));
+        case Failure(:final error):
+          return Failure(StoreFailed(id, '$error'));
+      }
+      return await _swapVersions(id);
+    } on Exception catch (e) {
+      return Failure(StoreFailed(id, '$e'));
+    } finally {
+      _changing.remove(id);
+    }
+  }
+
+  /// Swaps the active and the kept version of [packId] and reads the packs
+  /// again; the caller holds [packId] in [_changing].
+  Future<Result<InstalledPack>> _swapVersions(String packId) async {
+    switch (await _store!.rollback(packId)) {
+      case Failure(:final error):
+        return Failure(error);
+      case Ok(:final value):
+        await _reloadAfterChange(packId);
+        return switch (_installed
+            .where((pack) => pack.id == packId)
+            .firstOrNull) {
+          final pack? => Ok(pack),
+          null => Failure(
+            StoreFailed(
+              packId,
+              'manifest of version ${value.active} not readable',
+            ),
+          ),
+        };
     }
   }
 
