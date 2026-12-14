@@ -176,13 +176,12 @@ final class HomeViewModel extends ChangeNotifier {
       final plan = _planFrom(recitation, position.address);
       if (plan == null) return;
       final first = _firstHeard(plan);
-      await player.play(plan, startAt: first);
       // A plan that starts elsewhere, as a whole surah does, has no use for
       // an offset measured in the ayah.
-      if (position.offset > Duration.zero &&
-          plan.segments.elementAt(first).address == position.address) {
-        await player.seek(position.offset);
-      }
+      final from = plan.segments.elementAt(first).address == position.address
+          ? position.offset
+          : Duration.zero;
+      await player.play(plan, startAt: first, from: from);
     } on Exception catch (error, stack) {
       FlutterError.reportError(
         FlutterErrorDetails(
