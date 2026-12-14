@@ -76,6 +76,22 @@ Catalogue _catalogue({
   ],
 );
 
+/// How many times this process holds the file at [path] open; Linux only.
+int _openHandles(String path) {
+  final target = File(path).resolveSymbolicLinksSync();
+  var count = 0;
+  for (final fd in Directory('/proc/self/fd').listSync(followLinks: false)) {
+    try {
+      if (Link(fd.path).targetSync() == target) count++;
+    } on FileSystemException {
+      // The descriptor of the listing itself is closed by now.
+    }
+  }
+  return count;
+}
+
+const _countsOpenFiles = 'open files are counted through /proc, on Linux';
+
 final class _Reports {
   final reports = <(String, PackIntegrity, int)>[];
   void call(String pack, PackIntegrity state, int version) =>
@@ -96,11 +112,13 @@ void main() {
     List<SegmentRow> rows = defaultSegmentRows,
     Map<String, Object?>? fields,
     String id = timingPackId,
+    int version = 1,
     int userVersion = 4,
   }) async {
     timingDirectory = await buildTimingPack(
       root,
       id: id,
+      version: version,
       rows: rows,
       fields: fields,
       userVersion: userVersion,
@@ -199,6 +217,42 @@ void main() {
       expect((pack, version), (timingPackId, 1));
       expect(state, isA<IntegrityOk>());
     });
+
+    test('opens a pack afresh that left the installed packs and came '
+        'back', () async {
+      expect(await segments(at(1, 1)), isNotEmpty);
+      final timing = installed.last;
+      installed = [installed.first];
+      expect(await segments(at(1, 1)), isEmpty);
+
+      installed = [installed.first, timing];
+      expect(await segments(at(1, 1)), isNotEmpty);
+      expect(verifies, 2);
+    });
+
+    test('closes the file of a pack that left the installed packs', () async {
+      final file = '${timingDirectory.path}/$timingFile';
+      expect(await segments(at(1, 1)), isNotEmpty);
+      expect(_openHandles(file), 1);
+
+      installed = [installed.first];
+      expect(await segments(at(1, 1)), isEmpty);
+      await pumpEventQueue();
+
+      expect(_openHandles(file), 0);
+    }, skip: Platform.isLinux ? false : _countsOpenFiles);
+
+    test('closes the file of a pack replaced by another version', () async {
+      final file = '${timingDirectory.path}/$timingFile';
+      expect(await segments(at(1, 1)), isNotEmpty);
+
+      installed = [installed.first, await installTiming(version: 2)];
+      expect(await segments(at(1, 1)), isNotEmpty);
+      await pumpEventQueue();
+
+      expect(_openHandles(file), 0);
+      expect(_openHandles('${timingDirectory.path}/$timingFile'), 1);
+    }, skip: Platform.isLinux ? false : _countsOpenFiles);
 
     test('refuses an address of another riwaya', () async {
       final result = await repository.segments(
@@ -339,6 +393,22 @@ void main() {
     test('whose file is not of user_version 4', () async {
       installed = [installed.first, await installTiming(userVersion: 3)];
       await expectFailure(isA<UnsupportedPackFormat>());
+    });
+
+    test('is checked afresh once installed again, which forgets its '
+        'failure', () async {
+      await File('${timingDirectory.path}/$timingFile')
+          .writeAsBytes([1, 2, 3], mode: FileMode.append);
+      expect(
+        await repository.segments(_recitationId, at(1, 1)),
+        isA<Failure<List<WordSegment>>>(),
+      );
+
+      installed = [installed.first, await installTiming()];
+      integrity = const IntegrityMissing();
+
+      expect(await segments(at(1, 1)), isNotEmpty);
+      expect(verifies, 2);
     });
 
     test('that integrity has already failed', () async {

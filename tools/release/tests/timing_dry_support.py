@@ -77,7 +77,7 @@ def write_text_release(folder, key):
         )
         if done.returncode != 0:
             sys.exit("the synthetic text pack was not built: %s" % done.stderr)
-        pin = {"tag": "text-hafs-kfgqpc-2", "id": "hafs-kfgqpc", "version": 2, "apk_version": "0.2.1", "apk_build_number": 4}
+        pin = {"tag": "text-hafs-kfgqpc-2", "id": "hafs-kfgqpc", "version": 2, "apk_version": "0.3.0", "apk_build_number": 5}
         names = apk_pack.asset_names(dict(pin, manifest_sha256="0" * 64))
         release = folder / "releases" / pin["tag"]
         release.mkdir(parents=True)

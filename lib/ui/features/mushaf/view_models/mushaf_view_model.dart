@@ -11,6 +11,7 @@ import 'package:holyquran/data/repositories/player_repository.dart';
 import 'package:holyquran/data/repositories/quran_index_repository.dart';
 import 'package:holyquran/data/repositories/quran_text_repository.dart';
 import 'package:holyquran/data/repositories/reading_position_repository.dart';
+import 'package:holyquran/data/repositories/spoken_range_repository.dart';
 import 'package:holyquran/domain/models/edition_map.dart';
 import 'package:holyquran/domain/models/level_policy.dart';
 import 'package:holyquran/domain/models/pack_text.dart';
@@ -82,6 +83,7 @@ final class MushafViewModel extends ChangeNotifier {
     CategoryRepository? categories,
     KeepAwakeRepository? keepAwake,
     PlayerRepository? player,
+    SpokenRangeRepository? spokenRange,
     this.tools = AyahTools.none,
   }) : _settings = settings,
        _keepAwake = ReaderKeepAwake(keepAwake),
@@ -89,7 +91,7 @@ final class MushafViewModel extends ChangeNotifier {
          bookmarks: bookmarks,
          categories: categories,
        ),
-       follow = RecitationFollow(player),
+       follow = RecitationFollow(player, spokenRange: spokenRange),
        _textStep = _stepOf(settings) {
     _integrity?.addListener(_onIntegrity);
     _positions?.addListener(_onPositions);

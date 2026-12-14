@@ -119,7 +119,7 @@ void main() {
     expect(slivers, hasLength(3));
     final states = [for (final s in slivers) s.highlights];
     expect(states.where((h) => h.recitedAyah != null), hasLength(1));
-    expect(states.where((h) => h.spokenWord != null), hasLength(1));
+    expect(states.where((h) => h.spokenWords != null), hasLength(1));
     expect(states.where((h) => h.selectedAyah != null), hasLength(1));
     expect(states.where((h) => h.searchMatches.isNotEmpty), hasLength(1));
     final playing = tester

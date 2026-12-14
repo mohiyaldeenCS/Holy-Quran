@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart';
 
 import 'package:holyquran/data/repositories/player_repository.dart';
+import 'package:holyquran/data/repositories/spoken_range_repository.dart';
 import 'package:holyquran/domain/models/playback_plan.dart';
 import 'package:holyquran/domain/models/playback_segment.dart';
 import 'package:holyquran/domain/models/player_state.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/domain/models/spoken_range.dart';
 
 /// Asks the reader to bring [address] into view. A new object for each ask,
 /// so that the reader tells an ask it has met from one it has not.
@@ -39,7 +41,8 @@ final class FollowRequest {
 /// address of the segment being heard, its reciter, and the actions on the
 /// player.
 final class RecitationFollow extends ChangeNotifier {
-  RecitationFollow(this._player) {
+  RecitationFollow(this._player, {SpokenRangeRepository? spokenRange})
+    : spokenRange = spokenRange ?? const _NothingSpoken() {
     final player = _player;
     if (player == null) return;
     final state = player.state;
@@ -52,6 +55,12 @@ final class RecitationFollow extends ChangeNotifier {
   }
 
   final PlayerRepository? _player;
+
+  /// The words of the recited ayah being spoken, for the reader to mark
+  /// (`SY-02`); null while none is, and always without word timing. It
+  /// notifies on its own, at each word, and not through this object, so
+  /// that only what marks the words rebuilds.
+  final ValueListenable<SpokenRange?> spokenRange;
   PlaybackPlan? _plan;
 
   // The segment the player still holds from the plan before, which says
@@ -200,4 +209,17 @@ final class RecitationFollow extends ChangeNotifier {
     _player?.removeListener(_onPlayer);
     super.dispose();
   }
+}
+
+final class _NothingSpoken implements ValueListenable<SpokenRange?> {
+  const _NothingSpoken();
+
+  @override
+  SpokenRange? get value => null;
+
+  @override
+  void addListener(VoidCallback listener) {}
+
+  @override
+  void removeListener(VoidCallback listener) {}
 }

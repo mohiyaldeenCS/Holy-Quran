@@ -13,9 +13,11 @@ import '../../testing/packs/synthetic_pack.dart';
 import '../../testing/packs/synthetic_pack_font.dart';
 import '../../testing/packs/synthetic_recitation_pack.dart';
 import '../../testing/packs/synthetic_tafsir_pack.dart';
+import '../data/timing/timing_pack_fixture.dart';
 import 'pack_integrity_suite.dart';
 import 'recitation_pack_integrity_suite.dart';
 import 'tafsir_pack_integrity_suite.dart';
+import 'timing_pack_integrity_suite.dart';
 
 // The integrity suites on synthetic packs of format 3 (D-206), each fault of
 // a format 3 pack shown to be caught by the check written for it, and the
@@ -120,6 +122,24 @@ void main() {
       )).directory.path,
       textPackDirectory: () async => textPack,
     );
+
+    defineTimingPackIntegritySuite('a synthetic timing pack over it', () async {
+      final text = RawPack.open(File('$textPack/$textFileName'));
+      final ayat = text.rows(
+        'SELECT surah, ayah, max(number) FROM word '
+        'GROUP BY surah, ayah ORDER BY surah, ayah LIMIT 3',
+      );
+      text.close();
+      final rows = <SegmentRow>[
+        for (final [surah, ayah, words] in ayat)
+          (surah! as int, ayah! as int, 1, words! as int, 0, 400),
+      ];
+      return (await buildTimingPack(
+        Directory('${root.path}/timing'),
+        rows: rows,
+        fields: timingManifestFields(ayat: rows.length, segments: rows.length),
+      )).path;
+    }, textPackDirectory: () async => textPack);
   });
 
   group('what is shown is the own span', () {

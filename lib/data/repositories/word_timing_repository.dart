@@ -76,7 +76,7 @@ final class PackWordTimingRepository implements WordTimingRepository {
 
   /// Closes the timing pack files. No call may follow.
   Future<void> close() async {
-    final opened = _opened.values.toList();
+    final opened = [..._opened.values];
     _opened.clear();
     for (final database in opened) {
       if (await database case Ok(:final value)) value.close();
@@ -121,6 +121,7 @@ final class PackWordTimingRepository implements WordTimingRepository {
     final timingId = listed?.timingPackId;
     if (listed == null || timingId == null) return const Ok(null);
     final installed = _installed();
+    _retireGone(installed);
     final timing = _find(
       [for (final pack in installed) pack.manifest],
       timingId,
@@ -141,6 +142,14 @@ final class PackWordTimingRepository implements WordTimingRepository {
       return const Ok(null);
     }
     final pack = installed.firstWhere((pack) => pack.manifest == timing);
+    // A pack that failed and was then installed again, which forgets its
+    // integrity, is opened and checked afresh.
+    if (_opened[pack.directory] case final cached?
+        when _integrityOf(timingId) is IntegrityMissing &&
+            await cached is Failure &&
+            identical(_opened[pack.directory], cached)) {
+      _retire(_opened.remove(pack.directory)!);
+    }
     final TimingPackDatabase database;
     switch (await (_opened[pack.directory] ??= _open(pack))) {
       case Ok(:final value):
@@ -153,6 +162,30 @@ final class PackWordTimingRepository implements WordTimingRepository {
     }
     return Ok(
       _Serving(database: database, packId: timingId, riwaya: timing.riwaya!),
+    );
+  }
+
+  /// Forgets and closes the files of packs no longer installed, removed or
+  /// replaced, so that a pack installed again in the same directory is
+  /// opened and checked afresh.
+  void _retireGone(List<InstalledPack> installed) {
+    final directories = {for (final pack in installed) pack.directory};
+    final gone = [
+      for (final directory in _opened.keys)
+        if (!directories.contains(directory)) directory,
+    ];
+    for (final directory in gone) {
+      _retire(_opened.remove(directory)!);
+    }
+  }
+
+  /// Closes [database] once it is open and after the reads it was already
+  /// handed to: each reads in the microtasks that follow, before any timer.
+  static void _retire(Future<Result<TimingPackDatabase>> database) {
+    unawaited(
+      database.then((result) {
+        if (result case Ok(:final value)) Timer.run(value.close);
+      }),
     );
   }
 

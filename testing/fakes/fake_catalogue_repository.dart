@@ -14,10 +14,13 @@ String syntheticHash([String digit = _hash]) => (digit * 64).substring(0, 64);
 /// The JSON of a valid synthetic catalogue (docs/PACK_CATALOGUE.md) whose
 /// URLs are under [base]: a text pack, the first-use tafsir and two
 /// recitation packs, and two recitations, the second of them without a
-/// complete rights record. Every text in it is obviously synthetic.
+/// complete rights record. With [timing] it is of format 2 and adds
+/// [syntheticTimingPackId], the timing pack of the listed recitation. Every
+/// text in it is obviously synthetic.
 Map<String, Object?> syntheticCatalogueJson({
   String base = 'https://example.invalid/synthetic/',
   int tafsirVersion = 2,
+  bool timing = false,
 }) {
   Map<String, Object?> file(String id, String name, int bytes) => {
     'name': name,
@@ -51,6 +54,7 @@ Map<String, Object?> syntheticCatalogueJson({
     String id,
     String packId, {
     required bool rightsComplete,
+    String? timingPack,
   }) => {
     'id': id,
     'reciter': 'Synthetic reciter $id',
@@ -59,12 +63,13 @@ Map<String, Object?> syntheticCatalogueJson({
     'unit': 'ayah',
     'qualities': [64, 128],
     'pack': packId,
+    if (timing) 'timing_pack': timingPack,
     'rights_complete': rightsComplete,
-    'word_timing': false,
+    'word_timing': timingPack != null,
   };
   return {
     'format': 'holyquran-catalogue',
-    'format_version': 1,
+    'format_version': timing ? 2 : 1,
     'date': '2026-10-12',
     'packs': [
       pack('synthetic-text', 'text', 1, 'text.sqlite'),
@@ -77,12 +82,14 @@ Map<String, Object?> syntheticCatalogueJson({
       ),
       pack('synthetic-recitation', 'recitation', 1, 'recitation.sqlite'),
       pack('synthetic-unlisted', 'recitation', 1, 'recitation.sqlite'),
+      if (timing) pack(syntheticTimingPackId, 'timing', 1, 'timing.sqlite'),
     ],
     'recitations': [
       recitation(
         'synthetic-listed',
         'synthetic-recitation',
         rightsComplete: true,
+        timingPack: timing ? syntheticTimingPackId : null,
       ),
       recitation(
         'synthetic-rights-pending',
@@ -93,17 +100,23 @@ Map<String, Object?> syntheticCatalogueJson({
   };
 }
 
+/// The timing pack [syntheticCatalogueJson] lists with `timing`.
+const syntheticTimingPackId = 'synthetic-recitation-timing';
+
 /// The exact bytes of [json], as a server would send them.
 Uint8List catalogueBytes(Map<String, Object?> json) =>
     utf8.encode(jsonEncode(json));
 
 /// [syntheticCatalogueJson] parsed. Throws if it does not parse.
-Catalogue syntheticCatalogue({int tafsirVersion = 2}) => switch (parseCatalogue(
-  catalogueBytes(syntheticCatalogueJson(tafsirVersion: tafsirVersion)),
-)) {
-  Ok(:final value) => value,
-  Failure(:final error) => throw StateError('$error'),
-};
+Catalogue syntheticCatalogue({int tafsirVersion = 2, bool timing = false}) =>
+    switch (parseCatalogue(
+      catalogueBytes(
+        syntheticCatalogueJson(tafsirVersion: tafsirVersion, timing: timing),
+      ),
+    )) {
+      Ok(:final value) => value,
+      Failure(:final error) => throw StateError('$error'),
+    };
 
 /// A [CatalogueRepository] in memory, for view-model tests. A test sets
 /// [catalogue], which notifies listeners, and [refreshes], the answer of
