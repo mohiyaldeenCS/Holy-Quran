@@ -30,7 +30,9 @@ abstract interface class PackInstallRepository implements Listenable {
   /// The queue in order, the running job first, then the jobs that failed.
   List<InstallJob> get jobs;
 
-  /// Queues [request] and completes when it is installed or has failed.
+  /// Queues [request] and completes when it is installed or has failed. A
+  /// newer version kept beside the active one after a rollback is not
+  /// fetched again: it is verified and made active at once (`OF-06`).
   Future<Result<InstalledPack>> install(InstallRequest request);
 
   Future<void> pause(String packId);
@@ -164,18 +166,27 @@ final class LocalPackInstallRepository extends ChangeNotifier
       if (!_policy.allows(url)) return Failure(UrlNotAllowed(id, url));
     }
     if (await _unavailable() case final failure?) return Failure(failure);
-    if (_installed.any(
-      (pack) =>
-          pack.id == id &&
-          (pack.version == request.version ||
-              pack.previousVersion == request.version),
-    )) {
-      return Failure(AlreadyInstalled(id, request.version));
+    switch (_standing(request)) {
+      case _Standing.installed:
+        return Failure(AlreadyInstalled(id, request.version));
+      case _Standing.keptNewer:
+        if (_jobOf(id) != null || _changing.contains(id)) {
+          return Failure(AlreadyQueued(id));
+        }
+        _failed.remove(id);
+        // After a rollback the newer version is the kept one: it comes back
+        // by swapping the two when its files are still on the device and
+        // pass every check, and is fetched like any other when they do not.
+        if (await _rollForward(request) case final result?) return result;
+        if (_jobOf(id) != null || _changing.contains(id)) {
+          return Failure(AlreadyQueued(id));
+        }
+      case _Standing.absent:
+        if (_jobOf(id) != null || _changing.contains(id)) {
+          return Failure(AlreadyQueued(id));
+        }
+        _failed.remove(id);
     }
-    if (_jobOf(id) != null || _changing.contains(id)) {
-      return Failure(AlreadyQueued(id));
-    }
-    _failed.remove(id);
     final job = _Job(request);
     _queue.add(job);
     _notify();
@@ -183,6 +194,19 @@ final class LocalPackInstallRepository extends ChangeNotifier
     _current?.wake();
     unawaited(_drain());
     return job.result.future;
+  }
+
+  /// How [request] stands against what is installed.
+  _Standing _standing(InstallRequest request) {
+    final installed = _installed
+        .where((pack) => pack.id == request.packId)
+        .firstOrNull;
+    if (installed == null) return _Standing.absent;
+    final kept = installed.previousVersion == request.version;
+    if (kept && request.version > installed.version) return _Standing.keptNewer;
+    return installed.version == request.version || kept
+        ? _Standing.installed
+        : _Standing.absent;
   }
 
   @override
@@ -252,27 +276,100 @@ final class LocalPackInstallRepository extends ChangeNotifier
       return Failure(AlreadyQueued(packId));
     }
     try {
-      switch (await _store!.rollback(packId)) {
-        case Failure(:final error):
-          return Failure(error);
-        case Ok(:final value):
-          await _reloadAfterChange(packId);
-          return switch (_installed
-              .where((pack) => pack.id == packId)
-              .firstOrNull) {
-            final pack? => Ok(pack),
-            null => Failure(
-              StoreFailed(
-                packId,
-                'manifest of version ${value.active} not readable',
-              ),
-            ),
-          };
-      }
+      return await _swapVersions(packId);
     } on Exception catch (e) {
       return Failure(StoreFailed(packId, '$e'));
     } finally {
       _changing.remove(packId);
+    }
+  }
+
+  /// Makes the kept newer version the active one again, after checking that
+  /// it is the catalogue's, that it fits the request and that it still
+  /// verifies. A copy that fails any of these is discarded and null is
+  /// returned, so that the caller fetches the version afresh: the row then
+  /// shows the download's own failure, not a silent one.
+  Future<Result<InstalledPack>?> _rollForward(InstallRequest request) async {
+    final id = request.packId;
+    if (!_changing.add(id)) return Failure(AlreadyQueued(id));
+    try {
+      switch (_standing(request)) {
+        case _Standing.installed:
+          return Failure(AlreadyInstalled(id, request.version));
+        case _Standing.absent:
+          return null;
+        case _Standing.keptNewer:
+          break;
+      }
+      try {
+        if (await _keptCopyIsSound(request)) {
+          final swapped = await _swapVersions(id);
+          if (swapped is Ok) return swapped;
+        }
+      } on Exception {
+        // Treated like a copy that fails its checks.
+      }
+      await _discardKept(request);
+      return null;
+    } finally {
+      _changing.remove(id);
+    }
+  }
+
+  Future<bool> _keptCopyIsSound(InstallRequest request) async {
+    final directory = _store!.versionPath(request.packId, request.version);
+    final expected = request.manifest;
+    if (!await _matches(
+      '$directory/$_manifest',
+      expected.bytes,
+      expected.sha256,
+    )) {
+      return false;
+    }
+    final PackManifest manifest;
+    switch (await _readManifest(directory)) {
+      case Ok(:final value):
+        manifest = value;
+      case Failure():
+        return false;
+    }
+    if (_requestMismatch(manifest, request) != null) return false;
+    return switch (await _verifier.verify(directory)) {
+      Ok(:final value) => value.signatureChecked || _acceptUnchecked,
+      Failure() => false,
+    };
+  }
+
+  /// Removes the kept copy so that the download can be activated. When that
+  /// fails the download still runs and ends in its own failure.
+  Future<void> _discardKept(InstallRequest request) async {
+    try {
+      await _store!.discardKept(request.packId, request.version);
+      await _reload();
+    } on Exception {
+      // The download's activation refuses the folder and fails visibly.
+    }
+  }
+
+  /// Swaps the active and the kept version of [packId] and reads the packs
+  /// again; the caller holds [packId] in [_changing].
+  Future<Result<InstalledPack>> _swapVersions(String packId) async {
+    switch (await _store!.rollback(packId)) {
+      case Failure(:final error):
+        return Failure(error);
+      case Ok(:final value):
+        await _reloadAfterChange(packId);
+        return switch (_installed
+            .where((pack) => pack.id == packId)
+            .firstOrNull) {
+          final pack? => Ok(pack),
+          null => Failure(
+            StoreFailed(
+              packId,
+              'manifest of version ${value.active} not readable',
+            ),
+          ),
+        };
     }
   }
 
@@ -398,32 +495,8 @@ final class LocalPackInstallRepository extends ChangeNotifier
       case Failure(:final error):
         return Failure(StoreFailed(id, '$error'));
     }
-    if (manifest.kind == PackKind.timing) {
-      final times = manifest.recitationPack.id;
-      if (times != request.recitationPack) {
-        return Failure(
-          VerificationFailed(
-            id,
-            PackInconsistent(
-              id,
-              'times the recitation pack $times, the catalogue has '
-              '${request.recitationPack ?? 'none'} for it',
-            ),
-          ),
-        );
-      }
-    } else if (request.recitationPack != null) {
-      return Failure(
-        VerificationFailed(
-          id,
-          PackInconsistent(id, 'is not a timing pack, as the catalogue says'),
-        ),
-      );
-    }
-    for (final file in manifest.files) {
-      if (!request.files.containsKey(file.name)) {
-        return Failure(FileUrlMissing(id, file.name));
-      }
+    if (_requestMismatch(manifest, request) case final failure?) {
+      return Failure(failure);
     }
 
     final missing = [
@@ -439,6 +512,39 @@ final class LocalPackInstallRepository extends ChangeNotifier
       }
     }
     return _verifyAndActivate(job, manifest);
+  }
+
+  /// Why [manifest] does not fit the catalogue's [request]: the timing pack
+  /// it names, or a file the request gives no URL for.
+  InstallFailure? _requestMismatch(
+    PackManifest manifest,
+    InstallRequest request,
+  ) {
+    final id = request.packId;
+    if (manifest.kind == PackKind.timing) {
+      final times = manifest.recitationPack.id;
+      if (times != request.recitationPack) {
+        return VerificationFailed(
+          id,
+          PackInconsistent(
+            id,
+            'times the recitation pack $times, the catalogue has '
+            '${request.recitationPack ?? 'none'} for it',
+          ),
+        );
+      }
+    } else if (request.recitationPack != null) {
+      return VerificationFailed(
+        id,
+        PackInconsistent(id, 'is not a timing pack, as the catalogue says'),
+      );
+    }
+    for (final file in manifest.files) {
+      if (!request.files.containsKey(file.name)) {
+        return FileUrlMissing(id, file.name);
+      }
+    }
+    return null;
   }
 
   /// The manifest in staging, matching the request; fetched once more when
@@ -792,6 +898,8 @@ final class LocalPackInstallRepository extends ChangeNotifier
     if (!_disposed) notifyListeners();
   }
 }
+
+enum _Standing { absent, installed, keptNewer }
 
 /// The running job waits for its network while [to], behind it, could run.
 final class _StepAside implements Exception {

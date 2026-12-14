@@ -69,6 +69,10 @@ final class ResourcesViewModel extends ChangeNotifier {
   /// not blamed for it; a later failure is a new object and shows.
   final _redownloadedOver = <String, PackIntegrity>{};
 
+  /// The packs whose last rollback failed; the row says so until the pack
+  /// is changed again.
+  final _rollbackFailed = <String>{};
+
   /// True when no catalogue could be fetched and none is kept.
   bool get unreachable => _unreachable && _catalogue.catalogue == null;
 
@@ -101,6 +105,7 @@ final class ResourcesViewModel extends ChangeNotifier {
   int get storageBytes => installedBytes + (_free ?? 0);
 
   void download(String packId) {
+    _forgetRollbackFailure(packId);
     if (_catalogue.catalogue?.pack(packId) case final entry?) {
       unawaited(_installs.install(entry.installRequest(wifiOnly: _wifiOnly)));
     }
@@ -115,10 +120,23 @@ final class ResourcesViewModel extends ChangeNotifier {
   void resume(String packId) => unawaited(_installs.resume(packId));
 
   /// Puts back the version kept beside the installed one (`OF-06`). A pack
-  /// that cannot be rolled back stays as it was.
-  Future<void> rollback(String packId) => _installs.rollback(packId);
+  /// that cannot be rolled back stays as it was, and its row says so.
+  Future<void> rollback(String packId) async {
+    _forgetRollbackFailure(packId);
+    final result = await _installs.rollback(packId);
+    if (_disposed) return;
+    if (result is Failure) _rollbackFailed.add(packId);
+    notifyListeners();
+  }
 
-  void delete(String packId) => unawaited(_installs.delete(packId));
+  void delete(String packId) {
+    _forgetRollbackFailure(packId);
+    unawaited(_installs.delete(packId));
+  }
+
+  void _forgetRollbackFailure(String packId) {
+    if (_rollbackFailed.remove(packId)) notifyListeners();
+  }
 
   /// Installs the catalogue's version afresh. An installed copy is deleted
   /// first only when it failed its run-time check: a copy that works stays
@@ -138,6 +156,7 @@ final class ResourcesViewModel extends ChangeNotifier {
         PackRowState(
           resource,
           integrityFailed: _installedFailed(resource.entry.id),
+          rollbackFailed: _rollbackFailed.contains(resource.entry.id),
           previousVersion: _installs.installed
               .where((pack) => pack.id == resource.entry.id)
               .firstOrNull

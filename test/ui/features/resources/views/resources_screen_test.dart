@@ -339,6 +339,43 @@ void main() {
     expect(_installs.calls, [('install', updateId)]);
   });
 
+  testWidgets('after a rollback the row offers the update, which installs', (
+    tester,
+  ) async {
+    _installs.installed = [
+      installedTafsir(updateId, version: 1, previousVersion: 2),
+    ];
+    await _pump(tester);
+    expect(_inRow(updateId, find.text(_l10n.resourceRollback)), findsNothing);
+
+    await tester.tap(_inRow(updateId, find.text(_l10n.resourceUpdate)));
+    expect(_installs.calls, [('install', updateId)]);
+  });
+
+  testWidgets('a rollback that failed says so on its row', (tester) async {
+    _installs.installed = [
+      installedTafsir(downloadedId, previousVersion: 1),
+      installedTafsir(updateId, version: 1),
+    ];
+    await _pump(tester);
+    expect(find.text(_l10n.resourceRollbackFailed), findsNothing);
+
+    await tester.tap(_inRow(downloadedId, find.text(_l10n.resourceRollback)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(_l10n.resourceRollbackConfirmAction));
+    await tester.pumpAndSettle();
+
+    expect(_installs.calls, [('rollback', downloadedId)]);
+    expect(
+      _inRow(downloadedId, find.text(_l10n.resourceRollbackFailed)),
+      findsOne,
+    );
+    expect(
+      _inRow(updateId, find.text(_l10n.resourceRollbackFailed)),
+      findsNothing,
+    );
+  });
+
   testWidgets('a kept previous version offers rollback behind a sheet', (
     tester,
   ) async {

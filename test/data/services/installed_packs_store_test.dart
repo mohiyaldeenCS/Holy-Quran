@@ -232,6 +232,81 @@ void main() {
     });
   });
 
+  group('discardKept', () {
+    test(
+      'removes the kept version, and a fresh copy can be activated',
+      () async {
+        await install(1);
+        await install(2);
+        await store.rollback(_id);
+
+        expect(await store.discardKept(_id, 2), isA<Ok<void>>());
+
+        expect(exists('packs/$_id/2'), isFalse);
+        expect(await activeJson(), {'active': 1, 'previous': null});
+        expect(await install(2), (
+          id: _id,
+          active: 2,
+          previous: 1,
+          directory: at('packs/$_id/2'),
+        ));
+      },
+    );
+
+    test('never removes the active version', () async {
+      await install(1);
+      await install(2);
+
+      expect(
+        await store.discardKept(_id, 2),
+        isA<Failure<void>>().having(
+          (f) => f.error,
+          'error',
+          isA<StoreFailed>(),
+        ),
+      );
+
+      expect(exists('packs/$_id/2'), isTrue);
+      expect(await activeJson(), {'active': 2, 'previous': 1});
+    });
+
+    test('leaves the other versions and other packs alone', () async {
+      await install(1);
+      await install(2);
+      await install(1, id: 'synthetic-b');
+      await store.rollback(_id);
+
+      await store.discardKept(_id, 3);
+      await store.discardKept('synthetic-b', 2);
+
+      expect(await activeJson(), {'active': 1, 'previous': 2});
+      expect(exists('packs/$_id/1'), isTrue);
+      expect(exists('packs/$_id/2'), isTrue);
+      expect(exists('packs/synthetic-b/1'), isTrue);
+    });
+
+    test(
+      'does nothing to a pack the store does not own, or a bad id',
+      () async {
+        await write('packs/synthetic-foreign/2/data.bin', 'synthetic');
+
+        expect(
+          await store.discardKept('synthetic-foreign', 2),
+          isA<Failure<void>>(),
+        );
+        expect(exists('packs/synthetic-foreign/2/data.bin'), isTrue);
+        expect(
+          await store.discardKept('A', 2),
+          isA<Failure<void>>().having(
+            (f) => f.error,
+            'error',
+            isA<InvalidPackId>(),
+          ),
+        );
+      },
+    );
+  });
+
   test('readAll lists the packs with an active.json, by id', () async {
     expect(await store.readAll(), isEmpty);
     await install(1, id: 'synthetic-b');

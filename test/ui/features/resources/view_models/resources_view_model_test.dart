@@ -246,6 +246,91 @@ void main() {
     expect(running.canRollback, isFalse);
   });
 
+  test('after a rollback the row offers the update, not another rollback', () {
+    installs.installed = [
+      installedTafsir(updateId, version: 1, previousVersion: 2),
+      installedTafsir(downloadedId, previousVersion: 1),
+    ];
+    final model = viewModel();
+
+    final rolledBack = rowOf(model, updateId);
+    expect(rolledBack.canUpdate, isTrue);
+    expect(rolledBack.canRollback, isFalse);
+    expect(rowOf(model, downloadedId).canRollback, isTrue);
+  });
+
+  test('the update after a rollback installs the catalogue version', () {
+    installs.installed = [
+      installedTafsir(updateId, version: 1, previousVersion: 2),
+    ];
+    viewModel().download(updateId);
+    expect(installs.calls, [('install', updateId)]);
+  });
+
+  group('a failed rollback', () {
+    test('is shown on its row, and only on its row', () async {
+      installs.installed = [
+        installedTafsir(downloadedId, previousVersion: 1),
+        installedTafsir(updateId, version: 1, previousVersion: 0),
+      ];
+      final model = viewModel();
+      var notified = 0;
+      model.addListener(() => notified++);
+
+      await model.rollback(downloadedId);
+
+      expect(rowOf(model, downloadedId).alert, PackRowAlert.rollbackFailed);
+      expect(rowOf(model, updateId).alert, isNull);
+      expect(notified, greaterThan(0));
+    });
+
+    test('is not shown when the rollback worked', () async {
+      installs
+        ..installed = [installedTafsir(downloadedId, previousVersion: 1)]
+        ..rollbacks = (id) => Ok(installedTafsir(id, version: 1));
+      final model = viewModel();
+
+      await model.rollback(downloadedId);
+
+      expect(rowOf(model, downloadedId).alert, isNull);
+    });
+
+    test('goes at the next rollback, download or delete of the pack', () async {
+      installs.installed = [installedTafsir(downloadedId, previousVersion: 1)];
+      final model = viewModel();
+
+      await model.rollback(downloadedId);
+      installs.rollbacks = (id) => Ok(installedTafsir(id, version: 1));
+      await model.rollback(downloadedId);
+      expect(rowOf(model, downloadedId).alert, isNull);
+
+      installs.rollbacks = (id) => Failure(NoPreviousVersion(id));
+      await model.rollback(downloadedId);
+      expect(rowOf(model, downloadedId).alert, PackRowAlert.rollbackFailed);
+      model.download(downloadedId);
+      expect(rowOf(model, downloadedId).alert, isNull);
+
+      await model.rollback(downloadedId);
+      model.delete(downloadedId);
+      expect(rowOf(model, downloadedId).alert, isNull);
+    });
+
+    test(
+      'a rollback that ends after the model is gone changes nothing',
+      () async {
+        final model = ResourcesViewModel(
+          catalogue: catalogue,
+          installs: installs,
+          integrity: integrity,
+          freeBytes: () async => null,
+        );
+        final pending = model.rollback(downloadedId);
+        model.dispose();
+        await pending;
+      },
+    );
+  });
+
   test('the used and the free space', () async {
     installs.installed = [
       installedTafsir(downloadedId, bytes: 700),

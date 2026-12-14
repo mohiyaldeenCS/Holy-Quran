@@ -1117,6 +1117,10 @@
   "@resourceRollbackConfirmAction": {
     "description": "Confirm button of the rollback confirmation (OF-06). Worded by the lead under D-128 (5), D-244."
   },
+  "resourceRollbackFailed": "تعذّر الرجوع إلى الإصدار السابق",
+  "@resourceRollbackFailed": {
+    "description": "Title of the alert on a pack row whose rollback to the kept previous version failed (OF-06). Same voice as connectionFailed. Source: D-266."
+  },
   "resourceStop": "إيقاف",
   "@resourceStop": {
     "description": "P1-33. The action that stops a recitation download in progress; what arrived whole stays (AU-13). Wording approved by the owner on 2026-11-04 (D-162)."
