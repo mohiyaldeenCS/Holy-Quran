@@ -1,8 +1,11 @@
+import 'package:holyquran/data/repositories/chosen_recitation_repository.dart';
 import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/data/repositories/player_repository.dart';
 import 'package:holyquran/data/repositories/recitation_repository.dart';
 import 'package:holyquran/domain/models/catalogue_entry.dart';
+import 'package:holyquran/domain/models/install_job.dart';
 import 'package:holyquran/domain/models/playback_segment.dart';
+import 'package:holyquran/domain/models/player_state.dart';
 import 'package:holyquran/utils/result.dart';
 
 /// The locator the player uses to find a segment's file (`AU-13`, `AU-14`).
@@ -12,7 +15,9 @@ import 'package:holyquran/utils/result.dart';
 /// is played, since the user downloaded it; and only when none is, the
 /// chosen quality is streamed. A recitation whose pack is not installed yet
 /// is given once to [prepare], when there is one, and looked up again once
-/// its pack is (D-224). A reciter's own basmala or isti'adha file is not
+/// its pack is (D-224); a pack that cannot be installed now throws
+/// [AudioUnavailable] with why, so that the player does not call it
+/// missing. A reciter's own basmala or isti'adha file is not
 /// served by [RecitationRepository] yet, so those segments find none.
 RecitationFileLocator recitationLocator({
   required RecitationRepository recitations,
@@ -30,8 +35,23 @@ RecitationFileLocator recitationLocator({
     source,
   );
   if (found != null || !notInstalled || prepare == null) return found;
-  if (await prepare(listed.id) is! Ok<void>) return null;
-  return (await _locate(recitations, settings, listed, source)).$1;
+  switch (await prepare(listed.id)) {
+    case Ok():
+      return (await _locate(recitations, settings, listed, source)).$1;
+    case Failure(error: RecitationNotListed()):
+      return null;
+    case Failure(:final error):
+      throw AudioUnavailable(_playerErrorOf(error));
+  }
+};
+
+/// Only a network that could not be reached is a connection error; a server
+/// that answered with another status is not (D-219).
+PlayerError _playerErrorOf(Exception failure) => switch (failure) {
+  RecitationPackNotReady(connection: true) => PlayerError.connectionFailed,
+  DownloadFailed(statusCode: null) => PlayerError.connectionFailed,
+  DownloadFailed(statusCode: 404 || 410) => PlayerError.fileMissing,
+  _ => PlayerError.playbackFailed,
 };
 
 Future<(LocatedAudio?, {bool notInstalled})> _locate(

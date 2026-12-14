@@ -18,7 +18,12 @@ class PlayOptionsSheet extends StatelessWidget {
   final PlayOptionsViewModel viewModel;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: viewModel,
+    builder: (context, _) => _sheet(context),
+  );
+
+  Widget _sheet(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final vm = viewModel;
     final options = vm.options;

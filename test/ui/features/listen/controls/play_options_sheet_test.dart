@@ -205,6 +205,52 @@ void main() {
       expect(player.state.plan!.recitation, current.recitation);
       expect(app.sheetOpen, isFalse);
     });
+
+    testWidgets('the open sheet offers the ends once the catalogue lists a '
+        'recitation', (tester) async {
+      final chosen = FakeChosenRecitationRepository();
+      final app = ControlsApp(
+        player: playerAt(null),
+        builder: builder,
+        index: index,
+        chosen: chosen,
+      );
+      await app.open(tester, Routes.playOptionsSheet(at(1, 2)));
+      expect(find.byType(Button), findsNothing);
+
+      chosen.recitations = [current];
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widgetList<Button>(find.byType(Button)).map((b) => b.label),
+        [...allLabels, l10n.addToQueue],
+      );
+    });
+
+    test('offers nothing with a current recitation of another riwaya and '
+        'no plan', () {
+      final other = FakeChosenRecitationRepository(
+        recitations: [
+          CatalogueRecitation(
+            recitation: Recitation(
+              id: 'synthetic-other-riwaya',
+              reciter: 'Synthetic reciter',
+              riwaya: 'synthetic_riwaya',
+              style: 'Synthetic style',
+              unit: RecitationUnit.ayah,
+              hasWordTiming: false,
+              rightsComplete: true,
+            ),
+            qualities: const [64],
+            packId: 'synthetic-other-pack',
+          ),
+        ],
+      );
+      final vm = viewModel(playerAt(null), at(1, 2), chosen: other);
+
+      expect(vm.options, isEmpty);
+      expect(vm.canEnqueue, isFalse);
+    });
   });
 
   group('PlayOptionsSheet', () {

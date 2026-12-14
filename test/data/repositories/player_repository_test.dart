@@ -227,16 +227,21 @@ final class _FakeEngine implements AudioEngineService {
   Future<void> dispose() => _controller.close();
 }
 
+LocatedAudio _streamed(PlaybackSource source) =>
+    (uri: Uri.parse('https://audio.test/${_file(source)}'), streamed: true);
+
 final class _Harness {
-  _Harness(this.async, {this._missing = const {}}) {
+  _Harness(
+    this.async, {
+    this._missing = const {},
+    RecitationFileLocator? locate,
+  }) {
     repository = EnginePlayerRepository(
       engine: engine,
-      locate: (recitation, source) async => _missing.contains(_file(source))
-          ? null
-          : (
-              uri: Uri.parse('https://audio.test/${_file(source)}'),
-              streamed: true,
-            ),
+      locate:
+          locate ??
+          (recitation, source) async =>
+              _missing.contains(_file(source)) ? null : _streamed(source),
       surahName: (surah) async => PackText.fromPack('synthetic name $surah'),
       now: () => DateTime.utc(2026).add(async.elapsed),
     )..addListener(_record);
@@ -787,6 +792,243 @@ void main() {
       h.settle();
       expect(h.state.error, PlayerError.fileMissing);
       expect(h.state.playing, isFalse);
+    });
+  });
+
+  group('while the pack of the file installs (D-224)', () {
+    test('the player shows itself buffering, then plays', () {
+      fakeAsync((async) {
+        final installed = Completer<void>();
+        final h = _Harness(
+          async,
+          locate: (recitation, source) async {
+            await installed.future;
+            return _streamed(source);
+          },
+        );
+        h.run((p) => p.play(_plan(SingleAyah(_a('1:1')))));
+        expect(h.state.buffering, isTrue);
+        expect(h.state.playing, isTrue);
+        expect(h.engine.heard, isEmpty);
+
+        installed.complete();
+        h.settle();
+        expect(h.state.buffering, isFalse);
+        expect(h.engine.heard, ['1-1']);
+      });
+    });
+
+    test('stop ends the wait at once, and nothing plays after', () {
+      fakeAsync((async) {
+        final installed = Completer<void>();
+        final h = _Harness(
+          async,
+          locate: (recitation, source) async {
+            await installed.future;
+            return _streamed(source);
+          },
+        );
+        h.run((p) => p.play(_plan(SingleAyah(_a('1:1')))));
+        var stopped = false;
+        h.run((p) => p.stop().then((_) => stopped = true));
+        expect(stopped, isTrue);
+        expect(h.state.stopReason, StopReason.user);
+        expect(h.state.playing, isFalse);
+        expect(h.state.buffering, isFalse);
+
+        installed.complete();
+        h.settle();
+        expect(h.engine.heard, isEmpty);
+      });
+    });
+
+    test('dispose ends the wait, and nothing follows it', () {
+      fakeAsync((async) {
+        final installed = Completer<void>();
+        final h = _Harness(
+          async,
+          locate: (recitation, source) async {
+            await installed.future;
+            return _streamed(source);
+          },
+        );
+        var ended = false;
+        Object? error;
+        unawaited(
+          h.repository
+              .play(_plan(SingleAyah(_a('1:1'))))
+              .then((_) => ended = true, onError: (Object e) => error = e),
+        );
+        h.settle();
+        expect(h.state.buffering, isTrue);
+        final logged = [...h.engine.log];
+
+        h.repository.dispose();
+        h.settle();
+        expect(ended, isTrue);
+
+        installed.complete();
+        h.settle();
+        expect(error, isNull);
+        expect(h.engine.log, logged);
+        expect(h.engine.heard, isEmpty);
+      });
+    });
+
+    test('pause ends the wait, and resume looks for the file again', () {
+      fakeAsync((async) {
+        final installed = Completer<void>();
+        final h = _Harness(
+          async,
+          locate: (recitation, source) async {
+            await installed.future;
+            return _streamed(source);
+          },
+        );
+        h.run((p) => p.play(_plan(SingleAyah(_a('1:1')))));
+        h.run((p) => p.pause());
+        expect(h.state.playing, isFalse);
+        expect(h.state.buffering, isFalse);
+        expect(h.state.error, isNull);
+
+        installed.complete();
+        h.run((p) => p.resume());
+        expect(h.state.playing, isTrue);
+        expect(h.engine.heard, ['1-1']);
+      });
+    });
+
+    test('a later play wins: the earlier one never sounds', () {
+      fakeAsync((async) {
+        final installed = Completer<void>();
+        final h = _Harness(
+          async,
+          locate: (recitation, source) async {
+            if (recitation.reciter == 'Reciter A') await installed.future;
+            return (
+              uri: Uri.parse(
+                'https://audio.test/${recitation.reciter.split(' ').last}',
+              ),
+              streamed: true,
+            );
+          },
+        );
+        h.run((p) => p.play(_plan(SingleAyah(_a('1:1')))));
+        h.run(
+          (p) => p.play(_plan(SingleAyah(_a('1:1')), reciter: 'Reciter B')),
+        );
+        expect(h.engine.heard, ['B']);
+
+        installed.complete();
+        h.settle();
+        expect(h.engine.heard, ['B']);
+        expect(h.state.plan!.recitation.reciter, 'Reciter B');
+        expect(h.state.playing, isTrue);
+      });
+    });
+
+    test('a next ayah from the last one leaves the player paused there, '
+        'and resume plays it once installed', () {
+      fakeAsync((async) {
+        final installed = Completer<void>();
+        final h = _Harness(
+          async,
+          locate: (recitation, source) async {
+            await installed.future;
+            return _streamed(source);
+          },
+        );
+        h.run((p) => p.play(_plan(SingleAyah(_a('1:1')))));
+        h.run((p) => p.nextAyah());
+        expect(h.state.playing, isFalse);
+        expect(h.state.buffering, isFalse);
+        expect(h.state.error, isNull);
+
+        installed.complete();
+        h.run((p) => p.resume());
+        expect(h.engine.heard, ['1-1']);
+      });
+    });
+
+    test('pause from the system media controls ends the wait too', () {
+      fakeAsync((async) {
+        final h = _Harness(
+          async,
+          locate: (recitation, source) => Completer<LocatedAudio?>().future,
+        );
+        h.run((p) => p.play(_plan(SingleAyah(_a('1:1')))));
+        h.engine.emit(const RemoteCommandReceived(RemotePause()));
+        h.settle();
+
+        expect(h.state.playing, isFalse);
+        expect(h.state.buffering, isFalse);
+      });
+    });
+
+    test('a locator that fails leaves no buffering behind', () {
+      fakeAsync((async) {
+        final h = _Harness(
+          async,
+          locate: (recitation, source) async => throw StateError('synthetic'),
+        );
+        h.run((p) => p.play(_plan(SingleAyah(_a('1:1')))).catchError((_) {}));
+
+        expect(h.state.buffering, isFalse);
+      });
+    });
+
+    test('of three plays asked for at once, only the last sounds', () {
+      fakeAsync((async) {
+        final installed = Completer<void>();
+        final h = _Harness(
+          async,
+          locate: (recitation, source) async {
+            if (recitation.reciter != 'Reciter D') await installed.future;
+            return (
+              uri: Uri.parse(
+                'https://audio.test/${recitation.reciter.split(' ').last}',
+              ),
+              streamed: true,
+            );
+          },
+        );
+        h.run((p) => p.play(_plan(SingleAyah(_a('1:1')))));
+        h.run((p) async {
+          unawaited(p.play(_plan(SingleAyah(_a('1:1')), reciter: 'Reciter B')));
+          unawaited(p.play(_plan(SingleAyah(_a('1:1')), reciter: 'Reciter C')));
+          await p.play(_plan(SingleAyah(_a('1:1')), reciter: 'Reciter D'));
+        });
+        installed.complete();
+        h.settle();
+
+        expect(h.engine.heard, ['D']);
+        expect(h.state.plan!.recitation.reciter, 'Reciter D');
+      });
+    });
+
+    test('a pack that cannot be fetched is a connection error, and resume '
+        'tries again', () {
+      fakeAsync((async) {
+        var online = false;
+        final h = _Harness(
+          async,
+          locate: (recitation, source) async {
+            if (!online) {
+              throw const AudioUnavailable(PlayerError.connectionFailed);
+            }
+            return _streamed(source);
+          },
+        );
+        h.run((p) => p.play(_plan(SingleAyah(_a('1:1')))));
+        expect(h.state.error, PlayerError.connectionFailed);
+        expect(h.state.playing, isFalse);
+        expect(h.state.buffering, isFalse);
+
+        online = true;
+        h.run((p) => p.resume());
+        expect(h.state.error, isNull);
+        expect(h.engine.heard, ['1-1']);
+      });
     });
   });
 

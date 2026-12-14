@@ -20,6 +20,7 @@ import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/ui/core/l10n/arabic_digits.dart';
 import 'package:holyquran/ui/core/metrics/resources_metrics.dart';
 import 'package:holyquran/ui/core/theme/app_theme.dart';
+import 'package:holyquran/ui/core/widgets/integrity_alert.dart';
 import 'package:holyquran/ui/core/widgets/recitation_card.dart';
 import 'package:holyquran/ui/features/listen/view_models/recitation_picker_view_model.dart';
 import 'package:holyquran/ui/features/listen/views/recitation_picker_screen.dart';
@@ -185,6 +186,31 @@ void main() {
     expect(chosen.calls, [('choose', 'synthetic-timed')]);
     expect(router.state.uri.path, Routes.listen);
     semantics.dispose();
+  });
+
+  testWidgets('a choice that cannot be stored keeps the picker open and says '
+      'the change was not saved', (tester) async {
+    final recitations = [..._catalogue.recitations, _timed()];
+    final chosen = FakeChosenRecitationRepository(recitations: recitations)
+      ..chooses = (_) => Failure(Exception('synthetic'));
+    final router = await _pump(
+      tester,
+      _viewModel(recitations: recitations, chosen: chosen),
+    );
+    expect(find.text(_l10n.changeNotSaved), findsNothing);
+
+    await tester.tap(find.text(_timed().recitation.reciter));
+    await tester.pumpAndSettle();
+
+    expect(chosen.calls, [('choose', 'synthetic-timed')]);
+    expect(router.state.uri.path, Routes.recitations);
+    expect(find.text(_l10n.changeNotSaved), findsOneWidget);
+    expect(find.byType(IntegrityAlert), findsOneWidget);
+
+    chosen.chooses = null;
+    await tester.tap(find.text(_timed().recitation.reciter));
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, Routes.listen);
   });
 
   testWidgets('asks for the catalogue when it lists nothing (D-224)', (
