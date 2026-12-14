@@ -107,6 +107,10 @@ class SearchResult extends StatefulWidget {
   static const double actionIconSize = _actionIconSize;
   static const double actionsGap = _actionsGap;
 
+  /// The card's corner radius and the space under its content, `.qk-result`.
+  static const BorderRadius radius = _radius;
+  static const double bottomInset = _bottomInset;
+
   final PackText surahName;
   final int ayahNumber;
   final PackText ayahText;

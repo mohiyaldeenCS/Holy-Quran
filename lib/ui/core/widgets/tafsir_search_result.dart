@@ -14,11 +14,6 @@ import 'package:holyquran/ui/core/widgets/search_result.dart';
 import 'package:holyquran/ui/core/widgets/surah_name.dart';
 import 'package:holyquran/ui/core/widgets/tafsir_text.dart';
 
-// The card is `SearchResult`'s (.qk-result): border-radius 20px; padding
-// 12px 16px 14px, the top and side paddings being space-3 and space-4.
-const BorderRadius _radius = BorderRadius.all(Radius.circular(20));
-const double _bottomInset = 14;
-
 // The screen reader's order (AX-01, as in SearchResult): the reference, the
 // passage, then the actions and the footer.
 const double _referenceOrder = 0;
@@ -76,13 +71,13 @@ class TafsirSearchResult extends StatelessWidget {
         decoration: BoxDecoration(
           color: colors.surface,
           border: Border.all(color: colors.line),
-          borderRadius: _radius,
+          borderRadius: SearchResult.radius,
         ),
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.space4,
           AppSpacing.space3,
           AppSpacing.space4,
-          _bottomInset,
+          SearchResult.bottomInset,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
