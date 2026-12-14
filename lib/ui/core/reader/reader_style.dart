@@ -11,8 +11,14 @@ import 'package:holyquran/ui/core/widgets/quran_font.dart';
 /// style's height by a strut so that every line of a surah is one height, a
 /// line holding only a page mark too.
 final class ReaderStyle {
-  ReaderStyle(TextScaler scaler, QuranFont font)
-    : this._(scaler, font, font.apply(AppTextStyles.quranPage));
+  /// [lineHeight], when given, replaces `quran-page`'s 2.3 for a surface
+  /// whose board sets its own, such as the context sheet.
+  ReaderStyle(TextScaler scaler, QuranFont font, {double? lineHeight})
+    : this._(
+        scaler,
+        font,
+        font.apply(AppTextStyles.quranPage).copyWith(height: lineHeight),
+      );
 
   ReaderStyle._(this.scaler, this.font, this.text)
     : _space = _spaceAdvance(scaler, text),
@@ -89,10 +95,13 @@ final class ReaderStyle {
 
   @override
   bool operator ==(Object other) =>
-      other is ReaderStyle && other.scaler == scaler && other.font == font;
+      other is ReaderStyle &&
+      other.scaler == scaler &&
+      other.font == font &&
+      other.text.height == text.height;
 
   @override
-  int get hashCode => Object.hash(scaler, font);
+  int get hashCode => Object.hash(scaler, font, text.height);
 
   static double _spaceAdvance(TextScaler scaler, TextStyle text) {
     final painter = TextPainter(

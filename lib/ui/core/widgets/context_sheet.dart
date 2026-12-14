@@ -70,9 +70,10 @@ const TextStyle _referenceStyle = TextStyle(
 
 // .qk-ctx .qk-quran-compact: font-size 23px, where `quran-page` is 25. The
 // text is set by the surah-mode engine (D-088), whose style is `quran-page`,
-// so it is scaled by their ratio: 23 at the system's size. The line height is
-// the engine's 2.3, where the sheet's is 2.2.
+// so it is scaled by their ratio: 23 at the system's size.
 const double _textSize = 23;
+// .qk-quran-compact: line-height 2.2, where the engine's `quran-page` is 2.3.
+const double _textLineHeight = 2.2;
 final double _textStep = _textSize / AppTextStyles.quranPage.fontSize!;
 
 // .qk-hl-select: border-radius var(--radius-sm); padding 0 4px;
@@ -327,7 +328,7 @@ final class _ContextTextState extends State<_ContextText> {
     final kept = _style;
     final style = kept != null && kept.scaler == scaler && kept.font == font
         ? kept
-        : _style = ReaderStyle(scaler, font);
+        : _style = ReaderStyle(scaler, font, lineHeight: _textLineHeight);
     final text = widget.passage.text;
     final last = _layout;
     if (last != null &&

@@ -18,6 +18,22 @@ void main() {
     );
   });
 
+  test('a given line height replaces quran-page\'s and nothing else', () {
+    final compact = ReaderStyle(
+      TextScaler.noScaling,
+      QuranFont.app,
+      lineHeight: 2.2,
+    );
+
+    expect(compact.text.height, 2.2);
+    expect(compact.text.fontSize, AppTextStyles.quranPage.fontSize);
+    expect(compact, isNot(ReaderStyle(TextScaler.noScaling, QuranFont.app)));
+    expect(
+      compact,
+      ReaderStyle(TextScaler.noScaling, QuranFont.app, lineHeight: 2.2),
+    );
+  });
+
   test('a pack font takes quran-page\'s size and line height', () {
     final text = ReaderStyle(TextScaler.noScaling, pack).text;
     expect(text.fontFamily, syntheticPackFontFamily);
