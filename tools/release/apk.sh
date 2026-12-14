@@ -8,8 +8,8 @@
 # holyquran-<version>.apk, holyquran-<version>.apk.sha256 and
 # holyquran-<version>.size.json, the version being apk_version in
 # tools/release/base_pack.json. The size file holds the APK's size and the base
-# download's (NF-06); the script prints both and stops over a limit of
-# tools/release/size_limits.json. The APK is signed with the
+# download's (NF-06); the script prints both and reports against the targets of
+# tools/release/size_targets.json. The APK is signed with the
 # debug key (android/app/build.gradle.kts): store signing keys are the owner's.
 # The pack and the KFGQPC font are never written to OUT. See tools/release/README.md.
 #
@@ -18,7 +18,7 @@
 # (tools/release/tests/test_apk_script.py): base_pack.json, release/ (the
 # Release's files), src/ (as fetch_sources.py writes it), app/pubspec.yaml,
 # app.apk, catalogue.json (as the signed catalogue of format 2) and
-# size_limits.json. The dry run touches app/, never the repository's pubspec.yaml or assets.
+# size_targets.json. The dry run touches app/, never the repository's pubspec.yaml or assets.
 
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
@@ -182,18 +182,18 @@ if [ -n "$(git diff --cached --name-only -- pubspec.yaml assets/packs)" ]; then
   fail "a file this script touched is staged; nothing of it may be committed"
 fi
 
-step "10/11 NF-06: the APK's size and the base download, against the limits"
+step "10/11 NF-06: the APK's size and the base download, against the target"
 if [ -z "$DRY_RUN" ]; then
   python3 -I tools/release/apk_size.py fetch-catalogue "$WORK" lib/config/signing_keys.dart \
     || fail "the signed catalogue could not be fetched; the size check needs it"
   CATALOGUE="$WORK/catalogue.json"
-  LIMITS=tools/release/size_limits.json
+  TARGETS=tools/release/size_targets.json
 else
   CATALOGUE="$DRY_RUN/catalogue.json"
-  LIMITS="$DRY_RUN/size_limits.json"
+  TARGETS="$DRY_RUN/size_targets.json"
 fi
-python3 -I tools/release/apk_size.py measure "$APK_BUILT" "$CATALOGUE" "$LIMITS" "$APK_VERSION" "$WORK/size.json" \
-  || fail "the size limit of NF-06 is exceeded or could not be checked; nothing is published"
+python3 -I tools/release/apk_size.py measure "$APK_BUILT" "$CATALOGUE" "$TARGETS" "$APK_VERSION" "$WORK/size.json" \
+  || fail "the size check of NF-06 could not be run; nothing is published"
 
 step "11/11 writing the APK, its checksum and its size file into OUT"
 "${HELPER[@]}" collect "$PIN" "$APK_BUILT" "$WORK/size.json" "$OUT" || fail "cannot collect the output"

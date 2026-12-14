@@ -203,22 +203,24 @@ The script stops at the first failure with its reason and empties `OUT`; the wor
 folder (`mktemp -d`, never inside the repository) is always removed.
 
 `APK_DRY_RUN=<folder>` runs steps 2, 3 (from `release/`), 4 (from `src/`), 5, 6, 9,
-10 (from `catalogue.json` and `size_limits.json`, signature not checked) and 11 on
+10 (from `catalogue.json` and `size_targets.json`, signature not checked) and 11 on
 synthetic files, skipping the unit tests, the network, the integrity suite
 and the build. The folder holds `base_pack.json`, `release/`, `src/`,
-`app/pubspec.yaml`, `app.apk`, `catalogue.json` and `size_limits.json`; the dry run edits `app/`, never the repository's
+`app/pubspec.yaml`, `app.apk`, `catalogue.json` and `size_targets.json`; the dry run edits `app/`, never the repository's
 `pubspec.yaml` or `assets/`. `tests/apk_support.py` makes such a folder with a
 throwaway Ed25519 key (`openssl`).
 
 ### The size check (NF-06)
 
-NF-06 gives one limit, 60 MB, for «حجم تنزيل التطبيق الأساسي»; the PRD says it is fixed after
-the Phase 0 measurement. `size_limits.json` holds it twice, one for each figure the script
-prints, both `60000000` (decimal megabytes, the stricter reading of «م.ب»; the APK can never
-be smaller than the base download it is part of, so one number gives both). The file is
-reviewed like code; there is no environment override, so a release cannot raise it.
+NF-06 gives 60 MB for «حجم تنزيل التطبيق الأساسي» as a **target**, to be fixed after the
+Phase 0 measurement (D-247). `size_targets.json` holds it twice, one for each figure kind,
+both `60000000` (decimal megabytes). The check never stops a release for size: a figure over
+its target is printed as a `WARNING:` line (naming `NF-06`) and recorded as
+`over_target: true`; a test APK still publishes. What stops it is a size that cannot be
+measured: no catalogue, an unsigned one, a field it lacks, an APK that is not a zip.
+The file is reviewed like code; there is no environment override.
 
-- **The APK's size** is the byte size of the built file.
+- **The APK's size** is the byte size of the built (universal) file.
 - **The base download** is what a new user fetches before first reading: the APK, plus the
   packs the app installs by itself before the user chooses anything (D-227): the *default
   recitation*, which is the first recitation of the catalogue (`catalogue-2`) whose
@@ -227,26 +229,31 @@ reviewed like code; there is no environment override, so a release cannot raise 
   catalogue states them; the 64-byte signature is left out. The first-use tafsir
   (`role: first-use-tafsir`, TF-06) is fetched only when the user opens a tafsir, after first
   reading: it is reported in the file beside the base download and not added to it.
+- **Per ABI (an estimate).** The universal APK holds every ABI's native libraries; a store
+  delivers one. For `arm64-v8a` and `armeabi-v7a` the script sums the compressed sizes of
+  all entries except the other ABIs' `lib/<abi>/` ones, plus the zip overhead (local header,
+  central record, end record). It is not a built split APK, and the JSON says so. The base
+  download per ABI is that figure plus the same packs.
 - **The catalogue** is downloaded from the Release `catalogue-2` with `catalogue.json.sig`
   and the Release's key; the key must be one in `lib/config/signing_keys.dart` and the
-  signature must verify. No catalogue, an unsigned one or one that lacks a field the check
-  reads stops the release: a size is never guessed.
-- The script prints both sizes (bytes and MB), each pack and its limit, then stops with
-  `NF-06` in its message when either is over; `OUT` is left empty, so nothing is published.
+  signature must verify.
 - **`holyquran-<version>.size.json`** is published with the APK:
 
 ```
-{"format": "holyquran-apk-size", "format_version": 1, "apk_version": "0.3.0",
- "catalogue_date": "YYYY-MM-DD", "apk_bytes": N, "base_download_bytes": N,
- "limits": {"apk_bytes": N, "base_download_bytes": N},
+{"format": "holyquran-apk-size", "format_version": 2, "apk_version": "0.3.0",
+ "catalogue_date": "YYYY-MM-DD",
+ "apk": FIGURE, "base_download": FIGURE,
+ "per_abi_estimate": {"note": "estimate: ...",
+   "abis": {"arm64-v8a": {"apk": FIGURE, "base_download": FIGURE}, "armeabi-v7a": {...}}},
  "components": [{"role": "apk" | "recitation-pack" | "timing-pack", "id", "kind", "version", "bytes"}],
  "first_use_tafsir": {same shape} | null}
+FIGURE = {"bytes": N, "target_bytes": N, "over_target": true | false}
 ```
 
   Keys are sorted, so the same inputs give the same bytes. It is not signed (the APK's own
   checksum is not either); it is a report, not a trust anchor.
 
-Code: `apk_size.py`; tests: `tests/test_apk_size.py` (synthetic catalogues, limits, the signed
+Code: `apk_size.py`; tests: `tests/test_apk_size.py` (synthetic catalogues, targets, the per-ABI estimate on synthetic zips, the signed
 fetch from a local server) and the size cases of `tests/test_apk_script.py`.
 
 Tests (no network beyond a local HTTP server): `tests/test_apk_pack.py` (the pin, the

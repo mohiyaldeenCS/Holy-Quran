@@ -95,35 +95,28 @@ class ScriptTest(unittest.TestCase):
                 self.assertEqual(list(self.out.iterdir()), [])
                 self.assert_checkout_untouched()
 
-    def test_the_size_file_holds_both_sizes_and_the_limits(self):
+    def test_the_size_file_holds_the_figures_and_their_targets(self):
         self.assertEqual(self.run_script(str(self.out)).returncode, 0)
         report = json.loads((self.out / TWO[2]).read_text())
         apk = (self.dry / "app.apk").stat().st_size
-        self.assertEqual(report["apk_bytes"], apk)
-        self.assertEqual(report["base_download_bytes"], apk + 1100 + 2060)
-        self.assertEqual(report["limits"], {"apk_bytes": 100000, "base_download_bytes": 100000})
+        self.assertEqual(report["apk"], {"bytes": apk, "target_bytes": 100000, "over_target": False})
+        self.assertEqual(report["base_download"]["bytes"], apk + 1100 + 2060)
+        self.assertIn("estimate", report["per_abi_estimate"]["note"])
 
     def test_the_sizes_are_printed(self):
         done = self.run_script(str(self.out))
         self.assertIn("the base download", done.stdout)
 
-    def test_an_apk_over_its_limit_stops_the_release_and_leaves_out_empty(self):
-        (self.dry / "size_limits.json").write_text('{"apk_bytes": 1, "base_download_bytes": 100000}')
+    def test_an_apk_over_its_target_warns_and_the_release_still_publishes(self):
+        (self.dry / "size_targets.json").write_text('{"apk_bytes": 1, "base_download_bytes": 100000}')
         done = self.run_script(str(self.out))
-        self.assertNotEqual(done.returncode, 0)
-        self.assertIn("NF-06", done.stderr)
-        self.assertEqual(list(self.out.iterdir()), [])
+        self.assertEqual(done.returncode, 0)
+        self.assertIn("WARNING", done.stdout)
+        self.assertIn("NF-06", done.stdout)
+        report = json.loads((self.out / TWO[2]).read_text())
+        self.assertTrue(report["apk"]["over_target"])
+        self.assertEqual(sorted(p.name for p in self.out.iterdir()), sorted(TWO))
         self.assert_checkout_untouched()
-
-    def test_a_base_download_over_its_limit_stops_the_release(self):
-        apk = (self.dry / "app.apk").stat().st_size
-        (self.dry / "size_limits.json").write_text(
-            '{"apk_bytes": 100000, "base_download_bytes": %d}' % (apk + 3159)
-        )
-        done = self.run_script(str(self.out))
-        self.assertNotEqual(done.returncode, 0)
-        self.assertIn("the base download", done.stderr)
-        self.assertEqual(list(self.out.iterdir()), [])
 
     def test_a_catalogue_the_size_check_cannot_read_stops_the_release(self):
         (self.dry / "catalogue.json").write_text("{}")

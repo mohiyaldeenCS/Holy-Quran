@@ -161,5 +161,5 @@ def make_dry_run(folder, keys):
     (folder / "app" / "pubspec.yaml").write_text(PUBSPEC, encoding="ascii")
     make_apk(folder / "app.apk", folder / "release")
     make_catalogue(folder / "catalogue.json")
-    (folder / "size_limits.json").write_text('{"apk_bytes": 100000, "base_download_bytes": 100000}\n')
+    (folder / "size_targets.json").write_text('{"apk_bytes": 100000, "base_download_bytes": 100000}\n')
     return folder

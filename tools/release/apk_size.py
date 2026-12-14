@@ -1,13 +1,15 @@
 """The size check of apk.sh (NF-06): the built APK's size, the base download a new
-user needs before first reading, and the limits they must stay within.
+user needs before first reading, and the target they are compared with. The PRD states
+60 MB as a target to be fixed after measurement (D-247), so the check never stops a
+release: a figure over its target is reported with a WARNING and `over_target: true`.
 
 Standard library, plus `openssl` to check the catalogue's signature. Reads sizes
 and one signed JSON file; nothing here reads, edits or prints Quran text.
 
     apk_size.py fetch-catalogue WORK KEYS [BASE]     WORK/catalogue.json from the Release `catalogue-2`,
                                                      its signature checked against the app's keys
-    apk_size.py measure APK CATALOGUE LIMITS VERSION OUT
-                                                     prints both sizes, writes OUT, exits 1 over a limit
+    apk_size.py measure APK CATALOGUE TARGETS VERSION OUT
+                                                     prints the sizes, writes OUT; warns, never fails, over a target
 
 The base download is the APK plus what the app installs by itself before the user has
 chosen anything (D-227): the default recitation, which is the first recitation of the
@@ -16,11 +18,18 @@ one. Each pack counts as its manifest plus its data files, as the catalogue stat
 the 64-byte signature is left out. The first-use tafsir (TF-06) is fetched only when the
 user opens a tafsir, after first reading, so it is reported beside the base download and
 not added to it.
+
+The universal APK holds the native libraries of every ABI, while a store delivers one. For
+arm64-v8a and armeabi-v7a the per-ABI figure is an ESTIMATE: the sum of the compressed
+sizes of the APK's entries without the other ABIs' `lib/<abi>/` entries, plus each kept
+entry's local header and central directory record and the end record. It is not a built
+split APK. The base download per ABI is that estimate plus the same packs.
 """
 
 import json
 import os
 import sys
+import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import apk_pack  # noqa: E402
@@ -28,12 +37,16 @@ import catalogue_release as cr  # noqa: E402
 import fetch_sources  # noqa: E402
 
 FORMAT = "holyquran-apk-size"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 CATALOGUE_TAG = "catalogue-2"
 CATALOGUE_FORMAT_VERSION = 2
-LIMIT_KEYS = frozenset(("apk_bytes", "base_download_bytes"))
+TARGET_KEYS = frozenset(("apk_bytes", "base_download_bytes"))
 CATALOGUE_LIMIT = 4 * 1024 * 1024
 SMALL_LIMIT = 64 * 1024
+ABIS = ("arm64-v8a", "armeabi-v7a")
+ZIP_LOCAL_HEADER = 30
+ZIP_CENTRAL_RECORD = 46
+ZIP_END_RECORD = 22
 
 
 class SizeError(Exception):
@@ -48,18 +61,44 @@ def size_name(version):
     return "holyquran-%s.size.json" % version
 
 
-def read_limits(path):
+def read_targets(path):
     try:
         with open(path, encoding="utf-8") as handle:
-            limits = json.load(handle)
+            targets = json.load(handle)
     except (OSError, ValueError):
-        fail("the size limits cannot be read: %s" % path)
-    if not isinstance(limits, dict) or set(limits) != LIMIT_KEYS:
-        fail("the size limits file must hold exactly %s" % ", ".join(sorted(LIMIT_KEYS)))
-    for key, value in limits.items():
+        fail("the size targets cannot be read: %s" % path)
+    if not isinstance(targets, dict) or set(targets) != TARGET_KEYS:
+        fail("the size targets file must hold exactly %s" % ", ".join(sorted(TARGET_KEYS)))
+    for key, value in targets.items():
         if type(value) is not int or value < 1:
-            fail("the limit %s must be a whole number of bytes, at least 1" % key)
-    return limits
+            fail("the target %s must be a whole number of bytes, at least 1" % key)
+    return targets
+
+
+def estimate_abi_apk_bytes(apk_path, abi):
+    """Estimated size of the APK a store would deliver for `abi`: the universal APK's entries without
+    the `lib/<other abi>/` ones, by compressed size plus zip overhead."""
+    others = tuple("lib/%s/" % other for other in _all_abis(apk_path) if other != abi)
+    total = ZIP_END_RECORD
+    try:
+        with zipfile.ZipFile(apk_path) as archive:
+            for info in archive.infolist():
+                if info.filename.startswith(others):
+                    continue
+                name = len(info.filename.encode("utf-8"))
+                total += info.compress_size + ZIP_LOCAL_HEADER + ZIP_CENTRAL_RECORD + 2 * name
+    except (OSError, zipfile.BadZipFile):
+        fail("the APK is not a readable zip file")
+    return total
+
+
+def _all_abis(apk_path):
+    try:
+        with zipfile.ZipFile(apk_path) as archive:
+            found = {n.split("/")[1] for n in archive.namelist() if n.startswith("lib/") and n.count("/") >= 2}
+    except (OSError, zipfile.BadZipFile):
+        fail("the APK is not a readable zip file")
+    return sorted(found | set(ABIS))
 
 
 def _pack_bytes(pack):
@@ -99,33 +138,54 @@ def catalogue_components(catalogue):
     return base, tafsir
 
 
-def measure(apk_bytes, catalogue, limits, version, date):
+def _figure(size, target):
+    return {"bytes": size, "target_bytes": target, "over_target": size > target}
+
+
+def measure(apk_bytes, abi_apk_bytes, catalogue, targets, version, date):
+    """`abi_apk_bytes` maps each ABI to its estimated APK size."""
     base, tafsir = catalogue_components(catalogue)
-    total = apk_bytes + sum(c["bytes"] for c in base)
+    packs = sum(c["bytes"] for c in base)
     components = [{"role": "apk", "id": "holyquran-%s.apk" % version, "kind": "apk", "version": None, "bytes": apk_bytes}] + base
+    per_abi = {}
+    for abi in sorted(abi_apk_bytes):
+        per_abi[abi] = {
+            "apk": _figure(abi_apk_bytes[abi], targets["apk_bytes"]),
+            "base_download": _figure(abi_apk_bytes[abi] + packs, targets["base_download_bytes"]),
+        }
     return {
         "format": FORMAT,
         "format_version": FORMAT_VERSION,
         "apk_version": version,
         "catalogue_date": date,
-        "apk_bytes": apk_bytes,
-        "base_download_bytes": total,
-        "limits": {"apk_bytes": limits["apk_bytes"], "base_download_bytes": limits["base_download_bytes"]},
+        "apk": _figure(apk_bytes, targets["apk_bytes"]),
+        "base_download": _figure(apk_bytes + packs, targets["base_download_bytes"]),
+        "per_abi_estimate": {
+            "note": "estimate: the universal APK's entries without the other ABIs' lib/<abi>/ entries, "
+            "compressed sizes plus zip overhead; not a built split APK",
+            "abis": per_abi,
+        },
         "components": components,
         "first_use_tafsir": tafsir,
     }
 
 
-def exceeded(report):
-    """Messages, one per limit the report is over; empty when both hold."""
-    messages = []
-    for key, what in (("apk_bytes", "the APK"), ("base_download_bytes", "the base download")):
-        if report[key] > report["limits"][key]:
-            messages.append(
-                "%s is %d bytes, %d over its limit of %d (NF-06)"
-                % (what, report[key], report[key] - report["limits"][key], report["limits"][key])
-            )
-    return messages
+def _figures(report):
+    yield "the APK (universal)", report["apk"]
+    yield "the base download (universal)", report["base_download"]
+    for abi, figures in report["per_abi_estimate"]["abis"].items():
+        yield "the APK, %s (estimate)" % abi, figures["apk"]
+        yield "the base download, %s (estimate)" % abi, figures["base_download"]
+
+
+def warnings(report):
+    """One WARNING line per figure over its target; empty when none is."""
+    return [
+        "WARNING: %s is %d bytes (%s), %d over its target of %d (NF-06, a target to be fixed after measurement)"
+        % (what, f["bytes"], megabytes(f["bytes"]), f["bytes"] - f["target_bytes"], f["target_bytes"])
+        for what, f in _figures(report)
+        if f["over_target"]
+    ]
 
 
 def megabytes(count):
@@ -133,12 +193,11 @@ def megabytes(count):
 
 
 def render(report):
-    lines = ["apk size: the APK              %12d bytes (%s), limit %d" % (
-        report["apk_bytes"], megabytes(report["apk_bytes"]), report["limits"]["apk_bytes"])]
+    lines = []
+    for what, f in _figures(report):
+        lines.append("apk size: %-40s %12d bytes (%s), target %d" % (what, f["bytes"], megabytes(f["bytes"]), f["target_bytes"]))
     for component in report["components"][1:]:
         lines.append("apk size:   + %-18s %12d bytes  %s" % (component["role"], component["bytes"], component["id"]))
-    lines.append("apk size: the base download    %12d bytes (%s), limit %d" % (
-        report["base_download_bytes"], megabytes(report["base_download_bytes"]), report["limits"]["base_download_bytes"]))
     tafsir = report["first_use_tafsir"]
     if tafsir is not None:
         lines.append("apk size:   (the first-use tafsir %s, %d bytes, comes after first reading and is not counted)" % (
@@ -170,18 +229,18 @@ def fetch_catalogue(work, keys_path, base=apk_pack.DOWNLOAD_BASE):
     return paths["catalogue.json"]
 
 
-def run_measure(apk, catalogue_path, limits_path, version, out):
+def run_measure(apk, catalogue_path, targets_path, version, out):
     apk_pack.plain_file(apk, "the APK")
     try:
         with open(catalogue_path, encoding="utf-8") as handle:
             catalogue = json.load(handle)
     except (OSError, ValueError):
         fail("the catalogue cannot be read")
-    report = measure(os.path.getsize(apk), catalogue, read_limits(limits_path), version, catalogue.get("date"))
+    estimates = {abi: estimate_abi_apk_bytes(apk, abi) for abi in ABIS}
+    report = measure(os.path.getsize(apk), estimates, catalogue, read_targets(targets_path), version, catalogue.get("date"))
     print(render(report))
-    problems = exceeded(report)
-    if problems:
-        fail("; ".join(problems))
+    for line in warnings(report):
+        print("apk size: %s" % line)
     write_report(report, out)
 
 
