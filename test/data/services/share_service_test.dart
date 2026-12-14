@@ -83,4 +83,46 @@ void main() {
       ),
     );
   });
+
+  group('shareText', () {
+    // Synthetic, with the characters a copy keeps whole.
+    const text = 'synthetic title\n\u200Fsynthetic body  \u00A0 with spaces\n';
+
+    test('hands the text to the platform whole', () async {
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(share, (call) async {
+        calls.add(call);
+        return 'com.example.target';
+      });
+
+      final result = await service.shareText(text);
+
+      expect(result, isA<Ok<void>>());
+      expect(calls, hasLength(1));
+      expect(calls.single.method, 'share');
+      expect((calls.single.arguments as Map)['text'], text);
+    });
+
+    test('a dismissed sheet is not a failure', () async {
+      messenger.setMockMethodCallHandler(share, (call) async => '');
+
+      expect(await service.shareText(text), isA<Ok<void>>());
+    });
+
+    test('a platform error becomes a Failure', () async {
+      messenger.setMockMethodCallHandler(
+        share,
+        (call) async => throw PlatformException(code: 'busy'),
+      );
+
+      expect(
+        await service.shareText(text),
+        isA<Failure<void>>().having(
+          (failure) => failure.error,
+          'error',
+          isA<PlatformException>().having((e) => e.code, 'code', 'busy'),
+        ),
+      );
+    });
+  });
 }
