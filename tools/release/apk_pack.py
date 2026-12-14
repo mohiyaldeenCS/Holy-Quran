@@ -13,7 +13,7 @@ nothing downloaded is executed.
     apk_pack.py pubspec-add PINFILE PUBSPEC       one line in the assets list
     apk_pack.py check-bundled PINFILE PUBSPEC PACK
     apk_pack.py check-apk PINFILE APK PACK
-    apk_pack.py collect PINFILE APK OUT
+    apk_pack.py collect PINFILE APK SIZE OUT
     apk_pack.py check-out PINFILE OUT
 """
 
@@ -80,9 +80,9 @@ def plain_file(path, what):
 
 
 def out_names(version):
-    """The APK's file name and its checksum file's, for the pin's APK version name."""
+    """The APK's file name, its checksum file's and its size file's (NF-06), for the pin's APK version name."""
     apk = "holyquran-%s.apk" % version
-    return apk, apk + ".sha256"
+    return apk, apk + ".sha256", "holyquran-%s.size.json" % version
 
 
 def read_pin(path):
@@ -398,9 +398,9 @@ def check_apk(pin, apk, pack):
 
 
 def check_out(out, version):
-    """OUT holds exactly the APK and its checksum, as plain files."""
-    apk_name, sum_name = out_names(version)
-    out_set = frozenset((apk_name, sum_name))
+    """OUT holds exactly the APK, its checksum and its size file, as plain files."""
+    apk_name, sum_name, size_name = out_names(version)
+    out_set = frozenset((apk_name, sum_name, size_name))
     if os.path.islink(out) or not os.path.isdir(out):
         fail("OUT %s is not a folder" % out)
     names = set(os.listdir(out))
@@ -408,7 +408,7 @@ def check_out(out, version):
         if name.lower().endswith((".ttf", ".zip", ".sqlite")) or name == "manifest.json":
             fail("OUT holds %s: the font, the zip and the pack are never published (D-206 (2))" % name)
     for name in sorted(names - out_set):
-        fail("OUT holds %s, which is not one of the two files" % name)
+        fail("OUT holds %s, which is not one of the three files" % name)
     for name in sorted(out_set - names):
         fail("OUT lacks %s" % name)
     for name in sorted(names):
@@ -421,12 +421,14 @@ def check_out(out, version):
             fail("%s does not match the APK" % sum_name)
 
 
-def collect(apk, out, version):
-    apk_name, sum_name = out_names(version)
+def collect(apk, size, out, version):
+    apk_name, sum_name, size_name = out_names(version)
     plain_file(apk, "the built APK")
+    plain_file(size, "the size file")
     if os.path.islink(out) or not os.path.isdir(out) or os.listdir(out):
         fail("OUT %s is not an empty folder" % out)
     shutil.copyfile(apk, os.path.join(out, apk_name))
+    shutil.copyfile(size, os.path.join(out, size_name))
     with open(os.path.join(out, sum_name), "xb") as handle:
         handle.write(("%s  %s\n" % (sha256_file(apk), apk_name)).encode("ascii"))
     check_out(out, version)
@@ -450,8 +452,8 @@ def main(argv):
             check_bundled(read_pin(args[0]), args[1], args[2])
         elif command == "check-apk" and len(args) == 3:
             check_apk(read_pin(args[0]), args[1], args[2])
-        elif command == "collect" and len(args) == 3:
-            collect(args[1], args[2], read_pin(args[0])["apk_version"])
+        elif command == "collect" and len(args) == 4:
+            collect(args[1], args[2], args[3], read_pin(args[0])["apk_version"])
         elif command == "check-out" and len(args) == 2:
             check_out(args[1], read_pin(args[0])["apk_version"])
         else:
