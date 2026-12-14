@@ -180,7 +180,7 @@ void main() {
       await tester.tap(_play);
       await tester.pump();
 
-      expect(player.commands, ['play 0', 'seek 4000']);
+      expect(player.commands, ['play 0 from 4000']);
     });
 
     testWidgets('starts at the ayah when the reciter opens with an '
@@ -210,7 +210,7 @@ void main() {
       await tester.tap(_play);
       await tester.pump();
 
-      expect(player.commands, ['play 1', 'seek 2000']);
+      expect(player.commands, ['play 1 from 2000']);
       expect(player.state.plan!.segments.first.kind, SegmentKind.istiadha);
     });
 
@@ -232,7 +232,7 @@ void main() {
       await tester.tap(_play);
       await tester.pump();
 
-      expect(player.commands, ['play 0', 'seek 30000']);
+      expect(player.commands, ['play 0 from 30000']);
       expect(player.state.plan!.segments.first.kind, SegmentKind.surah);
       expect(player.state.plan!.segments.first.address, _at(2, 1));
     });

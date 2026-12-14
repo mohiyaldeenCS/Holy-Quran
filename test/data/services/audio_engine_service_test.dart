@@ -235,7 +235,7 @@ void main() {
       await e.send(ProcessingState.completed);
       expect(e.ended, [1]);
 
-      await e.engine.seek(const Duration(seconds: 1));
+      await e.engine.seek(const Duration(seconds: 1), track: 1);
       await pumpEventQueue();
 
       expect(e.player.calls, isEmpty);
@@ -250,7 +250,7 @@ void main() {
       await e.playing(_track(1));
       e.player.hold('add');
       await e.engine.setNext(_track(2));
-      await e.engine.seek(const Duration(seconds: 1));
+      await e.engine.seek(const Duration(seconds: 1), track: 1);
       await pumpEventQueue();
       e.player
         ..end()
@@ -264,6 +264,34 @@ void main() {
       expect(e.player.calls, ['add 2', 'remove 0']);
       expect(e.player.audible, '2');
       expect(e.player.landings, isEmpty);
+    });
+  });
+
+  group('a seek for a track whose end the caller has not yet heard', () {
+    test('is dropped once the player moved into the next track, so the '
+        'next track is not cut with the ended one\'s length', () async {
+      final e = await _started();
+      await e.playing(_track(1), next: _track(2));
+      await e.advance();
+      expect(e.ended, [1]);
+      expect(e.player.audible, '2');
+
+      await e.engine.seek(const Duration(seconds: 1), track: 1);
+      await pumpEventQueue();
+
+      expect(e.player.calls.where((call) => call.startsWith('seek')), isEmpty);
+      expect(e.player.landings, isEmpty);
+    });
+
+    test('lands on the track now playing when it names it', () async {
+      final e = await _started();
+      await e.playing(_track(1), next: _track(2));
+      await e.advance();
+
+      await e.engine.seek(const Duration(seconds: 1), track: 2);
+      await pumpEventQueue();
+
+      expect(e.player.landings, ['2']);
     });
   });
 
@@ -529,6 +557,61 @@ void main() {
     });
   });
 
+  group('the length of a track (AU-05)', () {
+    List<(int, Duration)> lengths(_Engine e) => [
+      for (final event in e.events)
+        if (event case DurationChanged(:final id, :final duration))
+          (id, duration),
+    ];
+
+    test(
+      'is given to the track at the index the player reports, once',
+      () async {
+        final e = await _started();
+        await e.playing(_track(1), next: _track(2));
+
+        e.player
+          ..reportLength(0, const Duration(seconds: 7))
+          ..reportLength(0, const Duration(seconds: 7))
+          ..reportLength(1, const Duration(seconds: 4));
+        await pumpEventQueue();
+
+        expect(lengths(e), [
+          (1, const Duration(seconds: 7)),
+          (2, const Duration(seconds: 4)),
+        ]);
+      },
+    );
+
+    test('of the playlist being replaced is given to no track of the new '
+        'one, and the new one\'s is read when its load finishes', () async {
+      final e = await _started();
+      await e.playing(_track(1));
+      e.player.hold('load');
+      await e.engine.play(_track(3));
+
+      e.player.reportLength(0, const Duration(seconds: 7));
+      await pumpEventQueue();
+      expect(lengths(e), isEmpty);
+
+      e.player.reportLength(0, const Duration(seconds: 9));
+      await pumpEventQueue();
+      e.player.release('load');
+      await pumpEventQueue();
+      expect(lengths(e), [(3, const Duration(seconds: 9))]);
+    });
+
+    test('at an index the player holds no track of ours is dropped', () async {
+      final e = await _started();
+      await e.playing(_track(1));
+
+      e.player.reportLength(1, const Duration(seconds: 7));
+      await pumpEventQueue();
+
+      expect(lengths(e), isEmpty);
+    });
+  });
+
   group('a load that does not finish', () {
     test('holds back no command', () async {
       final e = await _started();
@@ -743,6 +826,8 @@ void main() {
       );
       addTearDown(repository.dispose);
       await repository.play(plan(AyahSpan(QuranRange(a('1:1'), a('1:3')))));
+      await pumpEventQueue();
+      e.player.reportLength(0, const Duration(seconds: 5));
       await pumpEventQueue();
       e.player.calls.clear();
       e.player.hold('seek');
@@ -1039,7 +1124,7 @@ void main() {
           'arriveLoad': 1,
           'replyLoad': 1,
         },
-        orderings: 1994,
+        orderings: 2069,
         holding: {'add', 'remove', 'load'},
       );
     },

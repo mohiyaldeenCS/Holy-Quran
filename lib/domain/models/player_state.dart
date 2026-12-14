@@ -70,6 +70,8 @@ final class PlayerState {
     this.segmentIndex,
     this.ayah,
     this.position = Duration.zero,
+    this.fileDuration,
+    this.repeat,
     this.playing = false,
     this.buffering = false,
     this.inSilence = false,
@@ -93,8 +95,18 @@ final class PlayerState {
   /// The ayah the reader follows (D-112).
   final QuranAddress? ayah;
 
-  /// Within [segment].
+  /// Within [segment]: for an ayah's own file, the media time in that
+  /// file, whatever the speed.
   final Duration position;
+
+  /// The length of [segment]'s file when it is an ayah's own file
+  /// ([AyahFile]) and the engine has reported it; null otherwise.
+  final Duration? fileDuration;
+
+  /// Which hearing of its repeat unit is heard, from 1 (`AU-09`): that of
+  /// [segment], or for a basmala or an isti'adha, that of the ayah it comes
+  /// before. Null before any segment.
+  final int? repeat;
   final bool playing;
   final bool buffering;
   final bool inSilence;
@@ -107,8 +119,34 @@ final class PlayerState {
   final StopReason? stopReason;
   final PlayerError? error;
 
-  /// Which hearing of its repeat unit [segment] is, from 1 (`AU-09`).
-  int? get repeat => segment?.repeat;
+  /// How many times each repeat unit is heard; null before any plan and
+  /// for a repeat without end.
+  int? get repeatCount => plan?.repeat.count;
+
+  /// A plan exists and its repeat has no end (D-204).
+  bool get repeatUnlimited => plan?.repeat.isUnlimited ?? false;
+
+  /// The length within which [seekTarget] moves: an ayah's own file once
+  /// its length is known, or a clip of a surah file between its timing
+  /// boundaries (D-135). Null for any other segment.
+  Duration? get seekLength => switch (segment?.source) {
+    AyahFile() => fileDuration,
+    SurahClip(:final start, :final end) => end - start,
+    _ => null,
+  };
+
+  /// Whether a seek within [segment] can be asked for now: its
+  /// [seekLength] is known and it is not in a silence, stopped or failed.
+  bool get seekable =>
+      seekLength != null && !inSilence && stopReason == null && error == null;
+
+  /// [position] held within 0 and [seekLength], or above 0 only when the
+  /// length is not known.
+  Duration seekTarget(Duration position) {
+    if (position.isNegative) return Duration.zero;
+    final length = seekLength;
+    return length != null && position > length ? length : position;
+  }
 
   PlayerState copyWith({
     PlaybackPlan? plan,
@@ -116,6 +154,8 @@ final class PlayerState {
     int? segmentIndex,
     QuranAddress? ayah,
     Duration? position,
+    Duration? Function()? fileDuration,
+    int? Function()? repeat,
     bool? playing,
     bool? buffering,
     bool? inSilence,
@@ -129,6 +169,8 @@ final class PlayerState {
     segmentIndex: segmentIndex ?? this.segmentIndex,
     ayah: ayah ?? this.ayah,
     position: position ?? this.position,
+    fileDuration: fileDuration == null ? this.fileDuration : fileDuration(),
+    repeat: repeat == null ? this.repeat : repeat(),
     playing: playing ?? this.playing,
     buffering: buffering ?? this.buffering,
     inSilence: inSilence ?? this.inSilence,
