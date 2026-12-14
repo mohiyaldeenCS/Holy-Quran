@@ -116,7 +116,13 @@ class RecitationCard extends StatelessWidget {
                     padding: const EdgeInsetsDirectional.only(
                       top: resourceRowMainGap,
                     ),
-                    child: ProgressBar(value: progress),
+                    child: ProgressBar(
+                      value: progress,
+                      label: reciter == null
+                          ? null
+                          : AppLocalizations.of(context)
+                                .resourceDownloading(reciter),
+                    ),
                   ),
               ],
             ),

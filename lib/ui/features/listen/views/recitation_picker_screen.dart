@@ -83,7 +83,8 @@ class RecitationPickerScreen extends StatelessWidget {
                     final selected = details.id == viewModel.currentId;
                     return Semantics(
                       container: true,
-                      selected: selected,
+                      checked: selected,
+                      inMutuallyExclusiveGroup: true,
                       child: Pressable(
                         onPressed: viewModel.canChoose
                             ? () => _choose(context, details.id)

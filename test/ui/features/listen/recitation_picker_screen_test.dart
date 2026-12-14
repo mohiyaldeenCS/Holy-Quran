@@ -210,7 +210,7 @@ void main() {
         .getSemantics(find.bySemanticsLabel(RegExp(reciter)))
         .getSemanticsData()
         .flagsCollection
-        .isSelected
+        .isChecked
         .name;
     expect(selected(_listedReciter), 'isTrue');
     expect(selected(_timed().recitation.reciter), 'isFalse');
@@ -743,6 +743,41 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets('an unknown total still names the bar and keeps it when '
+        'paused (D-240)', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final installs = FakePackInstallRepository(
+        jobs: [
+          _packJob(
+            const InstallPaused(
+              DownloadProgress(receivedBytes: 200, totalBytes: null),
+            ),
+          ),
+        ],
+      );
+      await _pump(tester, _viewModel(installs: installs));
+
+      expect(find.byType(ProgressBar), findsOneWidget);
+      final bar = find.bySemanticsLabel(
+        _l10n.resourceDownloading(_listedReciter),
+      );
+      expect(bar, findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('the card is a radio of a mutually exclusive group (D-240)', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await _pump(tester, _viewModel());
+      final flags = tester
+          .getSemantics(find.bySemanticsLabel(RegExp(_listedReciter)))
+          .getSemanticsData()
+          .flagsCollection;
+      expect(flags.isInMutuallyExclusiveGroup, isTrue);
+      semantics.dispose();
+    });
   });
 
   testWidgets('the selected card takes the selected chip of ModeChips: the '
@@ -781,7 +816,7 @@ void main() {
             .getSemantics(find.bySemanticsLabel(RegExp(reciter)))
             .getSemanticsData()
             .flagsCollection
-            .isSelected
+            .isChecked
             .name ==
         'isTrue';
 
