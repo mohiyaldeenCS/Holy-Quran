@@ -14,6 +14,7 @@ import 'package:holyquran/data/repositories/pack_quran_text_repository.dart';
 import 'package:holyquran/data/repositories/player_repository.dart';
 import 'package:holyquran/data/repositories/quran_index_repository.dart';
 import 'package:holyquran/data/repositories/reading_position_repository.dart';
+import 'package:holyquran/data/repositories/spoken_range_repository.dart';
 import 'package:holyquran/domain/models/pack_integrity.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
@@ -117,6 +118,7 @@ final class MushafRig {
     CategoryRepository? categories,
     KeepAwakeRepository? keepAwake,
     PlayerRepository? player,
+    SpokenRangeRepository? spokenRange,
     AyahTools tools = AyahTools.none,
   }) => MushafViewModel(
     text: text,
@@ -129,6 +131,7 @@ final class MushafRig {
     categories: categories,
     keepAwake: keepAwake,
     player: player,
+    spokenRange: spokenRange,
     tools: tools,
   );
 

@@ -14,8 +14,8 @@ import 'surah_layout.dart';
 /// painted: the word over the ayah it is in.
 enum HighlightKind { recitedAyah, selectedAyah, searchMatch, spokenWord }
 
-/// One rect of a highlight, in block coordinates: an ayah has one for each
-/// line it covers, a word one.
+/// One rect of a highlight, in block coordinates: an ayah and a range of
+/// spoken words have one for each line they cover, a word one.
 typedef HighlightShape = ({HighlightKind kind, Rect rect});
 
 // `.qk-hl-ayah` and `.qk-hl-select`: `padding: 0 4px`.
@@ -61,8 +61,12 @@ List<HighlightShape> highlightShapes(
       if (here(word) && word.word != null)
         if (layout.wordBox(word.ayah, word.word!) case final box?)
           (kind: HighlightKind.searchMatch, rect: fontBox(box)),
-    if (highlights.spokenWord case final word? when here(word) && word.isWord)
-      if (layout.wordBox(word.ayah, word.word!) case final box?)
+    if (highlights.spokenWords case final spoken? when here(spoken.ayah))
+      for (final box in layout.wordRangeBoxes(
+        spoken.ayah.ayah,
+        spoken.firstWord,
+        spoken.lastWord,
+      ))
         (kind: HighlightKind.spokenWord, rect: fontBox(box)),
   ];
 }

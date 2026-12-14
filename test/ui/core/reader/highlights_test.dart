@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
+import 'package:holyquran/domain/models/spoken_range.dart';
 import 'package:holyquran/ui/core/reader/block_layout.dart';
 import 'package:holyquran/ui/core/reader/highlight_painter.dart';
 import 'package:holyquran/ui/core/reader/highlight_shapes.dart';
@@ -85,6 +87,11 @@ void main() {
   QuranAddress ayah(int number) => fixture.surahs[longSurah]!.addressOf(number);
   QuranAddress word(int number, int word) =>
       QuranAddress(ayah(number).riwaya, ayah(number).surah, number, word);
+  SpokenRange range(int number, int first, [int? last]) => SpokenRange(
+    ayah: ayah(number),
+    firstWord: first,
+    lastWord: last ?? first,
+  );
 
   group('the shapes of a block', () {
     test('an ayah is one rect for each line, grown by 4 px on each side', () {
@@ -123,7 +130,7 @@ void main() {
       final box = block.wordBox(5, 2)!;
       final spoken = highlightShapes(
         block,
-        ReaderHighlights(spokenWord: word(5, 2)),
+        ReaderHighlights(spokenWords: range(5, 2)),
       );
       expect(spoken, hasLength(1));
       expect(spoken.single.kind, HighlightKind.spokenWord);
@@ -139,6 +146,37 @@ void main() {
       block.dispose();
     });
 
+    test('a range of words is one rect per line, from its first word to '
+        'its last', () {
+      final block = _block(fixture);
+      const ayah = 3;
+      final last = [for (var w = 1; block.wordBox(ayah, w) != null; w++) w]
+          .last;
+      final shapes = highlightShapes(
+        block,
+        ReaderHighlights(spokenWords: range(ayah, 1, last)),
+      );
+      expect(shapes.map((s) => s.kind).toSet(), {HighlightKind.spokenWord});
+      expect(shapes.length, greaterThan(1), reason: 'the ayah breaks a line');
+      final words = [for (var w = 1; w <= last; w++) block.wordBox(ayah, w)!];
+      for (final shape in shapes) {
+        final inLine = words.where(
+          (w) => (w.center.dy - shape.rect.center.dy).abs() < w.height / 2,
+        );
+        expect(inLine, isNotEmpty);
+        // Paragraph boxes are single precision.
+        expect(
+          shape.rect.left,
+          closeTo(inLine.map((w) => w.left).reduce(math.min), 1e-3),
+        );
+        expect(
+          shape.rect.right,
+          closeTo(inLine.map((w) => w.right).reduce(math.max), 1e-3),
+        );
+      }
+      block.dispose();
+    });
+
     test('only what is in the block, in this surah and riwaya', () {
       final block = _block(fixture);
       final far = ayah(longSurahAyat);
@@ -149,7 +187,7 @@ void main() {
           ReaderHighlights(
             selectedAyah: far,
             recitedAyah: far,
-            spokenWord: word(longSurahAyat, 1),
+            spokenWords: range(longSurahAyat, 1),
             searchMatches: {word(longSurahAyat, 1)},
           ),
         ),
@@ -163,7 +201,11 @@ void main() {
           ReaderHighlights(
             selectedAyah: other,
             recitedAyah: other,
-            spokenWord: otherRiwaya,
+            spokenWords: SpokenRange(
+              ayah: QuranAddress('other', longSurah, 5),
+              firstWord: 1,
+              lastWord: 1,
+            ),
             searchMatches: {otherRiwaya},
           ),
         ),
@@ -177,7 +219,7 @@ void main() {
       final block = _block(fixture, 2);
       final shapes = highlightShapes(
         block,
-        ReaderHighlights(selectedAyah: ayah(2), spokenWord: word(2, 1)),
+        ReaderHighlights(selectedAyah: ayah(2), spokenWords: range(2, 1)),
       );
       expect(shapes, isNotEmpty);
       for (final shape in shapes) {
@@ -192,7 +234,11 @@ void main() {
     final all = ReaderHighlights(
       recitedAyah: QuranAddress('hafs', longSurah, 2),
       selectedAyah: QuranAddress('hafs', longSurah, 3),
-      spokenWord: QuranAddress('hafs', longSurah, 2, 1),
+      spokenWords: SpokenRange(
+        ayah: QuranAddress('hafs', longSurah, 2),
+        firstWord: 1,
+        lastWord: 1,
+      ),
       searchMatches: {QuranAddress('hafs', longSurah, 4, 1)},
     );
 
@@ -310,7 +356,13 @@ void main() {
       await tester.pumpWidget(
         _reader(
           fixture,
-          ReaderHighlights(spokenWord: QuranAddress('hafs', longSurah, 2, 2)),
+          ReaderHighlights(
+            spokenWords: SpokenRange(
+              ayah: QuranAddress('hafs', longSurah, 2),
+              firstWord: 2,
+              lastWord: 2,
+            ),
+          ),
           onLayout: plans.add,
         ),
       );
