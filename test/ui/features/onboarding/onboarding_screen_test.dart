@@ -219,7 +219,7 @@ void main() {
   testWidgets('a finished setup goes to the home tab', (tester) async {
     final router = await _pumpApp(
       tester,
-      FakeAppSettingsRepository(levelChosen: true),
+      FakeAppSettingsRepository(),
       location: Routes.onboarding,
     );
 
@@ -300,7 +300,7 @@ void main() {
     testWidgets('lets a user who finished it in', (tester) async {
       final router = await pumpRedirecting(
         tester,
-        FakeAppSettingsRepository(levelChosen: true),
+        FakeAppSettingsRepository(),
         location: Routes.more,
       );
 

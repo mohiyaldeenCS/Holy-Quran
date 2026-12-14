@@ -130,10 +130,7 @@ void main() {
     testWidgets('is a run of each router, not of the settings', (tester) async {
       final providers = [
         ChangeNotifierProvider<AppSettingsRepository>.value(
-          value: FakeAppSettingsRepository(
-            openAtLastPosition: true,
-            levelChosen: true,
-          ),
+          value: FakeAppSettingsRepository(openAtLastPosition: true),
         ),
         ChangeNotifierProvider<ReadingPositionRepository>.value(
           value: FakeReadingPositionRepository(last: _at(2, 3)),
@@ -183,10 +180,7 @@ void main() {
         MultiProvider(
           providers: [
             ChangeNotifierProvider<AppSettingsRepository>.value(
-              value: FakeAppSettingsRepository(
-                openAtLastPosition: true,
-                levelChosen: true,
-              ),
+              value: FakeAppSettingsRepository(openAtLastPosition: true),
             ),
             ChangeNotifierProvider<ReadingPositionRepository>.value(
               value: FakeReadingPositionRepository(last: _at(2, 3)),
