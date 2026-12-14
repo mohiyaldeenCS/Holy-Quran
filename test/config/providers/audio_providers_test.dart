@@ -7,12 +7,15 @@ import 'package:holyquran/data/repositories/listening_position_repository.dart';
 import 'package:holyquran/data/repositories/player_repository.dart';
 import 'package:holyquran/data/repositories/quran_index_repository.dart';
 import 'package:holyquran/data/repositories/recitation_repository.dart';
+import 'package:holyquran/data/repositories/spoken_range_repository.dart';
+import 'package:holyquran/data/repositories/word_timing_repository.dart';
 import 'package:holyquran/domain/models/playback_plan_builder.dart';
 import 'package:holyquran/domain/models/playback_range.dart';
 import 'package:holyquran/domain/models/playback_segment.dart';
 import 'package:holyquran/domain/models/player_state.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/domain/models/recitation_file.dart';
+import 'package:holyquran/domain/models/word_segment.dart';
 import 'package:holyquran/utils/result.dart';
 import 'package:provider/provider.dart';
 
@@ -72,6 +75,25 @@ void main() {
     expect(player.state.speed, PlaybackSpeed.normal);
     expect(player, isA<EnginePlayerRepository>());
     expect(withPack.read<PlaybackPlanBuilder?>(), isNotNull);
+    expect(withPack.read<SpokenRangeRepository?>(), isNull);
+  });
+
+  testWidgets('provides the words spoken over the player when the word '
+      'timing is provided (SY-02)', (tester) async {
+    final index = FakeQuranIndexRepository.synthetic();
+    final timing = _NoTiming();
+    addTearDown(timing.dispose);
+    final context = await _contextBelow(tester, [
+      (dependencies) async => dependencies
+        ..provide<QuranIndexRepository>(index)
+        ..provide<PlaybackPlanBuilder>(syntheticBuilder(index))
+        ..provideListenable<WordTimingRepository>(timing),
+      audioProviders,
+    ]);
+
+    final spoken = context.read<SpokenRangeRepository>();
+    expect(spoken, isA<PlayerSpokenRangeRepository>());
+    expect(spoken.value, isNull);
   });
 
   test('provides no player without the plan builder', () async {
@@ -184,4 +206,15 @@ void main() {
       expect(await locate(recitations, null), isNull);
     });
   });
+}
+
+final class _NoTiming extends ChangeNotifier implements WordTimingRepository {
+  @override
+  Future<bool> hasWordTiming(String recitationId) async => false;
+
+  @override
+  Future<Result<List<WordSegment>>> segments(
+    String recitationId,
+    QuranAddress address,
+  ) async => const Ok([]);
 }

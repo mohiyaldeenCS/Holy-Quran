@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/domain/models/spoken_range.dart';
 import 'package:holyquran/domain/models/surah_info.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/ui/core/gallery/gallery_samples.dart';
@@ -146,7 +147,14 @@ final class _Highlights extends StatelessWidget {
       spacing: AppSpacing.space3,
       children: [
         for (final highlights in [
-          ReaderHighlights(recitedAyah: address, spokenWord: word),
+          ReaderHighlights(
+            recitedAyah: address,
+            spokenWords: SpokenRange(
+              ayah: address,
+              firstWord: _word,
+              lastWord: _word,
+            ),
+          ),
           ReaderHighlights(selectedAyah: address),
           ReaderHighlights(searchMatches: {word}),
         ])

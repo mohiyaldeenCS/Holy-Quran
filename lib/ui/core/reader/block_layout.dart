@@ -140,6 +140,44 @@ final class BlockLayout {
     return null;
   }
 
+  /// Where words [first] to [last] of ayah [ayah] are drawn, as one span
+  /// would be: one rect per line, from the first word's start to the last
+  /// word's end, what lies between them included; empty when none is in
+  /// this block.
+  List<Rect> wordRangeBoxes(int ayah, int first, int last) => [
+    for (final (laid, planned) in _parts(ayah))
+      if (_rangeIn(laid, planned, first, last) case (final start, final end))
+        ...laid.boxes(
+          laid.offsetOf(planned, start),
+          laid.offsetOf(planned, end),
+        ),
+  ];
+
+  // The start of the first and the end of the last of the words [first] to
+  // [last] that [laid] holds of [planned]; null when it holds none.
+  (int, int)? _rangeIn(
+    _LaidSegment laid,
+    PlannedAyah planned,
+    int first,
+    int last,
+  ) {
+    int? start;
+    int? end;
+    for (final span in planned.ayah.words) {
+      if (span.number < first ||
+          span.number > last ||
+          !laid.holds(planned, span.start)) {
+        continue;
+      }
+      start = start == null ? span.start : math.min(start, span.start);
+      end = end == null ? span.end : math.max(end, span.end);
+    }
+    return start == null ? null : (start, end!);
+  }
+
+  /// Whether some of the text of [ayah] is drawn in this block.
+  bool holdsAyah(int ayah) => _parts(ayah).isNotEmpty;
+
   /// Where mark [mark] of ayah [ayah] is drawn. A lone mark is shaped onto
   /// the space before it, so when it has no box of its own its box runs
   /// from the token before it.

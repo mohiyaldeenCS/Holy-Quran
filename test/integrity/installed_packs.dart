@@ -32,9 +32,14 @@ String? packManifestKind(String directory) {
 }
 
 /// The pack directories that hold Quran text: those under
-/// [installedPacksRoot] whose manifest names no tafsir or recitation kind.
+/// [installedPacksRoot] whose manifest names no tafsir, recitation or timing
+/// kind.
 List<String> installedTextPackDirectories() => [
   for (final directory in installedPackDirectories())
-    if (!const {'tafsir', 'recitation'}.contains(packManifestKind(directory)))
+    if (!const {
+      'tafsir',
+      'recitation',
+      'timing',
+    }.contains(packManifestKind(directory)))
       directory,
 ];

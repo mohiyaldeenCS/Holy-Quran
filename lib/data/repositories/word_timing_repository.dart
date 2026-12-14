@@ -67,6 +67,10 @@ final class PackWordTimingRepository implements WordTimingRepository {
 
   final _opened = <String, Future<Result<TimingPackDatabase>>>{};
 
+  /// Files of packs no longer installed, closed with [close] since a read
+  /// may still hold them.
+  final _retired = <Future<Result<TimingPackDatabase>>>[];
+
   @override
   void addListener(VoidCallback listener) => _changes.addListener(listener);
 
@@ -76,8 +80,9 @@ final class PackWordTimingRepository implements WordTimingRepository {
 
   /// Closes the timing pack files. No call may follow.
   Future<void> close() async {
-    final opened = _opened.values.toList();
+    final opened = [..._opened.values, ..._retired];
     _opened.clear();
+    _retired.clear();
     for (final database in opened) {
       if (await database case Ok(:final value)) value.close();
     }
@@ -121,6 +126,7 @@ final class PackWordTimingRepository implements WordTimingRepository {
     final timingId = listed?.timingPackId;
     if (listed == null || timingId == null) return const Ok(null);
     final installed = _installed();
+    _retireGone(installed);
     final timing = _find(
       [for (final pack in installed) pack.manifest],
       timingId,
@@ -141,6 +147,14 @@ final class PackWordTimingRepository implements WordTimingRepository {
       return const Ok(null);
     }
     final pack = installed.firstWhere((pack) => pack.manifest == timing);
+    // A pack that failed and was then installed again, which forgets its
+    // integrity, is opened and checked afresh.
+    if (_opened[pack.directory] case final cached?
+        when _integrityOf(timingId) is IntegrityMissing &&
+            await cached is Failure &&
+            identical(_opened[pack.directory], cached)) {
+      _retired.add(_opened.remove(pack.directory)!);
+    }
     final TimingPackDatabase database;
     switch (await (_opened[pack.directory] ??= _open(pack))) {
       case Ok(:final value):
@@ -154,6 +168,19 @@ final class PackWordTimingRepository implements WordTimingRepository {
     return Ok(
       _Serving(database: database, packId: timingId, riwaya: timing.riwaya!),
     );
+  }
+
+  /// Forgets the files of packs no longer installed, so that a pack
+  /// installed again in the same directory is opened and checked afresh.
+  void _retireGone(List<InstalledPack> installed) {
+    final directories = {for (final pack in installed) pack.directory};
+    final gone = [
+      for (final directory in _opened.keys)
+        if (!directories.contains(directory)) directory,
+    ];
+    for (final directory in gone) {
+      _retired.add(_opened.remove(directory)!);
+    }
   }
 
   static PackManifest? _find(

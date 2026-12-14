@@ -4,12 +4,14 @@ import 'installed_packs.dart';
 import 'pack_integrity_suite.dart';
 import 'recitation_pack_integrity_suite.dart';
 import 'tafsir_pack_integrity_suite.dart';
+import 'timing_pack_integrity_suite.dart';
 
 // The integrity suites on real packs (D-067): those under assets/packs/, and
 // the one stream B hands over with
 // `flutter test test/integrity --dart-define=HOLYQURAN_PACK_DIR=<pack-id/version>`.
-// A tafsir or recitation pack is checked against the text pack given with
-// `--dart-define=HOLYQURAN_TEXT_PACK_DIR=<pack-id/version>`, when there is one.
+// A tafsir, recitation or timing pack is checked against the text pack given
+// with `--dart-define=HOLYQURAN_TEXT_PACK_DIR=<pack-id/version>`, when there is
+// one.
 // With `--dart-define=HOLYQURAN_REQUIRE_SIGNATURE=true` each of these real packs
 // must also have a manifest signature that is valid for `manifestPublicKeys`
 // (D-206); the synthetic packs of the other tests never need one.
@@ -33,6 +35,13 @@ void _defineSuite(String description, String directory) {
       );
     case 'recitation':
       defineRecitationPackIntegritySuite(
+        description,
+        () async => directory,
+        textPackDirectory: textPack,
+        requireSignature: requireSignatureDefined,
+      );
+    case 'timing':
+      defineTimingPackIntegritySuite(
         description,
         () async => directory,
         textPackDirectory: textPack,

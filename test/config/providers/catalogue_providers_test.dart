@@ -8,14 +8,17 @@ import 'package:holyquran/data/repositories/pack_install_repository.dart';
 import 'package:holyquran/data/repositories/pack_integrity_repository.dart';
 import 'package:holyquran/data/repositories/recitation_download_repository.dart';
 import 'package:holyquran/data/repositories/recitation_repository.dart';
+import 'package:holyquran/data/repositories/word_timing_repository.dart';
 import 'package:holyquran/data/services/download_service.dart';
 import 'package:holyquran/domain/models/catalogue.dart';
+import 'package:holyquran/domain/models/installed_pack.dart';
 import 'package:holyquran/domain/models/recitation_target.dart';
 import 'package:holyquran/utils/result.dart';
 
 import '../../../testing/fakes/fake_catalogue_repository.dart';
 import '../../../testing/fakes/fake_pack_install_repository.dart';
 import '../../../testing/fakes/fake_pack_integrity_repository.dart';
+import '../../data/timing/timing_manifests.dart';
 import '../../ui/features/resources/recitation_downloads_fixtures.dart';
 
 final class _NoDownloads implements DownloadService {
@@ -125,18 +128,22 @@ void main() {
       bool integrity = true,
       DownloadService? downloads,
       bool settings = false,
+      bool timing = false,
+      FakePackInstallRepository? installer,
     }) async {
       late Dependencies provided;
       await buildDependencies(
         areas: [
           (dependencies) async {
             if (catalogue) {
-              final fake = FakeCatalogueRepository(syntheticCatalogue());
+              final fake = FakeCatalogueRepository(
+                syntheticCatalogue(timing: timing),
+              );
               addTearDown(fake.dispose);
               dependencies.provideListenable<CatalogueRepository>(fake);
             }
             if (installs) {
-              final fake = FakePackInstallRepository();
+              final fake = installer ?? FakePackInstallRepository();
               addTearDown(fake.dispose);
               dependencies.provideListenable<PackInstallRepository>(fake);
             }
@@ -238,6 +245,28 @@ void main() {
         }
       },
     );
+
+    test('provides the word timing of the recitations, and installs a '
+        'timing pack with its recitation pack (SY-02)', () async {
+      final installer = FakePackInstallRepository(
+        installed: [
+          InstalledPack(
+            manifest: syntheticRecitationManifest(id: 'synthetic-recitation'),
+            directory: '/synthetic/packs/synthetic-recitation/1',
+            previousVersion: null,
+          ),
+        ],
+      );
+      final provided = await over(timing: true, installer: installer);
+      await pumpEventQueue();
+
+      expect(
+        provided.read<WordTimingRepository>(),
+        isA<PackWordTimingRepository>(),
+      );
+      expect(installer.calls, [('install', syntheticTimingPackId)]);
+      expect(messages, isEmpty);
+    });
 
     test('fails the start when the installer is missing', () async {
       await expectLater(over(installs: false), throwsStateError);

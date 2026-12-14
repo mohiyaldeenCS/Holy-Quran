@@ -517,6 +517,7 @@ final class _MushafScrollViewState extends State<MushafScrollView> {
                       step: step,
                       onLayout: _onLayout,
                       highlights: highlights,
+                      spokenWords: _model.follow.spokenRange,
                       onTap: _tapped,
                       onLongPress: _model.longPress,
                       blockOverlayBuilder: _margin,
