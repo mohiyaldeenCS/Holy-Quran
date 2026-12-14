@@ -144,6 +144,29 @@ final class InstalledPacksStore {
     }
   }
 
+  /// Removes the kept [version] of [id], so that a fresh copy of it can be
+  /// activated; `activate` never replaces a folder. The active version is
+  /// never removed. `active.json` stops naming it first, so a removal cut
+  /// short leaves no pointer to a missing folder.
+  Future<Result<void>> discardKept(String id, int version) async {
+    if (!isValidId(id)) return Failure(InvalidPackId(id));
+    try {
+      final versions = await _read(File('${_packPath(id)}/$_active'));
+      if (versions == null) return Failure(StoreFailed(id, 'not installed'));
+      if (versions.active == version) {
+        return Failure(StoreFailed(id, 'version $version is the active one'));
+      }
+      if (versions.previous == version) {
+        final kept = (active: versions.active, previous: null);
+        await (await _writeTemp(id, kept)).rename('${_packPath(id)}/$_active');
+      }
+      await _remove(Directory(versionPath(id, version)));
+      return const Ok(null);
+    } on FileSystemException catch (e) {
+      return Failure(StoreFailed(id, e.message));
+    }
+  }
+
   /// Removes `packs/<id>/` and `pack-staging/<id>/`, nothing else. A pack
   /// without `active.json` is not the store's, and this does nothing.
   Future<Result<void>> delete(String id) async {

@@ -30,6 +30,9 @@ class PackRowAlertView extends StatelessWidget {
         ),
         PackRowAlert.connection => IntegrityAlert(title: l10n.connectionFailed),
         PackRowAlert.lowSpace => IntegrityAlert(title: l10n.lowSpace),
+        PackRowAlert.rollbackFailed => IntegrityAlert(
+          title: l10n.resourceRollbackFailed,
+        ),
       },
     );
   }
