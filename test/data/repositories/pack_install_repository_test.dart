@@ -14,11 +14,18 @@ import 'package:holyquran/data/services/free_space_service.dart';
 import 'package:holyquran/data/services/installed_packs_store.dart';
 import 'package:holyquran/data/services/manifest_signature.dart';
 import 'package:holyquran/data/services/pack_file_service.dart';
+import 'package:holyquran/domain/models/catalogue.dart';
+import 'package:holyquran/domain/models/catalogue_entry.dart';
 import 'package:holyquran/domain/models/install_job.dart';
 import 'package:holyquran/domain/models/installed_pack.dart';
 import 'package:holyquran/domain/models/pack_failure.dart';
+import 'package:holyquran/domain/models/pack_manifest.dart';
+import 'package:holyquran/ui/features/resources/view_models/pack_row_state.dart';
+import 'package:holyquran/ui/features/resources/view_models/resources_view_model.dart';
 import 'package:holyquran/utils/result.dart';
 
+import '../../../testing/fakes/fake_catalogue_repository.dart';
+import '../../../testing/fakes/fake_pack_integrity_repository.dart';
 import '../../../testing/packs/synthetic_pack.dart';
 import '../timing/timing_pack_fixture.dart';
 
@@ -962,47 +969,43 @@ void main() {
         );
       });
 
-      test(
-        'refuses a kept copy that is not the one the catalogue lists',
-        () async {
-          final repository = await rolledBack();
-          final request = await requestFor(_text, 2, manifestSha256: 'f' * 64);
+      List<(int, int?)> versions(PackInstallRepository repository) => [
+        for (final p in repository.installed) (p.version, p.previousVersion),
+      ];
 
-          expect(
-            await repository.install(request),
-            failedWith(isA<AlreadyInstalled>()),
-          );
-          expect(
-            [
-              for (final p in repository.installed)
-                (p.version, p.previousVersion),
-            ],
-            [(1, 2)],
-          );
-        },
-      );
+      test('does not take a kept copy that is not the one the catalogue lists '
+          'and fails as a download', () async {
+        final repository = await rolledBack();
+        final request = await requestFor(_text, 2, manifestSha256: 'f' * 64);
 
-      test('refuses a kept copy that no longer verifies, and stays on the '
-          'active version', () async {
+        expect(
+          await repository.install(request),
+          failedWith(isA<ManifestRejected>()),
+        );
+        expect(versions(repository), [(1, null)]);
+        expect(exists('packs/$_text/2'), isFalse);
+        expect(stateOf(repository, _text), isA<InstallFailed>());
+      });
+
+      test('discards a kept copy that no longer verifies and fetches the '
+          'version afresh', () async {
         final repository = await rolledBack();
         final file = File('${support.path}/packs/$_text/2/$textFileName');
         await file.writeAsBytes([...await file.readAsBytes(), 1]);
+        final requests = server.requests.length;
 
         expect(
           await install(repository, _text, 2),
-          failedWith(isA<VerificationFailed>()),
+          installedAs(_text, 2, previous: 1),
         );
-        expect(
-          [
-            for (final p in repository.installed)
-              (p.version, p.previousVersion),
-          ],
-          [(1, 2)],
-        );
+
+        expect(server.requests.length, greaterThan(requests));
+        expect(versions(repository), [(2, 1)]);
+        await expectServedBytes(_text, 2);
       });
 
-      test('refuses a kept copy whose signature was not checked in a '
-          'release build', () async {
+      test('discards a kept copy whose signature was not checked in a '
+          'release build, and the download fails the same way', () async {
         await rolledBack();
         final release = await started(acceptUnchecked: false);
 
@@ -1010,10 +1013,135 @@ void main() {
           await install(release, _text, 2),
           failedWith(isA<SignatureNotChecked>()),
         );
+        expect(versions(release), [(1, null)]);
+        expect(exists('packs/$_text/2'), isFalse);
+        expect(exists('packs/$_text/1'), isTrue);
+        expect(stateOf(release, _text), isA<InstallFailed>());
+      });
+
+      test('runs the request checks on the kept copy: a file without a URL '
+          'is not rolled forward', () async {
+        final repository = await rolledBack();
+        final request = await requestFor(_text, 2, files: {});
+
         expect(
-          [for (final p in release.installed) (p.version, p.previousVersion)],
-          [(1, 2)],
+          await repository.install(request),
+          failedWith(isA<FileUrlMissing>()),
         );
+        expect(versions(repository), [(1, null)]);
+        expect(stateOf(repository, _text), isA<InstallFailed>());
+      });
+
+      test('runs the request checks on the kept copy: a timing pack the '
+          'catalogue does not list is not rolled forward', () async {
+        final repository = await rolledBack();
+        final request = await requestFor(
+          _text,
+          2,
+          recitationPack: timingRecitationPackId,
+        );
+
+        expect(
+          await repository.install(request),
+          failedWith(isA<VerificationFailed>()),
+        );
+        expect(versions(repository), [(1, null)]);
+      });
+
+      group('from the resources screen', () {
+        Future<(ResourcesViewModel, PackRowState Function())> screenOn(
+          LocalPackInstallRepository repository, {
+          String? manifestSha256,
+        }) async {
+          final request = await requestFor(
+            _text,
+            2,
+            manifestSha256: manifestSha256,
+          );
+          final text = await File('${served.path}/$_text/2/$textFileName')
+              .readAsBytes();
+          final catalogue = FakeCatalogueRepository(
+            Catalogue(
+              date: '2000-01-01',
+              packs: [
+                CatalogueEntry(
+                  id: _text,
+                  kind: PackKind.text,
+                  version: 2,
+                  title: 'Synthetic title',
+                  manifest: request.manifest,
+                  signature: request.signature,
+                  files: {
+                    textFileName: RemoteFile(
+                      url: request.files[textFileName]!,
+                      sha256: sha256.convert(text).toString(),
+                      bytes: text.length,
+                    ),
+                  },
+                  source: 'Synthetic source',
+                  changes: 'Synthetic change summary',
+                  role: null,
+                ),
+              ],
+              recitations: const [],
+            ),
+          );
+          final model = ResourcesViewModel(
+            catalogue: catalogue,
+            installs: repository,
+            integrity: FakePackIntegrityRepository(),
+            freeBytes: () async => null,
+          );
+          addTearDown(model.dispose);
+          PackRowState row() => model.sections
+              .expand((section) => section.rows)
+              .singleWhere((row) => row.entry.id == _text);
+          return (model, row);
+        }
+
+        Future<void> damageKept() async {
+          final file = File('${support.path}/packs/$_text/2/$textFileName');
+          await file.writeAsBytes([...await file.readAsBytes(), 1]);
+        }
+
+        test('the update of a damaged kept copy downloads the version and '
+            'ends on it', () async {
+          final repository = await rolledBack();
+          await damageKept();
+          final (model, row) = await screenOn(repository);
+          expect(row().canUpdate, isTrue);
+          final requests = server.requests.length;
+
+          model.download(_text);
+          await until(
+            repository,
+            () => versions(repository).firstOrNull == (2, 1),
+          );
+
+          expect(server.requests.length, greaterThan(requests));
+          expect(row().canUpdate, isFalse);
+          expect(row().alert, isNull);
+          await expectServedBytes(_text, 2);
+        });
+
+        test('the update that cannot be fetched shows the failure on the '
+            'row', () async {
+          final repository = await rolledBack();
+          await damageKept();
+          final (model, row) = await screenOn(
+            repository,
+            manifestSha256: 'f' * 64,
+          );
+
+          model.download(_text);
+          await until(
+            repository,
+            () => stateOf(repository, _text) is InstallFailed,
+          );
+
+          expect(row().alert, PackRowAlert.integrity);
+          expect(versions(repository), [(1, null)]);
+        });
       });
 
       test('fetches the newer version when its files are gone', () async {

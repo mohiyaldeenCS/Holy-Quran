@@ -122,7 +122,7 @@ final class ResourcesViewModel extends ChangeNotifier {
   /// Puts back the version kept beside the installed one (`OF-06`). A pack
   /// that cannot be rolled back stays as it was, and its row says so.
   Future<void> rollback(String packId) async {
-    _rollbackFailed.remove(packId);
+    _forgetRollbackFailure(packId);
     final result = await _installs.rollback(packId);
     if (_disposed) return;
     if (result is Failure) _rollbackFailed.add(packId);

@@ -1450,7 +1450,7 @@ abstract class AppLocalizations {
   /// **'رجوع'**
   String get resourceRollbackConfirmAction;
 
-  /// Title of the alert on a pack row whose rollback to the kept previous version failed (OF-06). Same voice as connectionFailed. Worded by the agent run of fix-rollback-update, awaiting the owner's approval (D-115).
+  /// Title of the alert on a pack row whose rollback to the kept previous version failed (OF-06). Same voice as connectionFailed. Source: D-266.
   ///
   /// In ar, this message translates to:
   /// **'تعذّر الرجوع إلى الإصدار السابق'**
