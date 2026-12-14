@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,7 @@ sys.path.insert(0, str(HERE))
 import catalogue2_release as c2  # noqa: E402
 import local_server  # noqa: E402
 import recitation_release as rr  # noqa: E402
+import tafsir_release as tfr  # noqa: E402
 import timing_fake_release as support  # noqa: E402
 import timing_release as tr  # noqa: E402
 
@@ -30,6 +32,10 @@ TIMINGS = tr.read_timings()
 FIRST = TIMINGS[0]
 TIMED = {e["recitation_pack"]["id"]: e for e in TIMINGS}
 FIRST_TIMING_MANIFEST = tr.release_names(tr.pack_id_of(FIRST), FIRST["version"])[0]
+TAFSIRS = tfr.read_tafsirs()["tafsirs"]
+BOOK = TAFSIRS[0]
+BOOK_TAG = tfr.tag_of(BOOK)
+BOOK_MANIFEST, BOOK_DATABASE = tfr.release_names(BOOK["id"], BOOK["version"])
 
 
 class Catalogue2ScriptTest(unittest.TestCase):
@@ -64,6 +70,9 @@ class Catalogue2ScriptTest(unittest.TestCase):
         self.tmp = self.root / "tmp"
         self.tmp.mkdir()
         self.out = self.root / "out"
+        self.tafsirs = self.root / "tafsirs.json"
+        listed = json.loads(Path(tfr.TAFSIRS).read_text(encoding="utf-8"))
+        self.tafsirs.write_text(json.dumps(dict(listed, in_catalogue=True)), encoding="utf-8")
         self.server = local_server.Server(self.rel)
         self.server.__enter__()
         self.addCleanup(self.server.__exit__)
@@ -75,6 +84,7 @@ class Catalogue2ScriptTest(unittest.TestCase):
             "CATALOGUE_DRY_KEYS": str(self.keys_file),
             "CATALOGUE_DRY_COUNTS": str(self.counts),
             "CATALOGUE_DATE": "2026-01-03",
+            "CATALOGUE_DRY_TAFSIRS": str(self.tafsirs),
         }
         env.update(extra or {})
         return subprocess.run(
@@ -107,7 +117,8 @@ class Catalogue2ScriptTest(unittest.TestCase):
         self.assertEqual(list(self.tmp.iterdir()), [])
         self.assertEqual((document["format"], document["format_version"], document["date"]), ("holyquran-catalogue", 2, "2026-01-03"))
         kinds = sorted((p["id"], p["kind"]) for p in document["packs"])
-        self.assertEqual(len(kinds), 6)
+        self.assertEqual(len(kinds), 4 + len(TIMINGS) + len(TAFSIRS))
+        self.assertEqual([k for k in kinds if k[1] == "tafsir"], sorted((e["id"], "tafsir") for e in TAFSIRS))
         self.assertEqual([k for k in kinds if k[1] == "timing"], sorted((tr.pack_id_of(e), "timing") for e in TIMINGS))
         self.assertEqual([p["id"] for p in document["packs"]], sorted(p["id"] for p in document["packs"]))
 
@@ -134,6 +145,94 @@ class Catalogue2ScriptTest(unittest.TestCase):
         self.assertEqual((pack["kind"], pack["role"], pack["source"], pack["version"]), ("timing", None, "quran-align", 1))
         self.assertEqual(pack["title"], rr.entry_of_folder(entry["folder"])["credit"])
         self.assertEqual(pack["changes"], "Synthetic first version")
+
+    def test_a_tafsir_pack_entry_is_read_from_its_release_and_its_pack(self):
+        document = self.catalogue()
+        release = self.rel / BOOK_TAG
+        pack = next(p for p in document["packs"] if p["id"] == BOOK["id"])
+        manifest = json.loads((release / BOOK_MANIFEST).read_bytes())
+        self.assertEqual(pack["manifest"]["url"], "%s/%s/%s" % (PUBLIC, BOOK_TAG, BOOK_MANIFEST))
+        self.assertEqual(pack["signature"], "%s/%s/%s.sig" % (PUBLIC, BOOK_TAG, BOOK_MANIFEST))
+        self.assertEqual(pack["files"], [{
+            "name": "tafsir.sqlite", "url": "%s/%s/%s" % (PUBLIC, BOOK_TAG, BOOK_DATABASE),
+            "bytes": (release / BOOK_DATABASE).stat().st_size,
+            "sha256": hashlib.sha256((release / BOOK_DATABASE).read_bytes()).hexdigest(),
+        }])
+        self.assertEqual(pack["manifest"]["sha256"], hashlib.sha256((release / BOOK_MANIFEST).read_bytes()).hexdigest())
+        self.assertEqual((pack["kind"], pack["version"], pack["role"]), ("tafsir", 1, None))
+        self.assertEqual(pack["source"], manifest["sources"][0]["name"])
+        self.assertEqual(pack["changes"], manifest["changelog"][0]["summary"])
+        database = sqlite3.connect("file:%s?mode=ro" % (release / BOOK_DATABASE), uri=True)
+        self.addCleanup(database.close)
+        self.assertEqual(pack["title"], database.execute("SELECT title FROM book").fetchone()[0])
+
+    def test_no_tafsir_pack_is_listed_or_fetched_while_in_catalogue_is_false(self):
+        for entry in TAFSIRS:
+            shutil.rmtree(self.rel / tfr.tag_of(entry))
+        done = self.run_script(extra={"CATALOGUE_DRY_TAFSIRS": tfr.TAFSIRS})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        document = json.loads((self.out / "catalogue.json").read_text(encoding="utf-8"))
+        self.assertEqual([p["id"] for p in document["packs"] if p["kind"] == "tafsir"], [])
+        self.assertEqual(len(document["packs"]), 4 + len(TIMINGS))
+
+    def test_the_tafsirs_stand_in_is_for_the_dry_run_only(self):
+        env = {"PATH": os.environ["PATH"], "HOME": str(self.root), "TMPDIR": str(self.tmp),
+               "CATALOGUE_DRY_TAFSIRS": str(self.tafsirs)}
+        done = subprocess.run(["bash", str(SCRIPT), str(self.out)], cwd=ROOT, env=env, capture_output=True, text=True,
+                              timeout=60)
+        self.assertIn("CATALOGUE_DRY_TAFSIRS is for the dry run only", done.stderr)
+        self.assertEqual(list(self.tmp.iterdir()), [])
+
+    def test_no_tafsir_pack_has_a_role_while_first_use_tafsir_is_null(self):
+        self.assertIsNone(tfr.read_tafsirs()["first_use_tafsir"])
+        self.assertEqual([p["id"] for p in self.catalogue()["packs"] if p["role"] is not None], [])
+
+    def test_a_tafsir_manifest_whose_signature_fails_is_refused(self):
+        signature = self.rel / BOOK_TAG / (BOOK_MANIFEST + ".sig")
+        signature.write_bytes(bytes(64))
+        self.assert_stopped(self.run_script(), "%s does not verify against the app's key" % BOOK_MANIFEST)
+
+    def test_a_tafsir_manifest_changed_after_signing_is_refused(self):
+        manifest = self.rel / BOOK_TAG / BOOK_MANIFEST
+        manifest.write_bytes(manifest.read_bytes().replace(b'"Synthetic pack"', b'"Synthetic pack 2"'))
+        self.assert_stopped(self.run_script(), "%s does not verify against the app's key" % BOOK_MANIFEST)
+
+    def test_a_tafsir_release_of_another_book_is_refused(self):
+        other = TAFSIRS[1]
+        shutil.rmtree(self.rel / BOOK_TAG)
+        shutil.copytree(self.rel / tfr.tag_of(other), self.rel / BOOK_TAG)
+        manifest, database = tfr.release_names(other["id"], 1)
+        for name, wanted in ((manifest, BOOK_MANIFEST), (manifest + ".sig", BOOK_MANIFEST + ".sig"),
+                             (database, BOOK_DATABASE)):
+            (self.rel / BOOK_TAG / name).rename(self.rel / BOOK_TAG / wanted)
+        sums = self.rel / BOOK_TAG / "SHA256SUMS"
+        sums.write_text(sums.read_text().replace(other["id"], BOOK["id"]))
+        self.assert_stopped(self.run_script(), "is not the format 2 tafsir pack %s 1" % BOOK["id"])
+
+    def test_a_missing_tafsir_release_stops_the_build(self):
+        shutil.rmtree(self.rel / BOOK_TAG)
+        self.assert_stopped(self.run_script(), "a tafsir Release is missing")
+
+    def test_first_use_tafsir_puts_the_role_on_that_pack_only(self):
+        work = self.root / "work"
+        for entry in TAFSIRS:
+            pack = work / "packs" / entry["id"] / "1"
+            pack.mkdir(parents=True)
+            manifest, database = tfr.release_names(entry["id"], 1)
+            shutil.copyfile(self.rel / tfr.tag_of(entry) / manifest, pack / "manifest.json")
+            shutil.copyfile(self.rel / tfr.tag_of(entry) / database, pack / "tafsir.sqlite")
+        listed = json.loads(self.tafsirs.read_text(encoding="utf-8"))
+        chosen = TAFSIRS[-1]["id"]
+        listed["first_use_tafsir"] = chosen
+        path = self.root / "tafsirs.json"
+        path.write_text(json.dumps(listed), encoding="utf-8")
+        packs = c2.description(str(work), "2026-01-03", tafsirs=str(path))["packs"]
+        roles = {p["dir"]: p["role"] for p in packs if p["dir"].startswith("packs/tafsir-")}
+        self.assertEqual(roles, {"packs/%s/1" % e["id"]: "first-use-tafsir" if e["id"] == chosen else None for e in TAFSIRS})
+        listed["first_use_tafsir"] = "tafsir-ziydia-1"
+        path.write_text(json.dumps(listed), encoding="utf-8")
+        with self.assertRaises(rr.ReleaseError):
+            c2.description(str(work), "2026-01-03", tafsirs=str(path))
 
     def test_the_four_recitation_packs_are_those_of_format_1(self):
         document = self.catalogue()
@@ -247,6 +346,16 @@ class VerifyTest(unittest.TestCase):
         document = self.document()
         document["recitations"].append(dict(document["recitations"][0], id="s"))
         self.assertTrue(any("shared" in p for p in self.problems(document)))
+
+    def test_a_role_only_on_one_tafsir_pack(self):
+        document = self.document()
+        document["packs"].append(dict(document["packs"][0], id="t", kind="tafsir", role="first-use-tafsir"))
+        self.assertEqual(self.problems(document), [])
+        document["packs"].append(dict(document["packs"][-1], id="u"))
+        self.assertIn("more than one pack has a role", self.problems(document))
+        document = self.document()
+        document["packs"][0]["role"] = "first-use-tafsir"
+        self.assertTrue(any("role is neither null" in p for p in self.problems(document)))
 
     def test_format_1_is_not_format_2(self):
         document = self.document()

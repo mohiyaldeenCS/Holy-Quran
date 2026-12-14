@@ -1,0 +1,50 @@
+{
+  "format": 1,
+  "source_release": "tafsir-ziydia-unsigned",
+  "in_catalogue": false,
+  "first_use_tafsir": null,
+  "tafsirs": [
+    {
+      "book": 183,
+      "id": "tafsir-ziydia-183",
+      "version": 1,
+      "manifest": {"name": null, "bytes": null, "sha256": null},
+      "database": {"name": null, "bytes": null, "sha256": null}
+    },
+    {
+      "book": 276,
+      "id": "tafsir-ziydia-276",
+      "version": 1,
+      "manifest": {"name": null, "bytes": null, "sha256": null},
+      "database": {"name": null, "bytes": null, "sha256": null}
+    },
+    {
+      "book": 440,
+      "id": "tafsir-ziydia-440",
+      "version": 1,
+      "manifest": {"name": null, "bytes": null, "sha256": null},
+      "database": {"name": null, "bytes": null, "sha256": null}
+    },
+    {
+      "book": 471,
+      "id": "tafsir-ziydia-471",
+      "version": 1,
+      "manifest": {"name": null, "bytes": null, "sha256": null},
+      "database": {"name": null, "bytes": null, "sha256": null}
+    },
+    {
+      "book": 473,
+      "id": "tafsir-ziydia-473",
+      "version": 1,
+      "manifest": {"name": null, "bytes": null, "sha256": null},
+      "database": {"name": null, "bytes": null, "sha256": null}
+    },
+    {
+      "book": 514,
+      "id": "tafsir-ziydia-514",
+      "version": 1,
+      "manifest": {"name": null, "bytes": null, "sha256": null},
+      "database": {"name": null, "bytes": null, "sha256": null}
+    }
+  ]
+}

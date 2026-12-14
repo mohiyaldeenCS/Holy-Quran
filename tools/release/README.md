@@ -426,22 +426,38 @@ server, skipping the unit tests and the network; the folder holds `sources.json`
 bash tools/release/catalogue-2.sh OUT
 ```
 
-Called with tag `catalogue-2`, after the four recitation Releases and the two timing Releases. `OUT` holds exactly
-`catalogue.json` and `to-sign.txt`. It fetches and checks the four recitation Releases as `catalogue.sh` does, and
+Called with tag `catalogue-2`, after the four recitation Releases and the two timing Releases, and, while
+`tafsirs.json`'s `in_catalogue` is true, the six tafsir Releases (below); a missing one stops it. While `in_catalogue`
+is false (today, until the six are published) no tafsir Release is fetched and none is listed, so `catalogue-2` can be
+built for the timing packs without waiting for B0.7; setting it to true is a one-value change and a new run. `OUT` holds exactly
+`catalogue.json` and `to-sign.txt`. It fetches and checks the four recitation Releases as `catalogue.sh` does,
 each timing Release (both signatures against the app's keys, `SHA256SUMS`, and the manifest: id, version, kind
-`timing`, format 4, exactly `timing.sqlite`, whose size and hash it records), builds format 1 with `pack.py catalogue`
-and `verify-catalogue`, then `catalogue2_release.py build` makes format 2 from it:
+`timing`, format 4, exactly `timing.sqlite`, whose size and hash it records) and each tafsir Release (`fetch-tafsirs`:
+the Release's key one the app holds, the manifest's 64-byte signature under it, `SHA256SUMS`, and the manifest: id,
+version, kind `tafsir`, format 2, exactly `tafsir.sqlite` with its size and hash). `pack.py verify` runs on every
+recitation pack and on every tafsir pack (with the P5 counts and the tafsir font). `catalogue2_release.py describe`
+writes the description of the recitation and tafsir packs; `pack.py catalogue` and `verify-catalogue` build and check
+it under format 1's rules, then `catalogue2_release.py build` makes format 2 from it:
 
 - `packs[].kind` may be `timing` (`title` is the recitation's register credit, `source` is `quran-align`, `role` null);
 - each `recitations[]` has `timing_pack` (the id of a timing pack in `packs`, or null) after `pack`, and `word_timing` is
   true exactly when it is not null (`recitations.json`'s own `word_timing` is not read);
-- a timing pack whose manifest's `recitation_pack` is not that recitation's pack id and version is refused.
+- a timing pack whose manifest's `recitation_pack` is not that recitation's pack id and version is refused;
+- each tafsir pack is `kind` `tafsir`. Its `title` is the title its `tafsir.sqlite` stores for the book (a tafsir
+  manifest has no title field; the signed manifest binds that file by its SHA-256), its `source` the `name` of the
+  manifest's one `tafsir` source, its `changes` the changelog entry of its version: nothing is written by hand;
+- `role` is `first-use-tafsir` on the pack `tafsirs.json`'s `first_use_tafsir` names, and null everywhere else.
+  It is null today (no pack has the role) and waits for an expert decision (D-225 (5), TF-06); setting it is a
+  one-value change of `tafsirs.json` and a new `catalogue-2` run. It is refused while `in_catalogue` is false.
 
-`catalogue2_release.py verify` checks these rules again on the file written, and each timing pack's listed manifest
-and files against the downloaded ones. The full verification of a timing pack against its text and recitation packs
+`catalogue2_release.py verify` checks these rules again on the file written (a role only on a tafsir pack, at most
+one), and each timing pack's listed manifest and files against the downloaded ones. The full verification of a timing pack against its text and recitation packs
 was done by `timing.sh` before it was published; the app checks the digests at install (D-221 (3)).
 `CATALOGUE_DRY_RUN_BASE`, `CATALOGUE_DRY_KEYS` and `CATALOGUE_DRY_COUNTS` give the same dry run as `catalogue.sh`;
-`tests/catalogue2_dry_support.py releases <dest> <keys>` writes the synthetic Releases.
+With them, `CATALOGUE_DRY_TAFSIRS=<file>` may stand in for `tafsirs.json` (refused outside the dry run).
+`tests/catalogue2_dry_support.py releases <dest> <keys>` writes the synthetic Releases, the six tafsir ones through
+`tests/tafsir_dry_support.py`. The Release `catalogue` (format 1, `catalogue.sh`) still lists the recitations only:
+`docs/PACK_CATALOGUE.md` allows a tafsir pack in format 1 but does not require one, and installed apps read it.
 
 ### Tests
 
@@ -454,3 +470,95 @@ Release), `tests/test_catalogue2_script.py` (synthetic signed Releases: format 2
 `timing_pack`, a timing pack bound to another recitation pack or version, a manifest of another id, kind or format, a
 database that is not the manifest's, a bad signature, an unknown key, a missing Release; and the format-2 rules on a
 hand-made catalogue). All synthetic: no real timing, no audio, no Quran text.
+
+## Zaydi tafsir packs (B0.7, TF-04, TF-05, D-224 (4), D-225, D-226)
+
+The six linked books of the Zaydi Library were built as tafsir packs (format 2) on the owner's machine, where the
+extraction stays (D-224 (4)): `tafsir-ziydia-183`, `-276`, `-440`, `-471`, `-473` and `-514`, version 1, unsigned, each
+passing `pack.py verify` and the app's tafsir integrity suite against `text-hafs-kfgqpc-2`. Their files were put in a
+GitHub Release, never in Git. These scripts publish each one, signed, as its own Release; they build nothing.
+
+`tools/release/tafsirs.json` is the committed description: `source_release` (the one tag of the Release holding the
+unsigned packs, `tafsir-ziydia-unsigned`), `in_catalogue` (false; true once the six Releases exist) and
+`first_use_tafsir` (null; both read by `catalogue-2.sh`, see "Catalogue format 2") and, per book, `book`,
+`id` (`tafsir-ziydia-<book>`), `version`, and two pins, `manifest` and `database`, each `{name, bytes, sha256}`: the
+file's name in that Release, its size and its SHA-256. A pin is either filled in completely or all null.
+`tafsir_release.py` reads it strictly.
+
+**The pins are null today.** The draft Release could not be read from the run that wrote these scripts (no token,
+and a draft's assets are not public: `https://github.com/mohiyaldeenCS/Holy-Quran/releases/download/tafsir-ziydia-unsigned/<name>`
+answers 404). The session that holds the files copies each name, size and SHA-256 from the Release into
+`tafsirs.json`; until then `tafsir.sh` refuses the book before it creates anything.
+
+**The Release must be public.** The release workflow's build step runs the script without a token
+(`permissions: contents: read`, `persist-credentials: false`, no `GH_TOKEN`), and the script uses public download
+addresses only. A draft Release's assets are not reachable that way, so `tafsir-ziydia-unsigned` has to be published
+as a (non-draft) pre-release first. Its files are not signed; the trust comes from the pins in `tafsirs.json`, which
+are reviewed in Git, and from the checks below.
+
+| Script | Pack | Tag |
+| --- | --- | --- |
+| `tafsir-ziydia-183.sh` | `tafsir-ziydia-183` 1 | `tafsir-ziydia-183-1` |
+| `tafsir-ziydia-276.sh` | `tafsir-ziydia-276` 1 | `tafsir-ziydia-276-1` |
+| `tafsir-ziydia-440.sh` | `tafsir-ziydia-440` 1 | `tafsir-ziydia-440-1` |
+| `tafsir-ziydia-471.sh` | `tafsir-ziydia-471` 1 | `tafsir-ziydia-471-1` |
+| `tafsir-ziydia-473.sh` | `tafsir-ziydia-473` 1 | `tafsir-ziydia-473-1` |
+| `tafsir-ziydia-514.sh` | `tafsir-ziydia-514` 1 | `tafsir-ziydia-514-1` |
+
+### `tafsir.sh BOOK OUT` (the six scripts are one line over it)
+
+```
+bash tools/release/tafsir-ziydia-<book>.sh OUT        # or: bash tools/release/tafsir.sh BOOK OUT
+```
+
+`OUT` must be missing or empty and outside the repository; on any failure it is emptied and the work folder
+(`mktemp -d`, outside the repository) removed. A book not in `tafsirs.json`, or one with a pin not filled in, is
+refused before anything is created. Steps:
+
+1. The unit tests of `tools/release` and `tools/packs`.
+2. `tafsir_release.py fetch`: the book's two files from
+   `https://github.com/mohiyaldeenCS/Holy-Quran/releases/download/<source_release>/<name>` (public, no token). A file
+   longer than its pin stops the download; a size or SHA-256 that is not the pin's, a 404, or a manifest that is not
+   the format 2 `tafsir` pack of that id and version recording exactly that `tafsir.sqlite` (size and SHA-256) stops
+   the build. The two files become `<work>/packs/<id>/<version>/manifest.json` and `tafsir.sqlite`, byte for byte.
+3. `pack.py verify` with `testing/reference/kfgqpc-hafs-counts.json` (every range) and
+   `assets/fonts/IBMPlexSansArabic-Regular.ttf` (the pinned tafsir font: every code point).
+4. `fetch_sources.py` re-fetches only the KFGQPC zip (`tafsir_release.py kfgqpc-sources` writes a sources file with
+   just that pin), for the text pack's font.
+5. `tafsir_release.py fetch-text`: the base text pack of `base_pack.json` with `apk_pack.py`'s checks (manifest pin,
+   hashes, both signatures), its Release key one of `lib/config/signing_keys.dart`, its font from the verified zip,
+   assembled under `<work>/text-pack/` (`timing_release.fetch_text_pack`, shared with `timing.sh`).
+6. `flutter test test/integrity/installed_pack_integrity_test.dart --plain-name HOLYQURAN_PACK_DIR` with
+   `HOLYQURAN_PACK_DIR` the tafsir pack and `HOLYQURAN_TEXT_PACK_DIR` the text pack: the app's tafsir suite, every
+   passage against the ayat of the text pack. No `HOLYQURAN_REQUIRE_SIGNATURE`: the manifest is signed after the script.
+7. `tafsir_release.py collect` and `check-out`: `OUT` holds exactly
+
+| File | What |
+| --- | --- |
+| `tafsir-ziydia-<book>-1-manifest.json` | The pack's `manifest.json`, unsigned, as fetched |
+| `tafsir-ziydia-<book>-1-tafsir.sqlite` | Its `tafsir.sqlite`, as fetched |
+| `SHA256SUMS` | For those two |
+| `to-sign.txt` | The manifest: the publish job writes `tafsir-ziydia-<book>-1-manifest.json.sig` |
+
+Dispatch with script `tafsir-ziydia-<book>.sh` and tag `tafsir-ziydia-<book>-1`, pre-release, after the Release
+`text-hafs-kfgqpc-2` exists and `tafsir-ziydia-unsigned` is public; once all six exist, set `in_catalogue` to true and
+run `catalogue-2.sh` with tag `catalogue-2`.
+
+`TAFSIR_DRY_RUN=<folder>` and `TAFSIR_DRY_BASE=<url>` (both) run steps 2, 3, 5 and 7 on synthetic inputs served from a
+local server (step 4 copies the folder's `src/`), skipping the unit tests, the network and the integrity suite. The
+folder holds `tafsirs.json`, `base_pack.json`, `signing_keys.dart`, `counts.json` and `src/`;
+`tests/tafsir_dry_support.py dry <folder>` writes one, with a synthetic pack for each of the six books (Latin words and
+a synthetic Arabic-script phrase; no tafsir, no Quran text) and the base text pack of `text-pack.sh`'s own dry run.
+
+### Tests
+
+`tests/test_tafsir_release.py` (the committed `tafsirs.json`: the six books, not in the catalogue, no role, each pin
+whole or empty; each
+refusal of the reader; the pin gate; the KFGQPC-only sources file; the manifest's identity; the `OUT` allow-list) and
+`tests/test_tafsir_script.py` (each of the six wrappers on the synthetic folder: exactly the four files, the fetched
+bytes unchanged; same bytes twice; an unknown book and an unfilled pin refused before anything is made; a file longer
+or shorter than its pin, another SHA-256, a file changed on the server, a missing file, another book's files, a pack the
+verifier refuses, a base text pack that is not the pinned one, a key the app does not hold; `OUT` inside the
+repository or not empty). `tests/test_catalogue2_script.py` covers the six tafsir Releases in catalogue format 2 (their
+entries, a signature that does not verify, a manifest changed after signing, another book's Release, a missing
+Release, the role, and none fetched or listed while `in_catalogue` is false).

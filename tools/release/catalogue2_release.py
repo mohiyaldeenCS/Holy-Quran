@@ -5,20 +5,37 @@ when `timing_pack` is not null. A timing pack is catalogued only if its manifest
 is the pack of the recitation it is listed for. `catalogue` of format 1 is built by catalogue.sh and
 stays as it is.
 
+The Zaydi tafsir packs of tafsirs.json (B0.7, D-225) are listed too: each Release's signature is checked
+against the app's keys, and the packs go through `pack.py catalogue` with the recitation packs. A tafsir
+pack's title is its book's title as the pack stores it, its source summary the name of the manifest's
+`tafsir` source; neither is written here. They are listed only while tafsirs.json's `in_catalogue` is
+true (then all of them, and a missing Release stops the build); while it is false no tafsir Release is
+fetched. tafsirs.json's `first_use_tafsir` names the one pack with the role `first-use-tafsir`, or is
+null (no role).
+
 Standard library, plus `openssl`. Public download addresses only: no token.
 
-    catalogue2_release.py fetch WORK KEYS [BASE]   the timing Releases, checked, under WORK/packs
-    catalogue2_release.py build WORK DATE          WORK/catalogue.json from WORK/catalogue-1.json
-    catalogue2_release.py verify CATALOGUE PACKS   the format-2 rules, and each timing pack against PACKS
+    catalogue2_release.py fetch WORK KEYS [BASE]          the timing Releases, checked, under WORK/packs
+    catalogue2_release.py fetch-tafsirs WORK KEYS [BASE]  the tafsir Releases, checked, under WORK/packs
+    catalogue2_release.py describe WORK DATE              WORK/catalogue-description.json: the
+                                                          recitation packs and the tafsir packs
+    catalogue2_release.py build WORK DATE                 WORK/catalogue.json from WORK/catalogue-1.json
+    catalogue2_release.py verify CATALOGUE PACKS          the format-2 rules, and each timing pack against PACKS
 
-WORK/catalogue-1.json is what `pack.py catalogue` makes from the four recitation packs. The committed
-timings.json says which recitations have a timing pack. check-out and collect are catalogue_release's.
+fetch-tafsirs and describe take --tafsirs FILE in place of the committed tafsirs.json (the script's own
+test does; the real script never does).
+
+WORK/catalogue-1.json is what `pack.py catalogue` makes from that description: format 1's rules, over the
+recitation and tafsir packs (the Release `catalogue` itself is catalogue.sh's and lists recitations only).
+The committed timings.json says which recitations have a timing pack. check-out and collect are
+catalogue_release's.
 """
 
 import hashlib
 import json
 import os
 import shutil
+import sqlite3
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -26,6 +43,7 @@ import apk_pack  # noqa: E402
 import catalogue_release as cr  # noqa: E402
 import fetch_sources  # noqa: E402
 import recitation_release as rr  # noqa: E402
+import tafsir_release as tfr  # noqa: E402
 import timing_release as tr  # noqa: E402
 
 FORMAT = "holyquran-catalogue"
@@ -37,6 +55,7 @@ RECITATION_KEYS = (
     "id", "reciter", "riwaya", "style", "unit", "qualities", "pack", "timing_pack", "rights_complete", "word_timing",
 )
 TOP_KEYS = ("format", "format_version", "date", "packs", "recitations")
+ROLE = "first-use-tafsir"
 
 
 def fail(message):
@@ -89,6 +108,99 @@ def fetch_one(entry, work, keys, base=apk_pack.DOWNLOAD_BASE):
     for source, name in ((manifest_name, "manifest.json"), (manifest_name + ".sig", "manifest.json.sig"),
                          (database_name, "timing.sqlite")):
         shutil.copyfile(os.path.join(release, source), os.path.join(pack, name))
+
+
+def fetch_tafsirs(work, keys_path, base=apk_pack.DOWNLOAD_BASE, tafsirs=tfr.TAFSIRS):
+    listed = tfr.read_tafsirs(tafsirs)
+    if not listed["in_catalogue"]:
+        print("catalogue2_release: tafsirs.json's in_catalogue is false; no tafsir pack is listed")
+        return
+    keys = cr.read_keys(keys_path)
+    for entry in listed["tafsirs"]:
+        fetch_tafsir(entry, work, keys, base)
+
+
+def fetch_tafsir(entry, work, keys, base=apk_pack.DOWNLOAD_BASE):
+    """One tafsir pack's Release: its key one the app holds, the manifest's signature, SHA256SUMS, and the
+    manifest's identity and file. Laid out under WORK/packs/<id>/<version>/."""
+    tag = tfr.tag_of(entry)
+    manifest_name, database_name = tfr.release_names(entry["id"], entry["version"])
+    release = os.path.join(work, "releases", tag)
+    os.makedirs(release)
+    names = {
+        manifest_name: cr.SMALL_LIMIT, manifest_name + ".sig": cr.SMALL_LIMIT, database_name: apk_pack.DATABASE_LIMIT,
+        apk_pack.SUMS_FILE: cr.SMALL_LIMIT, cr.KEY_FILE: cr.SMALL_LIMIT,
+    }
+    for name, limit in names.items():
+        cr._fetch(base, tag, name, os.path.join(release, name), limit)
+    key = cr._release_key(os.path.join(release, cr.KEY_FILE), keys, tag)
+    signature = os.path.join(release, manifest_name + ".sig")
+    if os.path.getsize(signature) != 64:
+        fail("%s: the signature of %s is not 64 bytes" % (tag, manifest_name))
+    if not apk_pack.verify_signature(key, os.path.join(release, manifest_name), signature):
+        fail("%s: %s does not verify against the app's key; nothing was catalogued" % (tag, manifest_name))
+    sums = apk_pack._sums(os.path.join(release, apk_pack.SUMS_FILE))
+    for name in (manifest_name, database_name):
+        if sums.get(name) != apk_pack.sha256_file(os.path.join(release, name)):
+            fail("%s: SHA256SUMS does not match %s" % (tag, name))
+    manifest = _json(os.path.join(release, manifest_name), "%s: the manifest" % tag)
+    if not isinstance(manifest, dict):
+        fail("%s: the manifest is not an object" % tag)
+    tfr.check_identity(manifest, entry["id"], entry["version"], os.path.join(release, database_name), tag)
+    pack = os.path.join(work, "packs", entry["id"], str(entry["version"]))
+    os.makedirs(pack)
+    for source, name in ((manifest_name, "manifest.json"), (manifest_name + ".sig", "manifest.json.sig"),
+                         (database_name, tfr.DATABASE)):
+        shutil.copyfile(os.path.join(release, source), os.path.join(pack, name))
+
+
+def _book_title(database, where):
+    """The title the pack stores for its book (the pack's verifier has read it before)."""
+    try:
+        with sqlite3.connect("file:%s?mode=ro" % database, uri=True) as db:
+            rows = db.execute("SELECT title FROM book").fetchall()
+    except sqlite3.Error as error:
+        fail("%s: the book cannot be read (%s)" % (where, type(error).__name__))
+    if len(rows) != 1 or not isinstance(rows[0][0], str) or not rows[0][0]:
+        fail("%s: the pack does not store one book with a title" % where)
+    return rows[0][0]
+
+
+def _source_name(manifest, where):
+    sources = manifest.get("sources") if isinstance(manifest, dict) else None
+    if not isinstance(sources, list) or len(sources) != 1 or not isinstance(sources[0], dict) \
+            or sources[0].get("role") != "tafsir" or not isinstance(sources[0].get("name"), str) \
+            or not sources[0]["name"]:
+        fail("%s: the manifest does not have one tafsir source with a name" % where)
+    return sources[0]["name"]
+
+
+def description(work, date, public_base=apk_pack.DOWNLOAD_BASE, tafsirs=tfr.TAFSIRS):
+    """catalogue_release's description of the recitation packs, plus the tafsir packs laid out under
+    WORK/packs, each with its book's title and its source's name as the packs give them."""
+    document = cr.description(date, public_base)
+    listed = tfr.read_tafsirs(tafsirs)
+    for entry in listed["tafsirs"] if listed["in_catalogue"] else []:
+        folder = os.path.join(work, "packs", entry["id"], str(entry["version"]))
+        manifest = _json(os.path.join(folder, "manifest.json"), "%s: the manifest" % entry["id"])
+        manifest_name, database_name = tfr.release_names(entry["id"], entry["version"])
+        url = "%s/%s/" % (public_base, tfr.tag_of(entry))
+        document["packs"].append({
+            "dir": "packs/%s/%d" % (entry["id"], entry["version"]),
+            "manifest_url": url + manifest_name,
+            "signature_url": url + manifest_name + ".sig",
+            "file_urls": {tfr.DATABASE: url + database_name},
+            "title": _book_title(os.path.join(folder, tfr.DATABASE), entry["id"]),
+            "source": _source_name(manifest, entry["id"]),
+            "role": ROLE if entry["id"] == listed["first_use_tafsir"] else None,
+        })
+    return document
+
+
+def write_description(work, date, tafsirs=tfr.TAFSIRS):
+    with open(os.path.join(work, "catalogue-description.json"), "x", encoding="utf-8") as handle:
+        json.dump(description(work, date, tafsirs=tafsirs), handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
 
 
 def _check_identity(manifest, entry, database, tag):
@@ -202,7 +314,11 @@ def verify(data, packs=None):
             continue
         if pack["kind"] not in ("text", "tafsir", "recitation", "timing"):
             problems.append("%s: kind is not text, tafsir, recitation or timing" % pack["id"])
+        if pack["role"] is not None and (pack["role"] != ROLE or pack["kind"] != "tafsir"):
+            problems.append("%s: role is neither null nor %s on a tafsir pack" % (pack["id"], ROLE))
         by_id[pack["id"]] = pack
+    if sum(1 for pack in by_id.values() if pack["role"] is not None) > 1:
+        problems.append("more than one pack has a role")
     used = set()
     for item in catalogue["recitations"]:
         where = "recitation %s" % (item.get("id") if isinstance(item, dict) else "?")
@@ -256,11 +372,20 @@ def _disk_problems(pack, item, recitation_version, packs, where):
 
 
 def main(argv):
+    args = list(argv[2:])
     command = argv[1] if len(argv) > 1 else ""
-    args = argv[2:]
+    tafsirs = tfr.TAFSIRS
+    if "--tafsirs" in args and args.index("--tafsirs") + 1 < len(args):
+        index = args.index("--tafsirs")
+        tafsirs = args[index + 1]
+        del args[index : index + 2]
     try:
         if command == "fetch" and len(args) in (2, 3):
             fetch(args[0], args[1], *args[2:])
+        elif command == "fetch-tafsirs" and len(args) in (2, 3):
+            fetch_tafsirs(args[0], args[1], *args[2:], tafsirs=tafsirs)
+        elif command == "describe" and len(args) == 2:
+            write_description(args[0], args[1], tafsirs)
         elif command == "build" and len(args) == 2:
             build(args[0], args[1])
         elif command == "verify" and len(args) == 2:
