@@ -286,6 +286,18 @@ abstract class AppLocalizations {
   /// **'موضع التلاوة'**
   String get playerPosition;
 
+  /// The player's time: elapsed of total (AU-05). elapsed and total are already formatted times written in Arabic-Indic digits by the shared helper. Worded by the lead under D-128 (5), D-244.
+  ///
+  /// In ar, this message translates to:
+  /// **'{elapsed} / {total}'**
+  String playerTimeProgress(String elapsed, String total);
+
+  /// Shown in the player while audio buffers (AU-05, AU-15). Worded by the lead under D-128 (5), D-244.
+  ///
+  /// In ar, this message translates to:
+  /// **'جارٍ التحميل…'**
+  String get playerBuffering;
+
   /// The playback speed on the player's chip, such as ١٫٢٥×: the whole part, the Arabic decimal separator, the fraction and the multiplication sign. Both parts are Arabic-Indic digits. Source: design/identity-boards/Screens2.dc.html.
   ///
   /// In ar, this message translates to:
@@ -1408,6 +1420,30 @@ abstract class AppLocalizations {
   /// **'إعادة التنزيل'**
   String get resourceRedownload;
 
+  /// The action on a pack row that returns to the previous saved version (OF-06). Worded by the lead under D-128 (5), D-244.
+  ///
+  /// In ar, this message translates to:
+  /// **'الرجوع إلى الإصدار السابق'**
+  String get resourceRollback;
+
+  /// Title of the confirmation before a pack returns to its previous version (OF-06). Worded by the lead under D-128 (5), D-244.
+  ///
+  /// In ar, this message translates to:
+  /// **'الرجوع إلى الإصدار السابق؟'**
+  String get resourceRollbackConfirmTitle;
+
+  /// Body of the confirmation before a pack returns to its previous version (OF-06). Worded by the lead under D-128 (5), D-244.
+  ///
+  /// In ar, this message translates to:
+  /// **'يُستبدل الإصدار الحالي بالإصدار السابق المحفوظ على الجهاز.'**
+  String get resourceRollbackConfirmBody;
+
+  /// Confirm button of the rollback confirmation (OF-06). Worded by the lead under D-128 (5), D-244.
+  ///
+  /// In ar, this message translates to:
+  /// **'رجوع'**
+  String get resourceRollbackConfirmAction;
+
   /// P1-33. The action that stops a recitation download in progress; what arrived whole stays (AU-13). Wording approved by the owner on 2026-11-04 (D-162).
   ///
   /// In ar, this message translates to:
@@ -1563,6 +1599,18 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'محدد النطاق'**
   String get rangeSelectorTitle;
+
+  /// A range kind of the range picker: a set of surahs (AU-02). Worded by the lead under D-128 (5), D-244.
+  ///
+  /// In ar, this message translates to:
+  /// **'مجموعة سور'**
+  String get rangeSurahSet;
+
+  /// A range kind of the range picker: to the end of the mushaf (AU-02). Worded by the lead under D-128 (5), D-244.
+  ///
+  /// In ar, this message translates to:
+  /// **'حتى آخر المصحف'**
+  String get rangeToEndOfMushaf;
 
   /// Spoken name of the queue button. Source: design/identity-boards/Screens2.dc.html.
   ///
