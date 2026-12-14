@@ -27,7 +27,9 @@ Future<void> tafsirProviders(Dependencies dependencies) async {
 /// Provides the [TafsirRepository] over the [PackInstallRepository], the
 /// [PackIntegrityRepository] and the [QuranStructure] earlier areas
 /// provided, keeping its settings in [settings] and checking packs with
-/// [signatures]. When the settings cannot be read, nothing is provided.
+/// [signatures]. It also provides the same repository as the
+/// [VerifiedTafsirBooks] the tafsir search reads. When the settings cannot be
+/// read, nothing is provided.
 Future<void> provideTafsir(
   Dependencies dependencies, {
   required SettingsDao settings,
@@ -44,6 +46,8 @@ Future<void> provideTafsir(
     settings: settings,
   );
   if (loaded case Ok(:final value)) {
-    dependencies.provideListenable<TafsirRepository>(value);
+    dependencies
+      ..provideListenable<TafsirRepository>(value)
+      ..provideListenable<VerifiedTafsirBooks>(value);
   }
 }
