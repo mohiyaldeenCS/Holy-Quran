@@ -54,7 +54,19 @@ abstract class PlayerRepository extends ChangeNotifier {
 
   /// Plays [plan] from its segment [startAt] in place of what is playing.
   /// The sleep timer and stop-after carry over where [plan] supports them.
-  Future<void> play(PlaybackPlan plan, {int startAt = 0});
+  ///
+  /// When that segment is an ayah, from its own file or a clip of a surah
+  /// file, or a whole surah file, it starts at [from] within it, in media
+  /// time, as listening that goes on does: the segment, its hearing and its
+  /// ayah are those of a start at 0. [from] is held within the clip, or
+  /// within the file once the engine reports its length; held at the end, it
+  /// ends the segment as a seek to the end does (D-245). For a basmala or an
+  /// isti'adha, [from] is ignored.
+  Future<void> play(
+    PlaybackPlan plan, {
+    int startAt = 0,
+    Duration from = Duration.zero,
+  });
 
   Future<void> pause();
 
@@ -142,6 +154,9 @@ final class EnginePlayerRepository extends PlayerRepository {
   /// The lengths the engine reported, by track, for the playing track and
   /// those loaded after it.
   final _lengths = <int, Duration>{};
+
+  /// A track started inside its file before its length was known, and where.
+  ({int track, Duration offset})? _startedAt;
   _Preload? _preload;
   _Preload? _engineAhead;
   int? _announcedSurah;
@@ -175,8 +190,11 @@ final class EnginePlayerRepository extends PlayerRepository {
   Duration? get sleepRemaining => _rules?.sleepRemaining;
 
   @override
-  Future<void> play(PlaybackPlan plan, {int startAt = 0}) =>
-      _serially(() => _start(plan, startAt), replaces: true);
+  Future<void> play(
+    PlaybackPlan plan, {
+    int startAt = 0,
+    Duration from = Duration.zero,
+  }) => _serially(() => _start(plan, startAt, from: from), replaces: true);
 
   @override
   Future<void> pause() => _serially(_pause, replaces: true);
@@ -313,6 +331,7 @@ final class EnginePlayerRepository extends PlayerRepository {
   Future<void> _start(
     PlaybackPlan plan,
     int startAt, {
+    Duration from = Duration.zero,
     bool paused = false,
   }) async {
     final rules =
@@ -352,7 +371,7 @@ final class EnginePlayerRepository extends PlayerRepository {
       }
       _activated = true;
     }
-    await _apply(rules.start(), paused: paused);
+    await _apply(rules.start(), paused: paused, from: from);
   }
 
   /// [paused] when the user paused while the end that [input] reports was
@@ -363,14 +382,23 @@ final class EnginePlayerRepository extends PlayerRepository {
     await _apply(rules.handle(input), paused: paused);
   }
 
+  /// [from] is where the segment that [outputs] start begins, as [play]
+  /// says.
   Future<void> _apply(
     List<PlaybackOutput> outputs, {
     bool paused = false,
+    Duration from = Duration.zero,
   }) async {
     for (final output in outputs) {
       switch (output) {
         case SegmentStarted(:final segment, :final index, :final serial):
-          await _segmentStarted(segment, index, serial, paused: paused);
+          await _segmentStarted(
+            segment,
+            index,
+            serial,
+            paused: paused,
+            from: _startWithin(segment, from),
+          );
         case AyahStarted(:final ayah):
           _update(_state.copyWith(ayah: ayah));
         case SilenceStarted(:final duration):
@@ -382,12 +410,13 @@ final class EnginePlayerRepository extends PlayerRepository {
   }
 
   /// A segment that starts [paused] is readied for [resume] without
-  /// playing.
+  /// playing, at its start.
   Future<void> _segmentStarted(
     PlaybackSegment segment,
     int index,
     int serial, {
     bool paused = false,
+    Duration from = Duration.zero,
   }) async {
     _serial = serial;
     _cancelSilence();
@@ -395,7 +424,7 @@ final class EnginePlayerRepository extends PlayerRepository {
       _state.copyWith(
         segment: segment,
         segmentIndex: index,
-        position: Duration.zero,
+        position: from,
         fileDuration: () => null,
         repeat: () => _hearingOf(segment),
         playing: !paused,
@@ -417,10 +446,42 @@ final class EnginePlayerRepository extends PlayerRepository {
         await _engine.load(track);
         await _refreshNext();
       } else {
-        await _engine.play(track, next: await _nextTrack());
+        await _playFrom(track, from);
       }
     }
     await _announce(segment.address.surah);
+  }
+
+  /// Where [segment] starts within its file or its clip, as [play] says.
+  static Duration _startWithin(PlaybackSegment segment, Duration from) {
+    if (from <= Duration.zero) return Duration.zero;
+    return switch ((segment.kind, segment.source)) {
+      (SegmentKind.ayah, AyahFile()) ||
+      (SegmentKind.surah, SurahFile()) => from,
+      (SegmentKind.ayah, SurahClip(:final start, :final end)) =>
+        from > end - start ? end - start : from,
+      _ => Duration.zero,
+    };
+  }
+
+  /// Plays [track] from [from], which is checked against the track's length
+  /// when the engine reports it.
+  Future<void> _playFrom(EngineTrack track, Duration from) async {
+    _startedAt = from > Duration.zero && _lengths[track.id] == null
+        ? (track: track.id, offset: from)
+        : null;
+    await _engine.play(track, next: await _nextTrack(), from: from);
+  }
+
+  /// A start beyond the end of the playing [track], known only now, ends it
+  /// as a seek to its end does (D-245).
+  Future<void> _holdStartWithin(int track, Duration length) async {
+    final started = _startedAt;
+    if (started == null || started.track != track) return;
+    _startedAt = null;
+    if (started.offset <= length) return;
+    await _engine.seek(length, track: track);
+    _update(_state.copyWith(position: length));
   }
 
   /// A basmala or an isti'adha belongs to the hearing of the ayah after it,
@@ -756,7 +817,7 @@ final class EnginePlayerRepository extends PlayerRepository {
     // The same file again: its length is known until the engine reports it.
     if (length != null) _lengths[track.id] = length;
     _playTrack(track.id);
-    await _engine.play(track, next: await _nextTrack(), from: _state.position);
+    await _playFrom(track, _state.position);
   }
 
   Future<void> _fail(PlayerError error) async {
@@ -847,7 +908,10 @@ final class EnginePlayerRepository extends PlayerRepository {
         }
       case DurationChanged(:final id, :final duration):
         _lengths[id] = duration;
-        if (id == _playingTrack) _showLength();
+        if (id == _playingTrack) {
+          _showLength();
+          await _holdStartWithin(id, duration);
+        }
       case BufferingChanged(:final buffering):
         _update(_state.copyWith(buffering: buffering));
       case EngineFailed(:final failure):
