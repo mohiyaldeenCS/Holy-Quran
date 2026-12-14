@@ -435,6 +435,8 @@ Stream B: the owner is extracting book 466. B0.11 (the pack pipeline) is on `mai
 
 **Owner's orders, 2026-12-14 (D-224): do these first.** The total cap is now 399 USD; mention the owner in #130 when it runs out. (1) Before W1c to W1e: the owner found `apk-0.2.0` empty on his phone (no place to choose a reciter, empty listening tab, an empty small sheet when he plays an ayah); diagnose and fix per D-224 (2), then an APK and an Arabic check list. (2) Zaydi tafsir packs are built by the local session on his machine (D-224 (4)); general tafsirs stay deferred. (3) Spend with care, never at the cost of quality (D-224 (1)).
 
+**Owner's delegation, 2026-12-14 (D-240).** A local session does every step listed for the owner in #130 except money and app stores. Done: `tafsir-ziydia-unsigned` is a public pre-release. The two identity gaps are settled: the identity's `ProgressBar` while a recitation pack downloads; `ModeChips`' selected pattern (`primary-soft` fill and `check`) on the chosen reciter card.
+
 **Zaydi tafsir packs, 2026-12-14 (D-225): built.** The local session built the six linked books on the owner's machine (183, 276, 440, 471, 473, 514; version 1, unsigned, verifier and integrity suite passed) and put their files in the draft Release `tafsir-ziydia-unsigned`; rebuilt the same day with surah-level commentary shown (D-226), so 90% to 97% of each book ships. Next for the lead, after the D-224 (2) fix: `tools/release/tafsir.sh`, one signed Release per book, the six in the catalogue, the `first-use-tafsir` role, an APK (D-225 (5)).
 
 **Lead cycle 8, 2026-12-11/12 (autonomous lead, D-203).** Ledger at the start: $186.04 of $199 spent.
