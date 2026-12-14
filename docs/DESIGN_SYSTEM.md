@@ -276,7 +276,7 @@ from a picture. To see a component rendered, build the previews
 | Mushaf | `QuranText` | The only container for Quran text; sizes page, ayah, focus, compact | Phase 0 |
 | | `AyahMarker` | Thin `ornament` circle with the ayah number in `accent`; fills while its ayah is recited; the touch target for ayah tools | Phase 0 |
 | | `SurahHeader` | Double frame, two quarter stars, name in Reem Kufi 600; information line below | Phase 0 |
-| | `AyahRow` | Ayah as a card for lists, search and bookmarks | Phase 1 |
+| | `AyahRow` | Ayah as a card on the tafsir page, in the ayah sheet and in RD-14's Phase 3 mode; search results and the bookmarks list use `SearchResult` (D-146 (5), D-250 (1)) | Phase 1 |
 | | `SurahListItem` | Index row: number inside the quarter star, name, Makki/Madani and ayah count, start page | Phase 1 |
 | | `TajweedKey` | Key of the eight rules, each with colour, line mark and name | Phase 2 |
 | Audio and progress | `ProgressBar` | Fills from the right | Phase 1 |
