@@ -1,8 +1,8 @@
 {
   "format": 1,
   "source_release": "tafsir-ziydia-unsigned",
-  "in_catalogue": false,
-  "first_use_tafsir": null,
+  "in_catalogue": true,
+  "first_use_tafsir": "tafsir-ziydia-183",
   "tafsirs": [
     {
       "book": 183,

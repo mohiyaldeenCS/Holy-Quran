@@ -72,7 +72,7 @@ class Catalogue2ScriptTest(unittest.TestCase):
         self.out = self.root / "out"
         self.tafsirs = self.root / "tafsirs.json"
         listed = json.loads(Path(tfr.TAFSIRS).read_text(encoding="utf-8"))
-        self.tafsirs.write_text(json.dumps(dict(listed, in_catalogue=True)), encoding="utf-8")
+        self.tafsirs.write_text(json.dumps(dict(listed, in_catalogue=True, first_use_tafsir=None)), encoding="utf-8")
         self.server = local_server.Server(self.rel)
         self.server.__enter__()
         self.addCleanup(self.server.__exit__)
@@ -169,7 +169,9 @@ class Catalogue2ScriptTest(unittest.TestCase):
     def test_no_tafsir_pack_is_listed_or_fetched_while_in_catalogue_is_false(self):
         for entry in TAFSIRS:
             shutil.rmtree(self.rel / tfr.tag_of(entry))
-        done = self.run_script(extra={"CATALOGUE_DRY_TAFSIRS": tfr.TAFSIRS})
+        listed = json.loads(self.tafsirs.read_text(encoding="utf-8"))
+        self.tafsirs.write_text(json.dumps(dict(listed, in_catalogue=False)), encoding="utf-8")
+        done = self.run_script()
         self.assertEqual(done.returncode, 0, done.stderr)
         document = json.loads((self.out / "catalogue.json").read_text(encoding="utf-8"))
         self.assertEqual([p["id"] for p in document["packs"] if p["kind"] == "tafsir"], [])
@@ -184,7 +186,7 @@ class Catalogue2ScriptTest(unittest.TestCase):
         self.assertEqual(list(self.tmp.iterdir()), [])
 
     def test_no_tafsir_pack_has_a_role_while_first_use_tafsir_is_null(self):
-        self.assertIsNone(tfr.read_tafsirs()["first_use_tafsir"])
+        self.assertIsNone(json.loads(self.tafsirs.read_text(encoding="utf-8"))["first_use_tafsir"])
         self.assertEqual([p["id"] for p in self.catalogue()["packs"] if p["role"] is not None], [])
 
     def test_a_tafsir_manifest_whose_signature_fails_is_refused(self):

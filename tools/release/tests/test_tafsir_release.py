@@ -57,10 +57,10 @@ class TafsirsFileTest(unittest.TestCase):
         self.assertEqual([(e["id"], e["version"]) for e in found["tafsirs"]], [("tafsir-ziydia-%d" % b, 1) for b in BOOKS])
         self.assertEqual(found["source_release"], "tafsir-ziydia-unsigned")
 
-    def test_the_committed_file_sets_no_first_use_tafsir_and_lists_no_book_in_the_catalogue_yet(self):
+    def test_the_committed_file_lists_the_books_in_the_catalogue_with_book_183_as_first_use(self):
         found = tfr.read_tafsirs()
-        self.assertIsNone(found["first_use_tafsir"])
-        self.assertIs(found["in_catalogue"], False)
+        self.assertEqual(found["first_use_tafsir"], "tafsir-ziydia-183")
+        self.assertIs(found["in_catalogue"], True)
 
     def test_each_committed_pin_is_whole_or_empty(self):
         for entry in tfr.read_tafsirs()["tafsirs"]:
