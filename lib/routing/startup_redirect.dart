@@ -33,12 +33,13 @@ final class StartupRedirect {
 }
 
 /// The first-run setup for a user who has not finished it (O-17, D-127).
+/// Settings kept in memory (D-133) cannot remember that it was finished, so
+/// they would send the user there on every launch: they never do.
 String? firstRunRedirect(BuildContext context, GoRouterState state) {
   if (state.uri.path == Routes.onboarding) return null;
-  final steps = setupSteps(
-    context.read<AppSettingsRepository>(),
-    recitations: readyRecitations(context),
-  );
+  final settings = context.read<AppSettingsRepository>();
+  if (settings.isInMemory) return null;
+  final steps = setupSteps(settings, recitations: readyRecitations(context));
   return setupFinished(steps) ? null : Routes.onboarding;
 }
 

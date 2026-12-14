@@ -78,8 +78,26 @@ class UserDatabase extends _$UserDatabase {
   /// A database held in memory only, for a start that has no file to open.
   static UserDatabase inMemory() => UserDatabase(NativeDatabase.memory());
 
-  static const latestSchemaVersion = 1;
+  static const latestSchemaVersion = 2;
 
   @override
   int get schemaVersion => latestSchemaVersion;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (migrator) => migrator.createAll(),
+    onUpgrade: (migrator, from, to) async {
+      // v1 shipped while the first-run setup was disabled, so every v1 file
+      // belongs to a user who has already started the app (LV-01).
+      if (from < 2) await _markSetupDone();
+    },
+  );
+
+  Future<void> _markSetupDone() => into(settings).insertOnConflictUpdate(
+    SettingsCompanion.insert(
+      key: levelChosenSettingKey,
+      intValue: const Value(1),
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+    ),
+  );
 }

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'package:holyquran/data/services/daos/settings_dao.dart';
 import 'package:holyquran/data/services/settings_store.dart';
+import 'package:holyquran/data/services/user_tables.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
 import 'package:holyquran/domain/models/ui_level.dart';
 import 'package:holyquran/utils/result.dart';
@@ -21,6 +22,11 @@ abstract class AppSettingsRepository extends ChangeNotifier {
 
   /// Whether the user has chosen a level in the first-run setup.
   bool get levelChosen;
+
+  /// Whether these settings are the defaults kept in memory because the user
+  /// database could not be read (D-133): nothing is stored, so the flags
+  /// above say nothing about what the user did before.
+  bool get isInMemory => false;
   bool get openAtLastPosition;
   bool get keepScreenAwake;
 
@@ -52,7 +58,6 @@ final class LocalAppSettingsRepository extends AppSettingsRepository {
   static const _theme = 'app.theme';
   static const _followSystemDark = 'app.followSystemDark';
   static const _level = 'app.level';
-  static const _levelChosen = 'app.levelChosen';
   static const _openAtLastPosition = 'app.openAtLastPosition';
   static const _keepScreenAwake = 'reader.keepScreenAwake';
   static const _surahTextScale = 'reader.surahTextScale';
@@ -72,7 +77,7 @@ final class LocalAppSettingsRepository extends AppSettingsRepository {
       _store.readEnum(_level, UiLevel.values) ?? UiLevel.initial;
 
   @override
-  bool get levelChosen => _store.readBool(_levelChosen) ?? false;
+  bool get levelChosen => _store.readBool(levelChosenSettingKey) ?? false;
 
   @override
   bool get openAtLastPosition =>
@@ -103,7 +108,7 @@ final class LocalAppSettingsRepository extends AppSettingsRepository {
 
   @override
   Future<Result<void>> setLevelChosen(bool chosen) =>
-      _set(() => _store.writeBool(_levelChosen, chosen));
+      _set(() => _store.writeBool(levelChosenSettingKey, chosen));
 
   @override
   Future<Result<void>> setOpenAtLastPosition(bool open) =>

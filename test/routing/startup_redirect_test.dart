@@ -45,6 +45,7 @@ Future<GoRouter> _start(
   QuranAddress? last,
   bool withIndex = true,
   bool setupDone = true,
+  bool settingsInMemory = false,
 }) async {
   final router = createRouter(
     features: [
@@ -64,6 +65,7 @@ Future<GoRouter> _start(
           value: FakeAppSettingsRepository(
             openAtLastPosition: open,
             levelChosen: setupDone,
+            isInMemory: settingsInMemory,
           ),
         ),
         ChangeNotifierProvider<ReadingPositionRepository>.value(
@@ -203,6 +205,18 @@ void main() {
       final router = await _start(tester, setupDone: false);
 
       expect(router.state.uri.path, Routes.onboarding);
+    });
+
+    testWidgets('does not send settings kept in memory there (D-133)', (
+      tester,
+    ) async {
+      final router = await _start(
+        tester,
+        setupDone: false,
+        settingsInMemory: true,
+      );
+
+      expect(router.state.uri.path, Routes.home);
     });
 
     testWidgets('goes before the last position', (tester) async {

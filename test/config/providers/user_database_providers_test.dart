@@ -110,7 +110,7 @@ void main() {
     expect(file.existsSync(), isTrue);
     final raw = sqlite3.open(file.path, mode: OpenMode.readOnly);
     addTearDown(raw.close);
-    expect(raw.select('PRAGMA user_version').single.values.single, 1);
+    expect(raw.select('PRAGMA user_version').single.values.single, 2);
     for (final table in tables) {
       expect(raw.select('SELECT 1 FROM "$table"'), isNotNull);
     }
@@ -121,7 +121,7 @@ void main() {
   for (final (name, drop, version) in [
     ('of version 0 that lost a table', 'listening_position', 0),
     ('of version 0 with every table', null, 0),
-    ('of a later version', null, 2),
+    ('of a later version', null, 3),
   ]) {
     test('a file $name is not opened by drift and kept as it is', () async {
       final support = useTemporaryApplicationSupport();

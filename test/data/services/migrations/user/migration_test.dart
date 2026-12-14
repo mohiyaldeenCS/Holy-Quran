@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:holyquran/data/repositories/app_settings_repository.dart';
 import 'package:holyquran/data/services/daos/reading_position_dao.dart';
 import 'package:holyquran/data/services/daos/settings_dao.dart';
 import 'package:holyquran/data/services/user_database.dart';
@@ -66,5 +67,30 @@ void main() {
         expect(await ReadingPositionDao(db).readAddress(), 'hafs:3:4');
       },
     );
+  });
+
+  test('a v1 database, from before the first-run setup, counts as set up '
+      '(LV-01)', () async {
+    await verifier.testWithDataIntegrity(
+      oldVersion: 1,
+      newVersion: 2,
+      createOld: v1.DatabaseAtV1.new,
+      createNew: UserDatabase.new,
+      openTestedDatabase: UserDatabase.new,
+      createItems: (batch, old) {},
+      validateItems: (db) async {
+        final settings = await LocalAppSettingsRepository.load(SettingsDao(db));
+        expect(settings.levelChosen, isTrue);
+      },
+    );
+  });
+
+  test('a new database has not been through the setup (LV-01)', () async {
+    final db = UserDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    final settings = await LocalAppSettingsRepository.load(SettingsDao(db));
+
+    expect(settings.levelChosen, isFalse);
   });
 }
