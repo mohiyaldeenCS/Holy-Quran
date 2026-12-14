@@ -40,7 +40,7 @@ the 26, stays inside their area, and appears unchanged in `preview.html`.
   whose hidden part is left out. The gaps of 3 between the two keep them apart at 24
   px.
 - **Echoes:** `context` (rounded rectangle, radius 1.5).
-- **Owner's decision:** pending.
+- **Owner's decision:** approved as drawn (D-128 (7); noted by D-251).
 
 ### `share`
 
@@ -49,14 +49,14 @@ the 26, stays inside their area, and appears unchanged in `preview.html`.
 - **Drawing:** `download` turned round: the same arrowhead, pointing up on a shaft of 10 (11 in `download`), out
   of an open tray with rounded corners.
 - **Echoes:** `download`.
-- **Owner's decision:** pending.
+- **Owner's decision:** approved as drawn (D-128 (7); noted by D-251).
 
 ### `info`
 
 - **Need:** the source badge and the sources row (`LX-11`, `TF-05`).
 - **Drawing:** a circle of radius 8 with a short upright stroke and a dot above it.
 - **Echoes:** `khatma` (the same circle) and `alert` (the stroke and the dot).
-- **Owner's decision:** pending.
+- **Owner's decision:** approved as drawn (D-128 (7); noted by D-251).
 
 ### `note`
 
@@ -66,7 +66,7 @@ the 26, stays inside their area, and appears unchanged in `preview.html`.
   reading direction is right to left, the fold is on the top left and the lines align
   right, the short one ending where the long one ends.
 - **Echoes:** `context` (lines of text) and its radius 1.5.
-- **Owner's decision:** pending.
+- **Owner's decision:** approved as drawn (D-128 (7); noted by D-251).
 
 ### `delete`
 
@@ -76,7 +76,7 @@ the 26, stays inside their area, and appears unchanged in `preview.html`.
   with two upright strokes inside, 4 apart like the lines of `context`
   so they stay two lines at 24 px.
 - **Echoes:** `minus` (the lid line) and `context` (radius 1.5).
-- **Owner's decision:** pending.
+- **Owner's decision:** approved as drawn (D-128 (7); noted by D-251).
 
 ### `stop`
 
@@ -91,7 +91,7 @@ the 26, stays inside their area, and appears unchanged in `preview.html`.
   `fill="currentColor"`, corners as in `pause`) as an exception to the fill rule.
 - **Echoes:** `pause` (a rounded shape on the same centre) and `context` (radius
   1.5).
-- **Owner's decision:** pending.
+- **Owner's decision:** approved as drawn (D-128 (7); noted by D-251).
 
 ### `nextSurah`
 
@@ -99,7 +99,7 @@ the 26, stays inside their area, and appears unchanged in `preview.html`.
 - **Drawing:** the chevron of `next`, unchanged in size and pointing left, with an
   upright bar just beyond its point: "past the end of this surah".
 - **Echoes:** `next`.
-- **Owner's decision:** pending.
+- **Owner's decision:** approved as drawn (D-128 (7); noted by D-251).
 
 ### `previousSurah`
 
@@ -107,4 +107,4 @@ the 26, stays inside their area, and appears unchanged in `preview.html`.
 - **Drawing:** the mirror of `nextSurah`: the chevron of `previous`, pointing right,
   with the bar just beyond its point.
 - **Echoes:** `previous`.
-- **Owner's decision:** pending.
+- **Owner's decision:** approved as drawn (D-128 (7); noted by D-251).
