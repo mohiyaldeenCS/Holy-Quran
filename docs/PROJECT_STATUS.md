@@ -433,6 +433,8 @@ Stream B: the owner is extracting book 466. B0.11 (the pack pipeline) is on `mai
 
 ## Next actions — stream A (the implementing account)
 
+**O-19 and O-20 answered, 2026-12-14 (D-260).** Page mode (B0.3) is built from KFGQPC's official 1441H vector mushaf (`1441-mushaf-hafs-ai.zip`, URL and SHA-256 in D-260), with ayah positions from KFGQPC's `hafsData`. Correct `docs/SOURCES.md` rows 3 and 19 and close O-19 and O-20. The waqf-mark meanings (WQ-02, WQ-03) move to Phase 2.
+
 **Owner's orders, 2026-12-14 (D-224): do these first.** The total cap is now 399 USD; mention the owner in #130 when it runs out. (1) Before W1c to W1e: the owner found `apk-0.2.0` empty on his phone (no place to choose a reciter, empty listening tab, an empty small sheet when he plays an ayah); diagnose and fix per D-224 (2), then an APK and an Arabic check list. (2) Zaydi tafsir packs are built by the local session on his machine (D-224 (4)); general tafsirs stay deferred. (3) Spend with care, never at the cost of quality (D-224 (1)).
 
 **Owner's delegation, 2026-12-14 (D-240).** A local session does every step listed for the owner in #130 except money and app stores. Done: `tafsir-ziydia-unsigned` is a public pre-release. The two identity gaps are settled: the identity's `ProgressBar` while a recitation pack downloads; `ModeChips`' selected pattern (`primary-soft` fill and `check`) on the chosen reciter card.
