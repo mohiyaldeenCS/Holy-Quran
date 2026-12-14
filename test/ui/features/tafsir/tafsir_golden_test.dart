@@ -28,6 +28,7 @@ void main() {
     Widget Function(TafsirViewModel) build, {
     List<SyntheticPassage> passages = defaultSyntheticPassages,
     int ayah = 2,
+    bool withShare = false,
   }) async {
     final fixture = (await tester.runAsync(
       () => TafsirFixture.open(install: false),
@@ -44,6 +45,7 @@ void main() {
         fixture,
         QuranAddress(fixture.quran.riwaya, 1, ayah),
         catalogue: catalogue,
+        shared: withShare ? [] : null,
       );
       await expectGoldensInThemes(
         tester,
@@ -62,6 +64,15 @@ void main() {
       tester,
       'tafsir_reader',
       (model) => SizedBox.fromSize(size: phone, child: reader(model)),
+    );
+  });
+
+  testWidgets('the reader with the share button', (tester) async {
+    await draw(
+      tester,
+      'tafsir_reader_share',
+      (model) => SizedBox.fromSize(size: phone, child: reader(model)),
+      withShare: true,
     );
   });
 

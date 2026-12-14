@@ -33,12 +33,14 @@ final class TafsirViewModel extends ChangeNotifier {
     required this._catalogue,
     required this._copyText,
     required this._copyToClipboard,
+    this._shareText,
     this._withPicker = false,
   }) : _address = address.ayahAddress,
        _shown = address.ayahAddress {
     _tafsirs?.addListener(_onChanged);
     _catalogue?.addListener(_onChanged);
     copy = Command0(_copy);
+    share = Command0(_share);
     unawaited(_load());
   }
 
@@ -47,11 +49,16 @@ final class TafsirViewModel extends ChangeNotifier {
   final CatalogueRepository? _catalogue;
   final TafsirCopyText? _copyText;
   final CopyToClipboard? _copyToClipboard;
+  final Future<Result<void>> Function(String text)? _shareText;
 
   /// Whether [downloaded] is read: only the reader lists the books.
   final bool _withPicker;
 
   late final Command0<void> copy;
+
+  /// Hands the passage, with the same attribution as [copy], to the system
+  /// share sheet (`TF-10`).
+  late final Command0<void> share;
 
   // The ayah asked for, and the one the state below describes.
   QuranAddress _address;
@@ -99,6 +106,10 @@ final class TafsirViewModel extends ChangeNotifier {
   /// Whether the app can copy a passage: the book and the clipboard are
   /// provided.
   bool get canCopy => _copyText != null && _copyToClipboard != null;
+
+  /// Whether the app can share a passage: the book and the share service are
+  /// provided.
+  bool get canShare => _copyText != null && _shareText != null;
 
   /// Whether the last choice of a default tafsir could not be saved.
   bool get choiceNotSaved => _choiceNotSaved;
@@ -207,15 +218,22 @@ final class TafsirViewModel extends ChangeNotifier {
     ];
   }
 
-  Future<Result<void>> _copy() async {
+  Future<Result<void>> _copy() => _handOver(_copyToClipboard);
+
+  Future<Result<void>> _share() => _handOver(_shareText);
+
+  /// Composes the passage shown with its attribution, read from the packs at
+  /// this moment, and gives it whole to [sink].
+  Future<Result<void>> _handOver(
+    Future<Result<void>> Function(String text)? sink,
+  ) async {
     final page = _page;
     final copyText = _copyText;
-    final clipboard = _copyToClipboard;
-    if (page == null || copyText == null || clipboard == null) {
+    if (page == null || copyText == null || sink == null) {
       return Failure(NoPassageToCopy(_shown));
     }
     return switch (await copyText.compose(page.packId, page.position.ayah)) {
-      Ok(:final value) => clipboard(value),
+      Ok(:final value) => sink(value),
       Failure(:final error) => Failure(error),
     };
   }
@@ -228,6 +246,7 @@ final class TafsirViewModel extends ChangeNotifier {
     _tafsirs?.removeListener(_onChanged);
     _catalogue?.removeListener(_onChanged);
     if (!copy.running) copy.dispose();
+    if (!share.running) share.dispose();
     super.dispose();
   }
 }

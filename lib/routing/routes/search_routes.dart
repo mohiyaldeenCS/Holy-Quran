@@ -8,12 +8,15 @@ import 'package:holyquran/data/repositories/quran_index_repository.dart';
 import 'package:holyquran/data/repositories/quran_text_repository.dart';
 import 'package:holyquran/data/repositories/search_history_repository.dart';
 import 'package:holyquran/data/repositories/search_repository.dart';
+import 'package:holyquran/data/repositories/tafsir_repository.dart';
+import 'package:holyquran/data/repositories/tafsir_search_repository.dart';
 import 'package:holyquran/domain/use_cases/parse_direct_jump.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/routing/routes/feature_routes.dart';
 import 'package:holyquran/ui/core/base_pack_problem.dart';
 import 'package:holyquran/ui/features/search/view_models/search_view_model.dart';
+import 'package:holyquran/ui/features/search/view_models/tafsir_search_view_model.dart';
 import 'package:holyquran/ui/features/search/views/search_screen.dart';
 import 'package:provider/provider.dart';
 
@@ -53,22 +56,39 @@ Widget _search(BuildContext context, String? basePackId) {
   }
   // Read here: a provider's create callback may not depend on the locale.
   final l10n = AppLocalizations.of(context);
-  return ChangeNotifierProvider(
-    create: (context) => SearchViewModel(
-      search: search,
-      text: text,
-      index: index,
-      words: DirectJumpWords(
-        surah: l10n.goToSurah,
-        page: l10n.goToPage,
-        juz: l10n.goToJuz,
-        hizb: l10n.goToHizb,
-        rub: l10n.goToRub,
+  final tafsirSearch = context.read<TafsirSearchRepository?>();
+  final tafsirs = context.read<TafsirRepository?>();
+  return MultiProvider(
+    providers: [
+      if (tafsirSearch != null && tafsirs != null)
+        ChangeNotifierProvider(
+          create: (context) => TafsirSearchViewModel(
+            search: tafsirSearch,
+            tafsirs: tafsirs,
+            index: index,
+          ),
+        ),
+      ChangeNotifierProvider(
+        create: (context) => SearchViewModel(
+          search: search,
+          text: text,
+          index: index,
+          words: DirectJumpWords(
+            surah: l10n.goToSurah,
+            page: l10n.goToPage,
+            juz: l10n.goToJuz,
+            hizb: l10n.goToHizb,
+            rub: l10n.goToRub,
+          ),
+          addresses: context.read<AddressInputRepository?>(),
+          history: context.read<SearchHistoryRepository?>(),
+          integrity: context.read<PackIntegrityRepository?>(),
+        )..load(),
       ),
-      addresses: context.read<AddressInputRepository?>(),
-      history: context.read<SearchHistoryRepository?>(),
-      integrity: context.read<PackIntegrityRepository?>(),
-    )..load(),
-    builder: (context, _) => SearchScreen(viewModel: context.read()),
+    ],
+    builder: (context, _) => SearchScreen(
+      viewModel: context.read(),
+      tafsirViewModel: context.read<TafsirSearchViewModel?>(),
+    ),
   );
 }
