@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'package:holyquran/data/repositories/app_settings_repository.dart';
 import 'package:holyquran/data/repositories/pack_integrity_repository.dart';
 import 'package:holyquran/data/repositories/quran_text_repository.dart';
 import 'package:holyquran/data/repositories/tafsir_repository.dart';
+import 'package:holyquran/domain/models/level_policy.dart';
 import 'package:holyquran/domain/models/pack_text.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/domain/models/ui_level.dart';
 import 'package:holyquran/domain/models/word_span.dart';
 import 'package:holyquran/ui/core/widgets/word_sheet.dart';
 import 'package:holyquran/ui/features/sheets/view_models/ayah_tafsir.dart';
@@ -28,8 +31,13 @@ final class WordSheetViewModel extends ChangeNotifier {
     required this._text,
     required TafsirRepository? tafsirs,
     this._integrity,
+    this._settings,
   }) : assert(address.isWord),
-       tafsir = AyahTafsir(ayah: address.ayahAddress, tafsirs: tafsirs) {
+       tafsir = AyahTafsir(ayah: address.ayahAddress, tafsirs: tafsirs),
+       offersAlwaysShow =
+           _settings != null &&
+           !LevelPolicy.shows(LevelTool.wordSheet, _settings.level) {
+    _settings?.addListener(notifyListeners);
     _integrity?.addListener(_onIntegrity);
     tafsir.addListener(notifyListeners);
     unawaited(_load());
@@ -39,6 +47,30 @@ final class WordSheetViewModel extends ChangeNotifier {
   final QuranAddress address;
   final QuranTextRepository _text;
   final PackIntegrityRepository? _integrity;
+  final AppSettingsRepository? _settings;
+  UiLevel? _levelBefore;
+
+  /// Whether the sheet was opened above the user's level, by a link or a
+  /// search result, so that it offers to always show it (`LV-04`). It stays
+  /// offered after the user accepts, with the choice on.
+  final bool offersAlwaysShow;
+
+  /// Whether the user's level shows this sheet.
+  bool get alwaysShown =>
+      _settings != null &&
+      LevelPolicy.shows(LevelTool.wordSheet, _settings.level);
+
+  /// Sets the level to the lowest that shows the word sheet, or, when
+  /// [show] is false, back to the level the user had.
+  Future<Result<void>> setAlwaysShow(bool show) async {
+    final settings = _settings;
+    if (settings == null) return const Ok(null);
+    if (show) {
+      _levelBefore ??= settings.level;
+      return settings.setLevel(LevelPolicy.minimumLevel(LevelTool.wordSheet));
+    }
+    return settings.setLevel(_levelBefore ?? UiLevel.initial);
+  }
 
   /// The tafsir tab's passage, read when the tab is first selected.
   final AyahTafsir tafsir;
@@ -116,6 +148,7 @@ final class WordSheetViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _integrity?.removeListener(_onIntegrity);
+    _settings?.removeListener(notifyListeners);
     tafsir
       ..removeListener(notifyListeners)
       ..dispose();

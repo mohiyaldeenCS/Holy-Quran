@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
+import 'package:holyquran/data/repositories/app_settings_repository.dart';
 import 'package:holyquran/data/repositories/category_repository.dart';
 import 'package:holyquran/data/repositories/chosen_recitation_repository.dart';
 import 'package:holyquran/data/repositories/note_repository.dart';
@@ -50,6 +51,7 @@ Widget _word(BuildContext context, GoRouterState state) {
         text: context.read<QuranTextRepository>(),
         tafsirs: context.read<TafsirRepository?>(),
         integrity: context.read<PackIntegrityRepository?>(),
+        settings: context.read<AppSettingsRepository?>(),
       ),
       builder: (context, _) => WordSheetView(viewModel: context.read()),
     ),

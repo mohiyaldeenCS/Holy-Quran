@@ -77,14 +77,14 @@ const _synced = [
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
-  group('schema v1', () {
+  group('schema v2', () {
     late UserDatabase db;
 
     setUp(() => db = UserDatabase(NativeDatabase.memory()));
     tearDown(() => db.close());
 
-    test('is version 1', () {
-      expect(db.schemaVersion, 1);
+    test('is version 2', () {
+      expect(db.schemaVersion, 2);
     });
 
     test('has exactly the approved tables and columns', () {

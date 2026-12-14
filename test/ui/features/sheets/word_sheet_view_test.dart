@@ -6,6 +6,7 @@ import 'package:holyquran/domain/models/pack_integrity.dart';
 import 'package:holyquran/domain/models/pack_text.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
+import 'package:holyquran/domain/models/ui_level.dart';
 import 'package:holyquran/routing/route_table.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/ui/core/tafsir/source_details_sheet.dart';
@@ -13,6 +14,7 @@ import 'package:holyquran/ui/core/theme/tokens.g.dart';
 import 'package:holyquran/ui/core/widgets/integrity_alert.dart';
 import 'package:holyquran/ui/core/widgets/quran_text.dart';
 import 'package:holyquran/ui/core/widgets/source_badge.dart';
+import 'package:holyquran/ui/core/widgets/switch.dart' as qk;
 import 'package:holyquran/ui/core/widgets/tafsir_text.dart';
 import 'package:holyquran/ui/core/widgets/word_sheet.dart';
 import 'package:holyquran/ui/features/sheets/views/word_sheet_view.dart';
@@ -431,5 +433,44 @@ void main() {
         },
       );
     }
+  });
+
+  group('the line that offers to always show it (LV-04)', () {
+    Finder line() => find.text(sheetsL10n.levelAlwaysShow);
+
+    sheetsTest('is offered when the sheet is opened above the level', (
+      tester,
+      world,
+    ) async {
+      await _openWord(tester, world, world.word(1, 2, 1));
+
+      expect(line(), findsOneWidget);
+      expect(tester.widget<qk.Switch>(find.byType(qk.Switch)).value, isFalse);
+    });
+
+    sheetsTest('is not offered at the medium level', (tester, world) async {
+      world.settings.level = UiLevel.medium;
+      await _openWord(tester, world, world.word(1, 2, 1));
+
+      expect(line(), findsNothing);
+    });
+
+    sheetsTest('raises the level to the lowest that shows the sheet, and '
+        'puts it back when turned off', (tester, world) async {
+      await _openWord(tester, world, world.word(1, 2, 1));
+
+      await tester.tap(line());
+      await tester.pumpAndSettle();
+
+      expect(world.settings.level, UiLevel.medium);
+      expect(line(), findsOneWidget);
+      expect(tester.widget<qk.Switch>(find.byType(qk.Switch)).value, isTrue);
+
+      await tester.tap(line());
+      await tester.pumpAndSettle();
+
+      expect(world.settings.level, UiLevel.simple);
+      expect(tester.widget<qk.Switch>(find.byType(qk.Switch)).value, isFalse);
+    });
   });
 }

@@ -98,6 +98,9 @@ void main() {
     final settings = FakeAppSettingsRepository();
     final packs = FakePackInstallRepository();
     await _pumpSettings(tester, settings, packs: packs);
+    // The router sends a user who has not finished the setup away from the
+    // settings, so the flag is cleared once the screen is up.
+    settings.levelChosen = false;
 
     await tester.tap(_segment(_l10n.levelStudy));
     await tester.pump();

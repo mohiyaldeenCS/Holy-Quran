@@ -96,7 +96,7 @@ final class A11yWorld {
       size,
       textScale,
       Routes.onboarding,
-      settings: FakeAppSettingsRepository(),
+      settings: FakeAppSettingsRepository(levelChosen: false),
       recitations: FakeRecitationRepository(twoReadyRecitations()),
     );
     for (var step = 0; step < passed; step++) {

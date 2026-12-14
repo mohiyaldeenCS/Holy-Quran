@@ -19,6 +19,8 @@ final class InMemoryAppSettingsRepository extends AppSettingsRepository {
   @override
   UiLevel get level => _level;
   @override
+  bool get isInMemory => true;
+  @override
   bool get levelChosen => _levelChosen;
   @override
   bool get openAtLastPosition => _openAtLastPosition;

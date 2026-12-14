@@ -173,6 +173,22 @@ void main() {
     expect(find.widgetWithText(Button, _l10n.searchResultOpen), findsOneWidget);
   });
 
+  testWidgets('sets the text at the board\'s line height of 2.2 times the '
+      'size', (tester) async {
+    await pump(tester, passage: await passage(2, 4, 3, 5));
+
+    final text = tester.getSize(
+      find.descendant(
+        of: find.byType(ContextSheet),
+        matching: find.byType(CustomScrollView),
+      ),
+    );
+    // Four lines of 23 × 2.2 and the rows' own few pixels; at 2.3 it is
+    // about 8 px more.
+    const lines = 4 * 23 * 2.2;
+    expect(text.height, inInclusiveRange(lines, lines + 3));
+  });
+
   testWidgets('draws the pack\'s ayat unchanged, each between its marker '
       'numbered as in its surah', (tester) async {
     final handle = tester.ensureSemantics();

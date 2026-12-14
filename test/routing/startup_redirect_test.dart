@@ -34,21 +34,39 @@ final _reader = FeatureRoutes(
   },
 );
 
+// The setup is another feature's; here it is only a place to land.
+final _setup = FeatureRoutes(
+  topLevel: [GoRoute(path: Routes.onboarding, builder: _stub)],
+);
+
 Future<GoRouter> _start(
   WidgetTester tester, {
   bool open = true,
   QuranAddress? last,
   bool withIndex = true,
+  bool setupDone = true,
+  bool settingsInMemory = false,
 }) async {
   final router = createRouter(
-    features: [homeRoutes, _reader, listenRoutes, studyRoutes, moreRoutes],
+    features: [
+      homeRoutes,
+      _reader,
+      _setup,
+      listenRoutes,
+      studyRoutes,
+      moreRoutes,
+    ],
   );
   addTearDown(router.dispose);
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         ChangeNotifierProvider<AppSettingsRepository>.value(
-          value: FakeAppSettingsRepository(openAtLastPosition: open),
+          value: FakeAppSettingsRepository(
+            openAtLastPosition: open,
+            levelChosen: setupDone,
+            isInMemory: settingsInMemory,
+          ),
         ),
         ChangeNotifierProvider<ReadingPositionRepository>.value(
           value: FakeReadingPositionRepository(last: last),
@@ -128,6 +146,7 @@ void main() {
           features: [
             homeRoutes,
             _reader,
+            _setup,
             listenRoutes,
             studyRoutes,
             moreRoutes,
@@ -177,6 +196,61 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(router.state.uri.path, Routes.more);
+    });
+  });
+
+  group('the first-run setup (LV-01)', () {
+    testWidgets('sends a fresh install to the setup', (tester) async {
+      final router = await _start(tester, setupDone: false);
+
+      expect(router.state.uri.path, Routes.onboarding);
+    });
+
+    testWidgets('does not send settings kept in memory there (D-133)', (
+      tester,
+    ) async {
+      final router = await _start(
+        tester,
+        setupDone: false,
+        settingsInMemory: true,
+      );
+
+      expect(router.state.uri.path, Routes.home);
+    });
+
+    testWidgets('goes before the last position', (tester) async {
+      final router = await _start(tester, setupDone: false, last: _at(2, 3));
+
+      expect(router.state.uri.path, Routes.onboarding);
+    });
+
+    testWidgets('does not send a finished setup there again', (tester) async {
+      final router = await _start(tester);
+
+      expect(router.state.uri.path, Routes.home);
+    });
+
+    testWidgets('does not send the setup to itself', (tester) async {
+      final router = await _start(tester, setupDone: false);
+
+      router.go(Routes.onboarding);
+      await tester.pumpAndSettle();
+
+      expect(router.state.uri.path, Routes.onboarding);
+    });
+
+    testWidgets('leaves a deep link alone once the setup is finished', (
+      tester,
+    ) async {
+      final router = await _start(tester);
+
+      router.go(Routes.mushafRead(_at(2, 3)));
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, Routes.mushafRead(_at(2, 3)));
+
+      router.go(Routes.more);
+      await tester.pumpAndSettle();
       expect(router.state.uri.path, Routes.more);
     });
   });

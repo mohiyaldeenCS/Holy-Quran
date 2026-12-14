@@ -25,6 +25,7 @@ import 'package:holyquran/ui/core/widgets/share_card.dart';
 import 'package:holyquran/utils/result.dart';
 import 'package:provider/provider.dart';
 
+import '../../../testing/application_support.dart';
 import '../../integrity/pack_integrity_suite.dart';
 import '../../ui/core/share/share_test_pack.dart';
 
@@ -116,6 +117,7 @@ void main() {
       WidgetTester tester, {
       bool unapprovedCopy = false,
     }) async {
+      await finishFirstRunSetup(tester, temp);
       final providers = (await tester.runAsync(
         () => buildDependencies(
           areas: [
