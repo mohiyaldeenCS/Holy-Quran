@@ -34,12 +34,20 @@ final class FakePlayerRepository extends PlayerRepository {
   Exception? playFailure;
 
   @override
-  Future<void> play(PlaybackPlan plan, {int startAt = 0}) async {
+  Future<void> play(
+    PlaybackPlan plan, {
+    int startAt = 0,
+    Duration from = Duration.zero,
+  }) async {
     if (playFailure case final failure?) {
       playFailure = null;
       throw failure;
     }
-    commands.add('play $startAt');
+    commands.add(
+      from == Duration.zero
+          ? 'play $startAt'
+          : 'play $startAt from ${from.inMilliseconds}',
+    );
     state = _state.copyWith(
       plan: plan,
       playing: true,
