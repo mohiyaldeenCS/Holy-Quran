@@ -384,6 +384,7 @@ final class EnginePlayerRepository extends PlayerRepository {
         segmentIndex: index,
         position: Duration.zero,
         fileDuration: () => null,
+        repeat: _hearingOf(segment),
         playing: !paused,
         inSilence: false,
       ),
@@ -408,6 +409,14 @@ final class EnginePlayerRepository extends PlayerRepository {
     }
     await _announce(segment.address.surah);
   }
+
+  /// A basmala or an isti'adha belongs to the hearing of the ayah after it,
+  /// though the plan numbers it 1 in every hearing (`AU-09`).
+  int _hearingOf(PlaybackSegment segment) => switch (segment.kind) {
+    SegmentKind.basmala ||
+    SegmentKind.istiadha => _rules?.upcoming?.repeat ?? segment.repeat,
+    SegmentKind.ayah || SegmentKind.surah => segment.repeat,
+  };
 
   /// Makes track [id] the one playing; the lengths of the tracks before it
   /// are no longer needed.

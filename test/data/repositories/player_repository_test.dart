@@ -1444,6 +1444,60 @@ void main() {
       expect(h.state.buffering, isFalse);
     });
   });
+
+  group('the hearing of the repeat (AU-09, D-204)', () {
+    test('a basmala counts in the hearing of the ayah after it', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        final heard = <(SegmentKind, int?)>[];
+        h.repository.addListener(() {
+          final segment = h.state.segment;
+          if (segment == null) return;
+          final now = (segment.kind, h.state.repeat);
+          if (heard.lastOrNull != now) heard.add(now);
+        });
+        h.run(
+          (p) => p.play(
+            _plan(_span('2:1', '2:2'), repeat: RepeatMode(RepeatUnit.range, 2)),
+          ),
+        );
+        h.playToEnd();
+        expect(heard, [
+          (SegmentKind.basmala, 1),
+          (SegmentKind.ayah, 1),
+          (SegmentKind.basmala, 2),
+          (SegmentKind.ayah, 2),
+        ]);
+        expect(h.state.repeatCount, 2);
+        expect(h.state.repeatUnlimited, isFalse);
+      });
+    });
+
+    test('a repeat without end counts on past the largest count', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run(
+          (p) => p.play(
+            _plan(
+              SingleAyah(_a('1:1')),
+              repeat: const RepeatMode.unlimited(RepeatUnit.ayah),
+            ),
+          ),
+        );
+        expect(h.state.repeatUnlimited, isTrue);
+        expect(h.state.repeatCount, isNull);
+        final hearings = <int?>[h.state.repeat];
+        for (var i = 0; i < RepeatMode.maxCount + 1; i++) {
+          h.engine.finish();
+          h.settle();
+          hearings.add(h.state.repeat);
+        }
+        expect(hearings, [
+          for (var i = 1; i <= RepeatMode.maxCount + 2; i++) i,
+        ]);
+      });
+    });
+  });
 }
 
 WordSegment _words(int first, int last, int startMs, int endMs) => WordSegment(

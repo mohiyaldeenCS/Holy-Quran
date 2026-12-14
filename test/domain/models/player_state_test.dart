@@ -1,8 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holyquran/domain/models/playback_plan.dart';
+import 'package:holyquran/domain/models/playback_range.dart';
 import 'package:holyquran/domain/models/playback_rules.dart';
 import 'package:holyquran/domain/models/playback_segment.dart';
 import 'package:holyquran/domain/models/player_state.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/domain/models/recitation.dart';
+import 'package:holyquran/domain/models/repeat_mode.dart';
 
 void main() {
   group('PlaybackSpeed', () {
@@ -126,6 +130,40 @@ void main() {
         );
         expect(file.copyWith(fileDuration: () => null).fileDuration, isNull);
       });
+    });
+
+    test('reads the repeat count, and an unlimited repeat only with a plan '
+        '(D-204)', () {
+      PlaybackPlan plan(RepeatMode repeat) => PlaybackPlan(
+        recitation: Recitation(
+          id: 'synthetic',
+          reciter: 'Synthetic reciter',
+          riwaya: 'x',
+          style: 'Synthetic style',
+          unit: RecitationUnit.ayah,
+          hasWordTiming: false,
+          rightsComplete: true,
+        ),
+        range: SingleAyah(QuranAddress('x', 1, 1)),
+        repeat: repeat,
+        silence: Duration.zero,
+        continuesToNextSurah: false,
+        hasAyahBoundaries: true,
+        segments: const [],
+      );
+      expect(PlayerState.idle.repeatUnlimited, isFalse);
+      expect(PlayerState.idle.repeatCount, isNull);
+      final counted = PlayerState(
+        plan: plan(RepeatMode(RepeatUnit.ayah, 3)),
+        repeat: 2,
+      );
+      expect((counted.repeatCount, counted.repeat), (3, 2));
+      expect(counted.repeatUnlimited, isFalse);
+      final unlimited = PlayerState(
+        plan: plan(const RepeatMode.unlimited(RepeatUnit.ayah)),
+      );
+      expect(unlimited.repeatUnlimited, isTrue);
+      expect(unlimited.repeatCount, isNull);
     });
   });
 }

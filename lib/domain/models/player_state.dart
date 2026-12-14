@@ -71,6 +71,7 @@ final class PlayerState {
     this.ayah,
     this.position = Duration.zero,
     this.fileDuration,
+    this.repeat,
     this.playing = false,
     this.buffering = false,
     this.inSilence = false,
@@ -101,6 +102,11 @@ final class PlayerState {
   /// The length of [segment]'s file when it is an ayah's own file
   /// ([AyahFile]) and the engine has reported it; null otherwise.
   final Duration? fileDuration;
+
+  /// Which hearing of its repeat unit is heard, from 1 (`AU-09`): that of
+  /// [segment], or for a basmala or an isti'adha, that of the ayah it comes
+  /// before. Null before any segment.
+  final int? repeat;
   final bool playing;
   final bool buffering;
   final bool inSilence;
@@ -113,8 +119,12 @@ final class PlayerState {
   final StopReason? stopReason;
   final PlayerError? error;
 
-  /// Which hearing of its repeat unit [segment] is, from 1 (`AU-09`).
-  int? get repeat => segment?.repeat;
+  /// How many times each repeat unit is heard; null before any plan and
+  /// for a repeat without end.
+  int? get repeatCount => plan?.repeat.count;
+
+  /// A plan exists and its repeat has no end (D-204).
+  bool get repeatUnlimited => plan?.repeat.isUnlimited ?? false;
 
   /// The length within which [seekTarget] moves: an ayah's own file once
   /// its length is known, or a clip of a surah file between its timing
@@ -145,6 +155,7 @@ final class PlayerState {
     QuranAddress? ayah,
     Duration? position,
     Duration? Function()? fileDuration,
+    int? repeat,
     bool? playing,
     bool? buffering,
     bool? inSilence,
@@ -159,6 +170,7 @@ final class PlayerState {
     ayah: ayah ?? this.ayah,
     position: position ?? this.position,
     fileDuration: fileDuration == null ? this.fileDuration : fileDuration(),
+    repeat: repeat ?? this.repeat,
     playing: playing ?? this.playing,
     buffering: buffering ?? this.buffering,
     inSilence: inSilence ?? this.inSilence,
