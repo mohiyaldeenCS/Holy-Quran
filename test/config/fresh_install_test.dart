@@ -19,6 +19,7 @@ import 'package:holyquran/domain/models/catalogue.dart';
 import 'package:holyquran/domain/models/install_job.dart';
 import 'package:holyquran/domain/models/playback_plan_builder.dart';
 import 'package:holyquran/domain/models/playback_segment.dart';
+import 'package:holyquran/domain/models/player_state.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/utils/result.dart';
 
@@ -166,13 +167,23 @@ void main() {
     final recitations = dependencies.read<RecitationRepository>();
     await settle(() => recitations.recitations.isNotEmpty);
 
-    final located = await recitationLocatorOf(dependencies)(
+    final located = recitationLocatorOf(dependencies)(
       recitations.recitations.single.recitation,
       AyahFile(QuranAddress('hafs', 1, 1)),
     );
 
+    // The pack did not arrive: the file is not missing, the connection is.
+    await expectLater(
+      located,
+      throwsA(
+        isA<AudioUnavailable>().having(
+          (u) => u.error,
+          'error',
+          PlayerError.connectionFailed,
+        ),
+      ),
+    );
     expect(installs.calls, [('install', 'synthetic-recitation')]);
-    expect(located, isNull, reason: 'the install failed');
   });
 
   for (final (name, signature, refusal) in [

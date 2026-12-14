@@ -29,24 +29,30 @@ abstract interface class ChosenRecitationRepository implements Listenable {
   Future<void> refresh();
 
   /// Makes sure the pack of [recitationId] is installed, installing it from
-  /// the catalogue when it is not, and completes once it is ([Ok]) or cannot
-  /// be ([Failure]). A job already queued for the pack is waited for while
-  /// it runs; one that cannot run now, or a wait past a time limit, is a
-  /// [Failure] at once, since the player waits for this. A [Failure] when it
-  /// is not listed.
+  /// the catalogue over any network (D-227) when it is not, and completes
+  /// once it is ([Ok]) or cannot be ([Failure]). A job already queued for
+  /// the pack is waited for while it runs, or while only jobs waiting for
+  /// their network are ahead of it, since the installer lets it pass them;
+  /// one that cannot run now, or a wait past a time limit, is a [Failure]
+  /// at once, since the player waits for this. A [Failure] when it is not
+  /// listed.
   Future<Result<void>> prepare(String recitationId);
 }
 
 /// The pack of a recitation cannot be installed now: its job waits for a
-/// network, for Wi-Fi, for space, for the user, or behind another pack, or
-/// took longer than the player waits. The job stays queued.
+/// network, for space, for the user, or behind another pack, or took longer
+/// than the player waits. The job stays queued.
 final class RecitationPackNotReady implements Exception {
-  const RecitationPackNotReady(this.packId);
+  const RecitationPackNotReady(this.packId, {required this.connection});
 
   final String packId;
 
+  /// The job waits for a network, or its download ran past the time limit.
+  final bool connection;
+
   @override
-  String toString() => 'RecitationPackNotReady($packId)';
+  String toString() =>
+      'RecitationPackNotReady($packId${connection ? ', connection' : ''})';
 }
 
 /// [ChosenRecitationRepository] over the recitations, the catalogue, the
@@ -142,12 +148,15 @@ final class LocalChosenRecitationRepository
       switch (job.state) {
         case InstallFailed(:final failure):
           finish(Failure(failure));
-        case InstallWaitingForNetwork() ||
-            InstallPaused() ||
-            InstallStoppedLowSpace():
-          finish(Failure(RecitationPackNotReady(packId)));
-        case InstallQueued() when !identical(jobs.first, job):
-          finish(Failure(RecitationPackNotReady(packId)));
+        case InstallWaitingForNetwork():
+          finish(Failure(RecitationPackNotReady(packId, connection: true)));
+        case InstallPaused() || InstallStoppedLowSpace():
+          finish(Failure(RecitationPackNotReady(packId, connection: false)));
+        case InstallQueued()
+            when jobs
+                .takeWhile((ahead) => !identical(ahead, job))
+                .any((ahead) => ahead.state is! InstallWaitingForNetwork):
+          finish(Failure(RecitationPackNotReady(packId, connection: false)));
         case _:
           break;
       }
@@ -156,7 +165,7 @@ final class LocalChosenRecitationRepository
     _installs.addListener(check);
     final limit = Timer(
       preparationLimit,
-      () => finish(Failure(RecitationPackNotReady(packId))),
+      () => finish(Failure(RecitationPackNotReady(packId, connection: true))),
     );
     // The index is small and is all that streaming needs, so it does not
     // wait for Wi-Fi.

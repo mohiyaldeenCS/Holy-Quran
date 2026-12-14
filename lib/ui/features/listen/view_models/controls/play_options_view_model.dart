@@ -9,6 +9,7 @@ import 'package:holyquran/domain/models/playback_plan_builder.dart';
 import 'package:holyquran/domain/models/playback_range.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/domain/models/repeat_mode.dart';
+import 'package:holyquran/domain/use_cases/recitation_for_ayah_play.dart';
 
 import 'current_plan.dart';
 
@@ -17,7 +18,9 @@ import 'current_plan.dart';
 /// of its surah to the queue (`AU-17`). Both play with the app's current
 /// recitation (D-224), or the last plan's when there is none, and keep the
 /// last plan's repeat and silence; before any plan they take the defaults.
-/// With neither a current recitation nor a plan it offers nothing.
+/// With neither a current recitation nor a plan of the edition's riwaya it
+/// offers nothing. Listeners hear when the recitations or the choice
+/// change, as when the catalogue arrives while the sheet is open.
 final class PlayOptionsViewModel extends ChangeNotifier with PlaysOnce {
   PlayOptionsViewModel({
     required this.address,
@@ -25,7 +28,9 @@ final class PlayOptionsViewModel extends ChangeNotifier with PlaysOnce {
     required this._builder,
     required this._index,
     this._chosen,
-  });
+  }) {
+    _chosen?.addListener(notifyListeners);
+  }
 
   final QuranAddress address;
   final PlayerRepository _player;
@@ -73,21 +78,28 @@ final class PlayOptionsViewModel extends ChangeNotifier with PlaysOnce {
     if (!_inEdition) return null;
     final range = FromAyahTool(address.ayahAddress, until);
     final plan = _player.state.plan;
-    // The builder plays one riwaya, the edition's.
-    final current = switch (_chosen?.current?.recitation) {
-      final recitation? when recitation.riwaya == _index.riwaya => recitation,
-      _ => null,
+    final current = _chosen?.current?.recitation;
+    return switch ((
+      recitationForAyahPlay(_index.riwaya, current: current, plan: plan),
+      plan,
+    )) {
+      (null, _) => null,
+      (final recitation?, final plan) when identical(recitation, current) =>
+        _builder.build(
+          recitation,
+          range,
+          repeat: plan?.repeat ?? RepeatMode.once,
+          silence: plan?.silence ?? Duration.zero,
+        ),
+      (_?, final plan?) => rebuildPlan(_builder, plan, range: range),
+      (_?, null) => null,
     };
-    return switch ((current, plan)) {
-      (final recitation?, final plan) => _builder.build(
-        recitation,
-        range,
-        repeat: plan?.repeat ?? RepeatMode.once,
-        silence: plan?.silence ?? Duration.zero,
-      ),
-      (null, final plan?) => rebuildPlan(_builder, plan, range: range),
-      (null, null) => null,
-    };
+  }
+
+  @override
+  void dispose() {
+    _chosen?.removeListener(notifyListeners);
+    super.dispose();
   }
 
   bool get _inEdition =>

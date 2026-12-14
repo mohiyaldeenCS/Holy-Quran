@@ -49,7 +49,9 @@ abstract interface class PackInstallRepository implements Listenable {
 
 /// [PackInstallRepository] on the device. Jobs run one at a time, in order;
 /// a paused job, or one stopped for low space, holds the queue, and a failed
-/// one leaves it. Each job fetches the manifest and checks it against the
+/// one leaves it. A job waiting for its network steps aside for a job behind
+/// it whose network is up, and goes on after it; while none is, the jobs
+/// behind it show that they wait for theirs too. Each job fetches the manifest and checks it against the
 /// request, then the files it lists into staging, reusing files an earlier
 /// attempt left there whole; verifies the pack, fetching a file that fails
 /// its hash once more; applies the signature policy (D-108); and activates
@@ -176,6 +178,8 @@ final class LocalPackInstallRepository extends ChangeNotifier
     final job = _Job(request);
     _queue.add(job);
     _notify();
+    // A running job that waits for its network looks again at the queue.
+    _current?.wake();
     unawaited(_drain());
     return job.result.future;
   }
@@ -306,7 +310,22 @@ final class LocalPackInstallRepository extends ChangeNotifier
     if (_current != null || !_started.isCompleted) return;
     while (_queue.isNotEmpty) {
       final job = _current = _queue.first;
-      final result = await _run(job);
+      final Result<InstalledPack> result;
+      try {
+        result = await _run(job);
+      } on _StepAside catch (aside) {
+        // What it staged stays, so it resumes from there when it runs again.
+        _queue
+          ..remove(aside.to)
+          ..insert(0, aside.to);
+        aside.to.state = const InstallQueued();
+        job
+          ..total = null
+          ..done = 0;
+        _current = null;
+        _notify();
+        continue;
+      }
       _queue.remove(job);
       _current = null;
       if (result case Failure(error: final InstallFailure failure)
@@ -326,6 +345,8 @@ final class LocalPackInstallRepository extends ChangeNotifier
     Result<InstalledPack> result;
     try {
       result = await _install(job);
+    } on _StepAside {
+      rethrow;
     } on Exception catch (e) {
       result = Failure(StoreFailed(request.packId, '$e'));
     }
@@ -542,18 +563,51 @@ final class LocalPackInstallRepository extends ChangeNotifier
   }
 
   /// Waits until the job is not held and, when [network], its network is
-  /// up; false when it was cancelled.
+  /// up; false when it was cancelled. Throws [_StepAside] when it waits for
+  /// its network and a job behind it could run now.
   Future<bool> _ready(_Job job, {bool network = true}) async {
     while (!job.cancelled) {
       if (job.held) {
         await job.sleep();
         continue;
       }
-      if (!network || await _networkAllows(job.request.wifiOnly)) return true;
+      if (!network) return true;
+      if (await _networkAllows(job.request.wifiOnly)) {
+        _markBehind(job, waiting: false);
+        return true;
+      }
       _set(job, InstallWaitingForNetwork(wifiOnly: job.request.wifiOnly));
+      final ahead = _queue
+          .where(
+            (other) =>
+                !identical(other, job) &&
+                !other.held &&
+                !other.cancelled &&
+                _allows(_network, other.request.wifiOnly),
+          )
+          .firstOrNull;
+      if (ahead != null) throw _StepAside(ahead);
+      _markBehind(job, waiting: true);
       await job.sleep();
     }
     return false;
+  }
+
+  /// Shows the jobs behind [running] as waiting for their network while
+  /// [waiting], since none of them has it, and once it goes on, those whose
+  /// network is up as queued.
+  void _markBehind(_Job running, {required bool waiting}) {
+    var changed = false;
+    for (final job in _queue) {
+      if (identical(job, running) || job.held || job.cancelled) continue;
+      if (waiting == (job.state is InstallWaitingForNetwork)) continue;
+      if (!waiting && !_allows(_network, job.request.wifiOnly)) continue;
+      job.state = waiting
+          ? InstallWaitingForNetwork(wifiOnly: job.request.wifiOnly)
+          : const InstallQueued();
+      changed = true;
+    }
+    if (changed) _notify();
   }
 
   /// Waits until the device has room for what is left to fetch and the
@@ -662,6 +716,13 @@ final class LocalPackInstallRepository extends ChangeNotifier
   void _notify() {
     if (!_disposed) notifyListeners();
   }
+}
+
+/// The running job waits for its network while [to], behind it, could run.
+final class _StepAside implements Exception {
+  const _StepAside(this.to);
+
+  final _Job to;
 }
 
 final class _Job {

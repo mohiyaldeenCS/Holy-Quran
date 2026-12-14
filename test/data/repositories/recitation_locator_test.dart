@@ -1,9 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holyquran/data/repositories/chosen_recitation_repository.dart';
 import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/data/repositories/player_repository.dart';
 import 'package:holyquran/data/repositories/recitation_locator.dart';
 import 'package:holyquran/data/repositories/recitation_repository.dart';
+import 'package:holyquran/domain/models/install_job.dart';
 import 'package:holyquran/domain/models/playback_segment.dart';
+import 'package:holyquran/domain/models/player_state.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/domain/models/recitation_file.dart';
 import 'package:holyquran/utils/result.dart';
@@ -139,8 +142,48 @@ void main() {
       expect(found?.streamed, isTrue);
     });
 
-    test('finds nothing when its pack cannot be prepared', () async {
-      final found = await locateWith(() => Failure(Exception('synthetic')));
+    for (final (name, failure, error) in [
+      (
+        'waits for a network',
+        const RecitationPackNotReady('synthetic', connection: true),
+        PlayerError.connectionFailed,
+      ),
+      (
+        'did not arrive',
+        const DownloadFailed('synthetic', 'manifest.json'),
+        PlayerError.connectionFailed,
+      ),
+      (
+        'is not on the server',
+        const DownloadFailed('synthetic', 'manifest.json', statusCode: 404),
+        PlayerError.fileMissing,
+      ),
+      (
+        'waits for space',
+        const RecitationPackNotReady('synthetic', connection: false),
+        PlayerError.playbackFailed,
+      ),
+      (
+        'failed its check',
+        const ManifestRejected('synthetic'),
+        PlayerError.playbackFailed,
+      ),
+    ]) {
+      test('says why when its pack $name', () async {
+        await expectLater(
+          locateWith(() => Failure(failure)),
+          throwsA(
+            isA<AudioUnavailable>().having((u) => u.error, 'error', error),
+          ),
+        );
+        expect(prepared, [_id]);
+      });
+    }
+
+    test('finds nothing when it is no longer listed', () async {
+      final found = await locateWith(
+        () => const Failure(RecitationNotListed(_id)),
+      );
 
       expect(prepared, [_id]);
       expect(found, isNull);

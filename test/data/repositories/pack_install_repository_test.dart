@@ -946,6 +946,63 @@ void main() {
       expect(downloads.orders.first.wifiOnly, isTrue);
     });
 
+    test('a job waiting for Wi-Fi steps aside for one behind it that may '
+        'use the network up, then goes on once Wi-Fi comes', () async {
+      network.kind = NetworkKind.other;
+      final repository = await started();
+      final held = repository.install(
+        await requestFor(_text, 1, wifiOnly: true),
+      );
+      await until(
+        repository,
+        () => stateOf(repository, _text) is InstallWaitingForNetwork,
+      );
+
+      expect(
+        await repository.install(await requestFor(_other, 1)),
+        installedAs(_other, 1),
+      );
+      await until(
+        repository,
+        () => stateOf(repository, _text) is InstallWaitingForNetwork,
+      );
+      expect(downloads.orders.map((o) => o.wifiOnly), everyElement(isFalse));
+
+      network.set(NetworkKind.unmetered);
+      expect(await held, installedAs(_text, 1));
+    });
+
+    test('while no job has its network, the jobs behind the first show '
+        'that they wait for theirs too', () async {
+      network.kind = NetworkKind.none;
+      final repository = await started();
+      final held = repository.install(
+        await requestFor(_text, 1, wifiOnly: true),
+      );
+      await until(
+        repository,
+        () => stateOf(repository, _text) is InstallWaitingForNetwork,
+      );
+      final behind = repository.install(await requestFor(_other, 1));
+      await until(
+        repository,
+        () => stateOf(repository, _other) is InstallWaitingForNetwork,
+      );
+      expect(
+        (stateOf(repository, _other)! as InstallWaitingForNetwork).wifiOnly,
+        isFalse,
+      );
+
+      network.set(NetworkKind.other);
+      expect(await behind, installedAs(_other, 1));
+      await until(
+        repository,
+        () => stateOf(repository, _text) is InstallWaitingForNetwork,
+      );
+      network.set(NetworkKind.unmetered);
+      expect(await held, installedAs(_text, 1));
+    });
+
     test('a Wi-Fi-only download shows the wait when Wi-Fi goes', () async {
       downloads.gates[textFileName] = Completer();
       final repository = await started();

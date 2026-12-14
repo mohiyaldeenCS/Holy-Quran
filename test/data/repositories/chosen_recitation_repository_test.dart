@@ -324,17 +324,33 @@ void main() {
       expect(await result, isA<Failure<void>>());
     });
 
-    for (final (name, state) in [
-      ('waits for a network', const InstallWaitingForNetwork(wifiOnly: true)),
+    Matcher notReady({required bool connection}) => isA<Failure<void>>().having(
+      (f) => f.error,
+      'error',
+      isA<RecitationPackNotReady>().having(
+        (e) => e.connection,
+        'connection',
+        connection,
+      ),
+    );
+
+    for (final (name, state, connection) in [
+      (
+        'waits for a network',
+        const InstallWaitingForNetwork(wifiOnly: false),
+        true,
+      ),
       (
         'is paused',
         const InstallPaused(
           DownloadProgress(receivedBytes: 0, totalBytes: null),
         ),
+        false,
       ),
       (
         'lacks space',
         const InstallStoppedLowSpace(neededBytes: 2, freeBytes: 1),
+        false,
       ),
     ]) {
       test('fails at once, leaving it queued, when the job $name', () async {
@@ -345,11 +361,7 @@ void main() {
 
         expect(
           await chosen().prepare(_first),
-          isA<Failure<void>>().having(
-            (f) => f.error,
-            'error',
-            isA<RecitationPackNotReady>(),
-          ),
+          notReady(connection: connection),
         );
         expect(installs.listenerCount, 0);
         expect(installs.calls.where((c) => c.$1 == 'cancel'), isEmpty);
@@ -366,14 +378,54 @@ void main() {
         InstallJob(request, const InstallQueued()),
       ];
 
-      expect(
-        await chosen().prepare(_first),
-        isA<Failure<void>>().having(
-          (f) => f.error,
-          'error',
-          isA<RecitationPackNotReady>(),
-        ),
-      );
+      expect(await chosen().prepare(_first), notReady(connection: false));
+    });
+
+    test('waits behind a pack that waits for Wi-Fi, which the installer '
+        'lets it pass (D-227)', () async {
+      final other = catalogue.pack(_secondPack)!.installRequest(wifiOnly: true);
+      final request = catalogue
+          .pack(_firstPack)!
+          .installRequest(wifiOnly: false);
+      installs.jobs = [
+        InstallJob(other, const InstallWaitingForNetwork(wifiOnly: true)),
+        InstallJob(request, const InstallQueued()),
+      ];
+      var done = false;
+      final result = chosen().prepare(_first);
+      unawaited(result.whenComplete(() => done = true));
+      await pumpEventQueue();
+      expect(done, isFalse);
+
+      installs
+        ..jobs = [
+          InstallJob(request, const InstallVerifying()),
+          InstallJob(other, const InstallWaitingForNetwork(wifiOnly: true)),
+        ]
+        ..installed = [_installed(_firstPack)];
+
+      expect(await result, isA<Ok<void>>());
+    });
+
+    test('fails for want of a connection when the installer says its job '
+        'waits for one too, behind a pack waiting for Wi-Fi', () async {
+      final other = catalogue.pack(_secondPack)!.installRequest(wifiOnly: true);
+      final request = catalogue
+          .pack(_firstPack)!
+          .installRequest(wifiOnly: false);
+      installs.jobs = [
+        InstallJob(other, const InstallWaitingForNetwork(wifiOnly: true)),
+        InstallJob(request, const InstallQueued()),
+      ];
+      final result = chosen().prepare(_first);
+      await pumpEventQueue();
+
+      installs.jobs = [
+        InstallJob(other, const InstallWaitingForNetwork(wifiOnly: true)),
+        InstallJob(request, const InstallWaitingForNetwork(wifiOnly: false)),
+      ];
+
+      expect(await result, notReady(connection: true));
     });
 
     test('a new install that cannot reach a network ends the wait', () async {
@@ -395,14 +447,7 @@ void main() {
         ),
       ];
 
-      expect(
-        await result,
-        isA<Failure<void>>().having(
-          (f) => f.error,
-          'error',
-          isA<RecitationPackNotReady>(),
-        ),
-      );
+      expect(await result, notReady(connection: true));
       expect(installs.listenerCount, 0);
     });
 
@@ -422,14 +467,7 @@ void main() {
         expect(result, isNull);
         async.elapse(const Duration(seconds: 1));
 
-        expect(
-          result,
-          isA<Failure<void>>().having(
-            (f) => f.error,
-            'error',
-            isA<RecitationPackNotReady>(),
-          ),
-        );
+        expect(result, notReady(connection: true));
         expect(installs.listenerCount, 0);
       });
     });

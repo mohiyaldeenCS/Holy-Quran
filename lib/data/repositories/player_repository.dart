@@ -17,11 +17,24 @@ import 'package:holyquran/domain/models/stop_after.dart';
 typedef LocatedAudio = ({Uri uri, bool streamed});
 
 /// Finds the file behind a segment of a plan; null when the recitation
-/// offers none that may be played.
+/// offers none that may be played. Throws [AudioUnavailable] when the file
+/// is there but cannot be had now.
 typedef RecitationFileLocator = Future<LocatedAudio?> Function(
   Recitation recitation,
   PlaybackSource source,
 );
+
+/// A file that a [RecitationFileLocator] cannot give now, though the
+/// recitation has it, with what the player shows for it: its pack could not
+/// be installed, for want of a connection or for another reason.
+final class AudioUnavailable implements Exception {
+  const AudioUnavailable(this.error);
+
+  final PlayerError error;
+
+  @override
+  String toString() => 'AudioUnavailable($error)';
+}
 
 /// A surah's name from the base pack, or null when it cannot be read.
 typedef SurahNameLookup = Future<PackText?> Function(int surah);
@@ -90,7 +103,9 @@ final class EnginePlayerRepository extends PlayerRepository {
     this._now = DateTime.now,
   }) {
     _events = _engine.events.listen(
-      (event) => unawaited(_serially(() => _onEngine(event))),
+      (event) => unawaited(
+        _serially(() => _onEngine(event), replaces: _replaces(event)),
+      ),
     );
   }
 
@@ -124,6 +139,14 @@ final class EnginePlayerRepository extends PlayerRepository {
   bool _volumeLowered = false;
   Future<void> _tail = Future.value();
 
+  /// Counts the commands that replace what is starting; the action running
+  /// was asked for at [_runningAsked].
+  int _asked = 0;
+  int _runningAsked = 0;
+
+  /// Completes to end the wait for the file of the segment starting.
+  Completer<void>? _interrupt;
+
   @override
   PlayerState get state => _state;
 
@@ -138,34 +161,36 @@ final class EnginePlayerRepository extends PlayerRepository {
 
   @override
   Future<void> play(PlaybackPlan plan, {int startAt = 0}) =>
-      _serially(() => _start(plan, startAt));
+      _serially(() => _start(plan, startAt), replaces: true);
 
   @override
-  Future<void> pause() => _serially(_pause);
+  Future<void> pause() => _serially(_pause, replaces: true);
 
   @override
   Future<void> resume() => _serially(_resume);
 
   @override
-  Future<void> stop() => _serially(() => _handle(const UserStopped()));
+  Future<void> stop() =>
+      _serially(() => _handle(const UserStopped()), replaces: true);
 
   @override
   Future<void> seek(Duration position) => _serially(() => _seek(position));
 
   @override
-  Future<void> nextAyah() => _serially(_nextAyah);
+  Future<void> nextAyah() => _serially(_nextAyah, replaces: true);
 
   @override
-  Future<void> previousAyah() => _serially(_previousAyah);
+  Future<void> previousAyah() => _serially(_previousAyah, replaces: true);
 
   @override
   Future<void> nextSurah() => _serially(
     () => _jumpForward((s, current) => s.address.surah != current.surah),
+    replaces: true,
   );
 
   @override
   Future<void> previousSurah() =>
-      _serially(() => _jumpBack((s) => s.address.surah));
+      _serially(() => _jumpBack((s) => s.address.surah), replaces: true);
 
   @override
   Future<void> setSpeed(PlaybackSpeed speed) => _serially(() async {
@@ -213,15 +238,42 @@ final class EnginePlayerRepository extends PlayerRepository {
     super.dispose();
   }
 
+  /// A command from the system's media controls that, like its button in
+  /// the app, replaces what is starting.
+  static bool _replaces(EngineEvent event) => switch (event) {
+    RemoteCommandReceived(
+      command: RemotePause() ||
+          RemoteStop() ||
+          RemoteNext() ||
+          RemotePrevious(),
+    ) =>
+      true,
+    _ => false,
+  };
+
   PlaybackRules get _running => switch (_rules) {
     final rules? when !rules.isStopped => rules,
     _ => throw StateError('nothing is playing'),
   };
 
   /// Runs [action] after every earlier one, so that engine events and
-  /// commands never interleave.
-  Future<void> _serially(Future<void> Function() action) {
-    final done = _tail.then((_) => action());
+  /// commands never interleave. An action that [replaces] what is starting
+  /// first ends an earlier one's wait for a file, which may be a pack
+  /// installing (D-224), so that it does not wait behind it.
+  Future<void> _serially(
+    Future<void> Function() action, {
+    bool replaces = false,
+  }) {
+    if (replaces) {
+      _asked++;
+      _interrupt?.complete();
+      _interrupt = null;
+    }
+    final asked = _asked;
+    final done = _tail.then((_) {
+      _runningAsked = asked;
+      return action();
+    });
     _tail = done.catchError((Object _) {});
     return done;
   }
@@ -365,7 +417,7 @@ final class EnginePlayerRepository extends PlayerRepository {
         when identical(preload.segment, upcoming)) {
       return preload.track;
     }
-    final located = await _locate(_state.plan!.recitation, upcoming.source);
+    final located = await _preloadable(upcoming.source);
     if (located == null) {
       _preload = null;
       return null;
@@ -394,13 +446,63 @@ final class EnginePlayerRepository extends PlayerRepository {
     return !stops && !sleeps;
   }
 
+  /// The track of the segment starting, or null when it cannot play. Its
+  /// pack may be installing meanwhile (D-224), so the player shows itself
+  /// buffering, and a later command that replaces it ends the wait: the
+  /// segment is then loaded again on [resume].
   Future<EngineTrack?> _trackFor(PlaybackSegment segment) async {
-    final located = await _locate(_state.plan!.recitation, segment.source);
-    if (located == null) {
-      await _fail(PlayerError.fileMissing);
+    final interrupt = Completer<void>();
+    if (_runningAsked == _asked) {
+      _interrupt = interrupt;
+    } else {
+      interrupt.complete();
+    }
+    _update(_state.copyWith(buffering: true));
+    final _Lookup found;
+    try {
+      found = await Future.any([
+        _lookUp(segment.source),
+        interrupt.future.then((_) => const _Replaced()),
+      ]);
+    } finally {
+      if (identical(_interrupt, interrupt)) _interrupt = null;
+      _update(_state.copyWith(buffering: false));
+    }
+    switch (found) {
+      case _Found(:final audio):
+        return _track(segment, audio);
+      case _NotFound(:final error):
+        await _fail(error);
+      case _Replaced():
+        // What replaces it may do nothing, as a next ayah from the last one
+        // does: the player then rests paused here.
+        _failed = true;
+        _playingTrack = null;
+        await _engine.stop();
+        _update(_state.copyWith(playing: false));
+    }
+    return null;
+  }
+
+  Future<_Lookup> _lookUp(PlaybackSource source) async {
+    try {
+      return switch (await _locate(_state.plan!.recitation, source)) {
+        final audio? => _Found(audio),
+        null => const _NotFound(PlayerError.fileMissing),
+      };
+    } on AudioUnavailable catch (unavailable) {
+      return _NotFound(unavailable.error);
+    }
+  }
+
+  /// A file to load ahead; none when it cannot be had now, and it is looked
+  /// for again when its segment starts.
+  Future<LocatedAudio?> _preloadable(PlaybackSource source) async {
+    try {
+      return await _locate(_state.plan!.recitation, source);
+    } on AudioUnavailable {
       return null;
     }
-    return _track(segment, located);
   }
 
   EngineTrack _track(PlaybackSegment segment, LocatedAudio located) {
@@ -435,7 +537,7 @@ final class EnginePlayerRepository extends PlayerRepository {
     }
     final upcoming = _rules!.upcoming;
     if (upcoming == null) return;
-    final located = await _locate(_state.plan!.recitation, upcoming.source);
+    final located = await _preloadable(upcoming.source);
     if (located == null) return;
     final track = _track(upcoming, located);
     _playingTrack = null;
@@ -705,6 +807,27 @@ final class EnginePlayerRepository extends PlayerRepository {
         };
     }
   }
+}
+
+sealed class _Lookup {
+  const _Lookup();
+}
+
+final class _Found extends _Lookup {
+  const _Found(this.audio);
+
+  final LocatedAudio audio;
+}
+
+final class _NotFound extends _Lookup {
+  const _NotFound(this.error);
+
+  final PlayerError error;
+}
+
+/// A later command took the place of the segment that was waiting.
+final class _Replaced extends _Lookup {
+  const _Replaced();
 }
 
 final class _Preload {
