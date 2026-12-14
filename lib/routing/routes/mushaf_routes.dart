@@ -11,6 +11,7 @@ import 'package:holyquran/data/repositories/player_repository.dart';
 import 'package:holyquran/data/repositories/quran_index_repository.dart';
 import 'package:holyquran/data/repositories/quran_text_repository.dart';
 import 'package:holyquran/data/repositories/reading_position_repository.dart';
+import 'package:holyquran/data/repositories/spoken_range_repository.dart';
 import 'package:holyquran/data/services/clipboard_service.dart';
 import 'package:holyquran/data/services/share_service.dart';
 import 'package:holyquran/domain/models/playback_plan_builder.dart';
@@ -91,6 +92,7 @@ Widget _reader(
     categories: context.read<CategoryRepository?>(),
     keepAwake: context.read<KeepAwakeRepository?>(),
     player: context.read<PlayerRepository?>(),
+    spokenRange: context.read<SpokenRangeRepository?>(),
     tools: _ayahTools(context),
   ),
   // The screen listens to its view model itself.
