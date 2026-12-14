@@ -1,7 +1,9 @@
 import 'package:flutter/widgets.dart';
 
+import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/routes/sheet_needs.dart';
 import 'package:holyquran/ui/core/widgets/copy_sheet.dart';
+import 'package:holyquran/ui/core/widgets/switch.dart';
 import 'package:holyquran/ui/core/widgets/word_sheet.dart';
 import 'package:holyquran/ui/features/sheets/view_models/word_sheet_view_model.dart';
 import 'package:holyquran/ui/features/sheets/views/tafsir_passage_block.dart';
@@ -10,7 +12,8 @@ import 'package:holyquran/ui/features/sheets/views/tafsir_passage_block.dart';
 /// identity's `WordSheet` with the tabs of the installed packs. The text tab
 /// shows the word and its place in the ayah and no rows, since no source of
 /// word-level facts is ready; the tafsir tab shows the ayah's passage. The
-/// sheet closes when the pack stops serving the word.
+/// sheet closes when the pack stops serving the word. Opened above the
+/// user's level, it carries the line that offers to always show it (`LV-04`).
 class WordSheetView extends StatelessWidget {
   const WordSheetView({required this.viewModel, super.key});
 
@@ -40,6 +43,13 @@ class WordSheetView extends StatelessWidget {
         onTabSelected: viewModel.select,
         body: tab == WordSheetTab.tafsir
             ? TafsirPassageBlock(tafsir: viewModel.tafsir)
+            : null,
+        footer: viewModel.offersAlwaysShow
+            ? Switch(
+                label: AppLocalizations.of(context).levelAlwaysShow,
+                value: viewModel.alwaysShown,
+                onChanged: viewModel.setAlwaysShow,
+              )
             : null,
       );
     },

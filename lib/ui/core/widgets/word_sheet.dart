@@ -114,7 +114,8 @@ final class WordSheetRow {
 /// anywhere else. [body] is the content of a tab the identity draws no rows
 /// for, such as a tafsir passage (docs/DESIGN_SYSTEM.md, "Building a screen
 /// the identity does not draw"): it stands under the word, scrolls when it
-/// is taller than the screen, and is announced as the tab's panel.
+/// is taller than the screen, and is announced as the tab's panel. [footer]
+/// stands under everything else.
 class WordSheet extends StatelessWidget {
   const WordSheet({
     required this.word,
@@ -127,6 +128,7 @@ class WordSheet extends StatelessWidget {
     this.rows = const [],
     this.note,
     this.body,
+    this.footer,
     super.key,
   }) : assert(wordNumber >= 1 && wordNumber <= wordCount),
        assert(tabs.length > 0),
@@ -142,6 +144,10 @@ class WordSheet extends StatelessWidget {
   final List<WordSheetRow> rows;
   final String? note;
   final Widget? body;
+
+  /// A line under the tab's content, such as the offer to always show the
+  /// sheet (`LV-04`).
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -263,6 +269,16 @@ class WordSheet extends StatelessWidget {
                   child: body,
                 ),
               ),
+            ),
+          if (footer case final footer?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                _sheetSide,
+                gap,
+                _sheetSide,
+                0,
+              ),
+              child: footer,
             ),
         ],
       ),

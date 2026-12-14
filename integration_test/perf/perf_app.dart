@@ -116,6 +116,10 @@ final class PerfApp {
       areas: [
         userDatabaseProviders,
         settingsProviders,
+        // A user past the first-run setup (LV-01), so that the scenarios
+        // start on the screen they measure.
+        (dependencies) =>
+            dependencies.read<AppSettingsRepository>().setLevelChosen(true),
         readingProviders,
         (dependencies) => provideQuran(
           dependencies,

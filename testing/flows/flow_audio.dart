@@ -43,6 +43,10 @@ final class RecordingEngine implements AudioEngineService {
   EngineTrack? _next;
   var _held = false;
 
+  /// Whether a track follows the one that plays, as the player sets it once
+  /// its file is found; ending the track before then leaves nothing to play.
+  bool get hasNext => _next != null;
+
   /// The name of the file that plays now, or null.
   String? get playing => _current == null ? null : audioNameOfTrack(_current!);
 

@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:holyquran/data/repositories/app_settings_repository.dart';
+import 'package:holyquran/data/repositories/in_memory_app_settings_repository.dart';
 import 'package:holyquran/data/services/daos/settings_dao.dart';
 import 'package:holyquran/data/services/user_database.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
@@ -37,6 +38,10 @@ void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   late UserDatabase db;
 
+  test('the settings kept in memory say so', () {
+    expect(InMemoryAppSettingsRepository().isInMemory, isTrue);
+  });
+
   setUp(() => db = UserDatabase(NativeDatabase.memory()));
   tearDown(() => db.close());
 
@@ -46,6 +51,7 @@ void main() {
     expect(settings.themePreference, const ThemePreference());
     expect(settings.level, UiLevel.simple);
     expect(settings.levelChosen, isFalse);
+    expect(settings.isInMemory, isFalse);
     expect(settings.openAtLastPosition, isFalse);
     expect(settings.keepScreenAwake, isTrue);
     expect(settings.surahTextScale, 1.0);

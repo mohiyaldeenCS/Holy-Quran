@@ -274,7 +274,12 @@ void main() {
   });
 
   group('the app built from the composition root', () {
-    Future<UserDatabase> pumpApp(WidgetTester tester, String location) async {
+    Future<UserDatabase> pumpApp(
+      WidgetTester tester,
+      String location,
+      Directory support,
+    ) async {
+      await finishFirstRunSetup(tester, support);
       final providers = (await tester.runAsync(buildDependencies))!;
       final router = createRouter();
       addTearDown(router.dispose);
@@ -297,16 +302,16 @@ void main() {
     );
 
     testWidgets('opens the settings screen at its route', (tester) async {
-      useTemporaryApplicationSupport();
-      await pumpApp(tester, Routes.settings);
+      final support = useTemporaryApplicationSupport();
+      await pumpApp(tester, Routes.settings, support);
 
       expect(find.byType(SettingsScreen), findsOneWidget);
       expect(find.byType(HomeScreen), findsNothing);
     });
 
     testWidgets('keeps a chosen theme across a restart', (tester) async {
-      useTemporaryApplicationSupport();
-      final first = await pumpApp(tester, Routes.settings);
+      final support = useTemporaryApplicationSupport();
+      final first = await pumpApp(tester, Routes.settings, support);
       final settings = tester
           .element(find.byType(SettingsScreen))
           .read<AppSettingsRepository>();
@@ -324,7 +329,7 @@ void main() {
       await tester.runAsync(first.close);
 
       await tester.pumpWidget(const SizedBox());
-      await pumpApp(tester, Routes.settings);
+      await pumpApp(tester, Routes.settings, support);
 
       expect(
         tester

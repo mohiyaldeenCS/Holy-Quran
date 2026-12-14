@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holyquran/data/repositories/app_settings_repository.dart';
+import 'package:holyquran/data/services/daos/settings_dao.dart';
+import 'package:holyquran/data/services/user_database.dart';
 
 const _pathProvider = MethodChannel('plugins.flutter.io/path_provider');
 
@@ -34,4 +37,20 @@ Future<void> pumpUntil(WidgetTester tester, bool Function() done) async {
     await tester.pump();
   }
   expect(done(), isTrue, reason: 'not done after 500 rounds');
+}
+
+/// Records the first-run setup as finished in the user database under
+/// [support], as a user who has been through it, so that the app starts on
+/// the screen a test opens. The database is closed again.
+Future<void> finishFirstRunSetup(WidgetTester tester, Directory support) async {
+  await tester.runAsync(() async {
+    final database = UserDatabase.openFile(
+      File('${support.path}/${UserDatabase.fileName}'),
+    );
+    final settings = await LocalAppSettingsRepository.load(
+      SettingsDao(database),
+    );
+    await settings.setLevelChosen(true);
+    await database.close();
+  });
 }

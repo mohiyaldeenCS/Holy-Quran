@@ -10,6 +10,10 @@ import 'package:drift/drift.dart';
 // No foreign keys and no explicit indexes: enforcing or declaring either puts
 // SQL text in lib/data/, which the pack-write guard forbids.
 
+/// The key of the first-run flag: the settings repository reads it and the
+/// user database migration writes it.
+const levelChosenSettingKey = 'app.levelChosen';
+
 /// Typed values keyed by name, newest per key (§10.6). The key is the shared
 /// id; a setting is reset by writing its default, never deleted.
 @DataClassName('SettingRow')
