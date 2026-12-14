@@ -137,9 +137,9 @@ void main() {
     );
   });
 
-  test('a format version other than 1 is unsupported', () {
+  test('a format version this app does not read is unsupported', () {
     for (final (version, reported) in [
-      (2, 2),
+      (3, 3),
       (0, 0),
       ('1', null),
       (null, null),

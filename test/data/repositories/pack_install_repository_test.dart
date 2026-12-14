@@ -20,6 +20,7 @@ import 'package:holyquran/domain/models/pack_failure.dart';
 import 'package:holyquran/utils/result.dart';
 
 import '../../../testing/packs/synthetic_pack.dart';
+import '../timing/timing_pack_fixture.dart';
 
 // The installer runs against synthetic packs served by a loopback HTTP
 // server, through the real URL check, store and verification. The
@@ -292,6 +293,7 @@ void main() {
     await buildSyntheticPack(served, version: 2);
     await buildSyntheticPack(served, version: 3);
     await buildSyntheticPack(served, id: _other);
+    await buildTimingPack(served);
 
     final inUse = await Ed25519().newKeyPair();
     final spare = await Ed25519().newKeyPair();
@@ -365,6 +367,7 @@ void main() {
     String? manifestSha256,
     Uri? manifestUrl,
     Map<String, Uri>? files,
+    String? recitationPack,
   }) async {
     final base = '/$id/$version';
     final manifest = await File('${served.path}$base/manifest.json')
@@ -381,6 +384,7 @@ void main() {
       signature: signed ? server.uri('$base/manifest.json.sig') : null,
       files: files ?? {textFileName: server.uri('$base/text.sqlite')},
       wifiOnly: wifiOnly,
+      recitationPack: recitationPack,
     );
   }
 
@@ -553,6 +557,68 @@ void main() {
           isA<FileUrlMissing>().having((f) => f.file, 'file', textFileName),
         ),
       );
+    });
+  });
+
+  group('a timing pack', () {
+    Future<InstallRequest> timingRequest({String? recitationPack}) =>
+        requestFor(
+          timingPackId,
+          1,
+          recitationPack: recitationPack,
+          files: {timingFile: server.uri('/$timingPackId/1/$timingFile')},
+        );
+
+    test('is installed when it times the recitation pack the catalogue '
+        'names', () async {
+      final repository = await started();
+      final result = await repository.install(
+        await timingRequest(recitationPack: timingRecitationPackId),
+      );
+      expect(result, installedAs(timingPackId, 1));
+      expect(
+        await File('${support.path}/packs/$timingPackId/1/$timingFile')
+            .readAsBytes(),
+        await File('${served.path}/$timingPackId/1/$timingFile').readAsBytes(),
+      );
+    });
+
+    test('is refused when it times another recitation pack', () async {
+      final repository = await started();
+      final result = await repository.install(
+        await timingRequest(recitationPack: 'synthetic-other-recitation'),
+      );
+      expect(
+        result,
+        failedWith(
+          isA<VerificationFailed>().having(
+            (f) => f.failure,
+            'failure',
+            isA<PackInconsistent>(),
+          ),
+        ),
+      );
+      expect(repository.installed, isEmpty);
+      expect(exists('packs/$timingPackId'), isFalse);
+    });
+
+    test(
+      'is refused when the catalogue names no recitation pack for it',
+      () async {
+        final repository = await started();
+        final result = await repository.install(await timingRequest());
+        expect(result, failedWith(isA<VerificationFailed>()));
+        expect(repository.installed, isEmpty);
+      },
+    );
+
+    test('is the only kind a request may name a recitation pack for', () async {
+      final repository = await started();
+      final result = await repository.install(
+        await requestFor(_text, 1, recitationPack: timingRecitationPackId),
+      );
+      expect(result, failedWith(isA<VerificationFailed>()));
+      expect(repository.installed, isEmpty);
     });
   });
 

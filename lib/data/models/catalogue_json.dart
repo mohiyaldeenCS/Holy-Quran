@@ -7,8 +7,11 @@ import '../../domain/models/pack_manifest.dart';
 import '../../domain/models/recitation.dart';
 import '../../utils/result.dart';
 
-/// The catalogue format version this app reads (docs/PACK_CATALOGUE.md).
-const catalogueFormatVersion = 1;
+/// The catalogue format versions this app reads (docs/PACK_CATALOGUE.md).
+/// Format 2 adds the `timing` pack kind and `timing_pack` of a recitation.
+const supportedCatalogueFormatVersions = {1, 2};
+
+const _timingFormatVersion = 2;
 
 /// Parses the exact bytes of `catalogue.json` (docs/PACK_CATALOGUE.md):
 /// UTF-8 without a byte order mark, every field present, no unknown field.
@@ -33,16 +36,18 @@ Result<Catalogue> parseCatalogue(List<int> bytes) {
       CatalogueRejected('format is not holyquran-catalogue'),
     );
   }
+  final int formatVersion;
   switch (json['format_version']) {
-    case catalogueFormatVersion:
-      break;
+    case final int version
+        when supportedCatalogueFormatVersions.contains(version):
+      formatVersion = version;
     case final int version:
       return Failure(CatalogueUnsupported(version));
     default:
       return const Failure(CatalogueUnsupported(null));
   }
   try {
-    return Ok(_catalogue(_Object(json, 'catalogue')));
+    return Ok(_catalogue(_Object(json, 'catalogue'), formatVersion));
   } on _Invalid catch (e) {
     return Failure(CatalogueRejected(e.reason));
   } on ArgumentError catch (e) {
@@ -56,23 +61,36 @@ const _kinds = {
   'text': PackKind.text,
   'tafsir': PackKind.tafsir,
   'recitation': PackKind.recitation,
+  'timing': PackKind.timing,
 };
 
 const _units = {'ayah': RecitationUnit.ayah, 'surah': RecitationUnit.surah};
 
-Catalogue _catalogue(_Object json) {
+Catalogue _catalogue(_Object json, int formatVersion) {
   json.expectKeys({'format', 'format_version', 'date', 'packs', 'recitations'});
+  final recitations = [
+    for (final recitation in json.objects('recitations'))
+      _recitation(recitation, formatVersion),
+  ];
+  final timed = {
+    for (final recitation in recitations)
+      ?recitation.timingPackId: recitation.packId,
+  };
   return Catalogue(
     date: json.date('date'),
-    packs: [for (final pack in json.objects('packs')) _pack(pack)],
-    recitations: [
-      for (final recitation in json.objects('recitations'))
-        _recitation(recitation),
+    packs: [
+      for (final pack in json.objects('packs'))
+        _pack(pack, formatVersion, timed),
     ],
+    recitations: recitations,
   );
 }
 
-CatalogueEntry _pack(_Object json) {
+CatalogueEntry _pack(
+  _Object json,
+  int formatVersion,
+  Map<String, String> timed,
+) {
   json.expectKeys({
     'id',
     'kind',
@@ -96,11 +114,25 @@ CatalogueEntry _pack(_Object json) {
     }
     files[name] = _remoteFile(file);
   }
+  final id = json.string('id');
+  final kind =
+      _kinds[json.string('kind')] ??
+      (throw _Invalid('${json.path}.kind is not a known kind'));
+  if (kind == PackKind.timing && formatVersion < _timingFormatVersion) {
+    throw _Invalid('${json.path}.kind is not a kind of format $formatVersion');
+  }
+  if (kind == PackKind.timing && !timed.containsKey(id)) {
+    throw _Invalid('${json.path} is a timing pack no recitation names');
+  }
+  if (kind != PackKind.timing && timed.containsKey(id)) {
+    throw _Invalid(
+      '${json.path} is named by a timing_pack but is not a timing pack',
+    );
+  }
   return CatalogueEntry(
-    id: json.string('id'),
-    kind:
-        _kinds[json.string('kind')] ??
-        (throw _Invalid('${json.path}.kind is not a known kind')),
+    id: id,
+    kind: kind,
+    timesRecitationPack: timed[id],
     version: json.integer('version'),
     title: json.string('title'),
     manifest: _remoteFile(manifest),
@@ -122,7 +154,8 @@ RemoteFile _remoteFile(_Object json) => RemoteFile(
   bytes: json.positive('bytes'),
 );
 
-CatalogueRecitation _recitation(_Object json) {
+CatalogueRecitation _recitation(_Object json, int formatVersion) {
+  final hasTimingPack = formatVersion >= _timingFormatVersion;
   json.expectKeys({
     'id',
     'reciter',
@@ -133,7 +166,15 @@ CatalogueRecitation _recitation(_Object json) {
     'pack',
     'rights_complete',
     'word_timing',
+    if (hasTimingPack) 'timing_pack',
   });
+  final timingPack = hasTimingPack ? json.nullableString('timing_pack') : null;
+  final wordTiming = json.boolean('word_timing');
+  if (hasTimingPack && wordTiming != (timingPack != null)) {
+    throw _Invalid(
+      '${json.path}.word_timing is not true exactly when timing_pack is set',
+    );
+  }
   return CatalogueRecitation(
     recitation: Recitation(
       id: json.string('id'),
@@ -143,11 +184,12 @@ CatalogueRecitation _recitation(_Object json) {
       unit:
           _units[json.string('unit')] ??
           (throw _Invalid('${json.path}.unit is not ayah or surah')),
-      hasWordTiming: json.boolean('word_timing'),
+      hasWordTiming: wordTiming,
       rightsComplete: json.boolean('rights_complete'),
     ),
     qualities: json.integers('qualities'),
     packId: json.string('pack'),
+    timingPackId: timingPack,
   );
 }
 
