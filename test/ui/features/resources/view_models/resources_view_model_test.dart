@@ -295,6 +295,35 @@ void main() {
       expect(rowOf(model, downloadedId).alert, isNull);
     });
 
+    test('is not set by a second request that is already queued', () async {
+      var calls = 0;
+      installs
+        ..installed = [installedTafsir(downloadedId, previousVersion: 1)]
+        ..rollbacks = (id) => ++calls == 1
+            ? Ok(installedTafsir(id, version: 1))
+            : Failure(AlreadyQueued(id));
+      final model = viewModel();
+
+      await Future.wait([
+        model.rollback(downloadedId),
+        model.rollback(downloadedId),
+      ]);
+
+      expect(rowOf(model, downloadedId).alert, isNull);
+    });
+
+    test('is cleared by a later rollback that worked', () async {
+      installs.installed = [installedTafsir(downloadedId, previousVersion: 1)];
+      final model = viewModel();
+      await model.rollback(downloadedId);
+      expect(rowOf(model, downloadedId).alert, PackRowAlert.rollbackFailed);
+
+      installs.rollbacks = (id) => Ok(installedTafsir(id, version: 1));
+      await model.rollback(downloadedId);
+
+      expect(rowOf(model, downloadedId).alert, isNull);
+    });
+
     test('goes at the next rollback, download or delete of the pack', () async {
       installs.installed = [installedTafsir(downloadedId, previousVersion: 1)];
       final model = viewModel();
