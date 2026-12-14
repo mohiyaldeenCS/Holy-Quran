@@ -176,8 +176,11 @@ Format 2 is format 1 with these changes, and no other.
 - **In the app** (W1e) a timing pack is never a row of the resource manager and is
   never asked for by the user. Once its recitation's pack is installed at the
   catalogue's version, the app installs the timing pack at the catalogue's version, over
-  any connection as it installs that small pack (D-227 (2)), asking once a session; a
-  timing pack whose recitation pack is no longer installed is deleted.
+  any connection as it installs that small pack (D-227 (2)). Each timing pack version
+  is asked for once per install of its recitation pack, so a refused install is not
+  retried in a loop; a failed one is retried when the recitation pack is installed
+  again (D-242 (2)). A timing pack whose recitation pack is no longer installed is
+  deleted.
 - **Install.** The installer refuses a `timing` pack whose manifest `recitation_pack.id`
   is not the `pack` of the recitation that names it in this catalogue, and refuses
   any other pack named as the pack a recitation pack is expected for. A refused
