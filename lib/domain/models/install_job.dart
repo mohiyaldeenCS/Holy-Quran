@@ -25,6 +25,7 @@ final class InstallRequest {
     required this.signature,
     required Map<String, Uri> files,
     required this.wifiOnly,
+    this.recitationPack,
   }) : files = Map.unmodifiable(files);
 
   final String packId;
@@ -35,6 +36,11 @@ final class InstallRequest {
   final Uri? signature;
   final Map<String, Uri> files;
   final bool wifiOnly;
+
+  /// For a timing pack, the id of the recitation pack the catalogue says it
+  /// times: the installer refuses a manifest that names another. Null for
+  /// any other kind.
+  final String? recitationPack;
 
   /// Every URL the request names.
   Iterable<Uri> get urls => [manifest.url, ?signature, ...files.values];

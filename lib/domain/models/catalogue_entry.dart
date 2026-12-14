@@ -22,6 +22,7 @@ final class CatalogueEntry {
     required this.source,
     required this.changes,
     required this.role,
+    this.timesRecitationPack,
   }) : files = Map.unmodifiable(files) {
     if (!idPattern.hasMatch(id)) {
       throw ArgumentError.value(id, 'id', 'is not a pack id');
@@ -55,6 +56,13 @@ final class CatalogueEntry {
     if (role == CatalogueRole.firstUseTafsir && kind != PackKind.tafsir) {
       throw ArgumentError.value(role, 'role', 'is not a role of a $kind');
     }
+    if ((kind == PackKind.timing) != (timesRecitationPack != null)) {
+      throw ArgumentError.value(
+        timesRecitationPack,
+        'timesRecitationPack',
+        'is not set exactly for a timing pack',
+      );
+    }
   }
 
   /// The form of a pack or recitation id: it becomes a directory name.
@@ -77,6 +85,10 @@ final class CatalogueEntry {
   final String changes;
   final CatalogueRole? role;
 
+  /// For a timing pack, the recitation pack of the recitation that names it:
+  /// the one its manifest must time. Null for any other kind.
+  final String? timesRecitationPack;
+
   /// The size shown before a download: the sum of [files].
   int get bytes => files.values.fold(0, (sum, file) => sum + file.bytes);
 
@@ -97,6 +109,7 @@ final class CatalogueEntry {
         name: file.url,
     },
     wifiOnly: wifiOnly,
+    recitationPack: timesRecitationPack,
   );
 }
 
@@ -107,6 +120,7 @@ final class CatalogueRecitation {
     required this.recitation,
     required List<int> qualities,
     required this.packId,
+    this.timingPackId,
   }) : qualities = List.unmodifiable(qualities) {
     if (!CatalogueEntry.idPattern.hasMatch(recitation.id)) {
       throw ArgumentError.value(recitation.id, 'id', 'is not a recitation id');
@@ -136,6 +150,10 @@ final class CatalogueRecitation {
   /// In kbit/s, lowest first.
   final List<int> qualities;
   final String packId;
+
+  /// The id of the `timing` pack that gives the recitation word timing;
+  /// null when it has none (format 2 of the catalogue).
+  final String? timingPackId;
 
   String get id => recitation.id;
 }

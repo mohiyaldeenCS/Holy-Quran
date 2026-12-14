@@ -20,6 +20,7 @@ final class Catalogue {
     }
     final recitationIds = <String>{};
     final recitationPacks = <String>{};
+    final timingPacks = <String>{};
     for (final recitation in recitations) {
       if (!recitationIds.add(recitation.id)) {
         throw ArgumentError.value(recitation.id, 'recitations', 'twice');
@@ -36,6 +37,33 @@ final class Catalogue {
           recitation.packId,
           'recitations',
           'share a pack',
+        );
+      }
+      if (recitation.timingPackId case final timingId?) {
+        final timing = pack(timingId);
+        if (timing?.kind != PackKind.timing ||
+            timing?.timesRecitationPack != recitation.packId) {
+          throw ArgumentError.value(
+            timingId,
+            'recitations[${recitation.id}].timing_pack',
+            'is not a timing pack of the catalogue for the recitation',
+          );
+        }
+        if (!timingPacks.add(timingId)) {
+          throw ArgumentError.value(
+            timingId,
+            'recitations',
+            'share a timing pack',
+          );
+        }
+      }
+    }
+    for (final pack in packs) {
+      if (pack.kind == PackKind.timing && !timingPacks.contains(pack.id)) {
+        throw ArgumentError.value(
+          pack.id,
+          'packs',
+          'lists a timing pack no recitation names',
         );
       }
     }
@@ -59,12 +87,17 @@ final class Catalogue {
       .firstOrNull;
 
   /// The packs that may be offered: every pack but a recitation pack whose
-  /// recitation is not listed (`AU-01`).
+  /// recitation is not listed (`AU-01`), and the timing pack of such a
+  /// recitation.
   List<CatalogueEntry> get offeredPacks {
-    final listed = {for (final r in listedRecitations) r.packId};
+    final listed = {
+      for (final r in listedRecitations) ...[r.packId, ?r.timingPackId],
+    };
     return [
       for (final pack in packs)
-        if (pack.kind != PackKind.recitation || listed.contains(pack.id)) pack,
+        if (!{PackKind.recitation, PackKind.timing}.contains(pack.kind) ||
+            listed.contains(pack.id))
+          pack,
     ];
   }
 
