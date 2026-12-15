@@ -3,7 +3,10 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
+import 'package:holyquran/domain/models/pack_integrity.dart';
+import 'package:holyquran/domain/models/playback_rules.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
 import 'package:holyquran/domain/models/ui_level.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
@@ -191,6 +194,86 @@ void main() {
       expect(viewModel.standMode, isFalse);
       expect(find.byType(PositionBar), findsOneWidget);
       expect(find.byType(ReaderPlayerBar), findsNothing);
+      expect(keepAwake.standActive, isFalse);
+    });
+
+    testWidgets(
+      'a queued plan taking over from the one that ended does not end '
+      'it',
+      (tester) async {
+        await pumpReader(tester);
+        await enterStand(tester);
+
+        await player.handOver(
+          recitationPlan(),
+          ayahSegment(2, 1),
+          between: () async {
+            await tester.pump();
+            expect(viewModel.standMode, isTrue);
+            expect(keepAwake.standActive, isTrue);
+          },
+        );
+        await tester.pumpAndSettle();
+
+        expect(viewModel.standMode, isTrue);
+        expect(keepAwake.standActive, isTrue);
+        expect(find.byType(PositionBar), findsNothing);
+        expect(find.byType(ReaderPlayerBar), findsNothing);
+
+        await player.stop();
+        await tester.pumpAndSettle();
+        expect(viewModel.standMode, isFalse);
+        expect(keepAwake.standActive, isFalse);
+      },
+    );
+
+    testWidgets('the last plan ending, with nothing queued, ends it', (
+      tester,
+    ) async {
+      await pumpReader(tester);
+      await enterStand(tester);
+
+      player.state = player.state.copyWith(
+        playing: false,
+        stopReason: () => StopReason.endOfPlan,
+      );
+      await tester.pumpAndSettle();
+
+      expect(viewModel.standMode, isFalse);
+      expect(keepAwake.standActive, isFalse);
+    });
+
+    testWidgets('the pack becoming unavailable ends it and the tab bar '
+        'returns', (tester) async {
+      final chrome = ShellChrome();
+      addTearDown(chrome.dispose);
+      setReaderView(tester);
+      build();
+      await tester.pumpWidget(readerApp(viewModel, chrome: chrome));
+      await tester.pumpAndSettle();
+      await enterStand(tester);
+      expect(chrome.tabBarVisible, isFalse);
+      addTearDown(
+        () => rig.integrity.report(MushafRig.packId, const IntegrityOk()),
+      );
+
+      rig.integrity.report(MushafRig.packId, const IntegrityRepairing());
+      await tester.pumpAndSettle();
+
+      expect(viewModel.status, ReaderStatus.unavailable);
+      expect(viewModel.standMode, isFalse);
+      expect(keepAwake.standActive, isFalse);
+      expect(chrome.tabBarVisible, isTrue);
+    });
+
+    testWidgets('removing the screen ends it', (tester) async {
+      await pumpReader(tester);
+      await enterStand(tester);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+
+      expect(viewModel.standMode, isFalse);
       expect(keepAwake.standActive, isFalse);
     });
 
@@ -414,6 +497,54 @@ void main() {
       expect(find.text('home'), findsOneWidget);
     });
 
+    testWidgets('leaves stand mode and does not pop at the root of the '
+        "mushaf tab's branch", (tester) async {
+      setReaderView(tester);
+      build();
+      final router = GoRouter(
+        initialLocation: '/mushaf',
+        routes: [
+          StatefulShellRoute.indexedStack(
+            builder: (context, state, shell) => shell,
+            branches: [
+              StatefulShellBranch(
+                routes: [
+                  GoRoute(
+                    path: '/mushaf',
+                    builder: (context, state) => SizedBox.fromSize(
+                      size: const Size(readerWidth, readerHeight),
+                      child: MushafScreen(viewModel: viewModel),
+                    ),
+                  ),
+                ],
+              ),
+              StatefulShellBranch(
+                routes: [
+                  GoRoute(
+                    path: '/home',
+                    builder: (context, state) => const Text('home'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(readerRouterApp(router));
+      await tester.pumpAndSettle();
+      await enterStand(tester);
+
+      final handled = await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(handled, isTrue);
+      expect(viewModel.standMode, isFalse);
+      expect(find.byType(MushafScreen), findsOneWidget);
+      expect(router.routeInformationProvider.value.uri.path, '/mushaf');
+      expect(find.byType(PositionBar), findsOneWidget);
+    });
+
     testWidgets('leaves the reader at once when it is not in stand mode', (
       tester,
     ) async {
@@ -509,6 +640,45 @@ void main() {
       expect(viewModel.follow.heard, isNull);
     });
 
+    test(
+      'a queued plan taking over keeps stand mode and what is heard',
+      () async {
+        build();
+        await viewModel.open.execute();
+        player.reach(recitationPlan(), ayahSegment(2, 2));
+        viewModel.setStandMode(true);
+        final standing = <bool>[];
+        Future<void> seen() async {
+          standing.add(viewModel.standMode && keepAwake.standActive);
+        }
+
+        await player.handOver(
+          recitationPlan(),
+          ayahSegment(2, 3),
+          between: seen,
+        );
+        standing.add(viewModel.standMode && keepAwake.standActive);
+
+        expect(standing, [true, true, true, true]);
+        expect(viewModel.follow.heard, ayahAt(2, 3));
+      },
+    );
+
+    test('the last plan ending, with nothing queued, ends it', () async {
+      build();
+      await viewModel.open.execute();
+      player.reach(recitationPlan(), ayahSegment(2, 2));
+      viewModel.setStandMode(true);
+
+      player.state = player.state.copyWith(
+        playing: false,
+        stopReason: () => StopReason.endOfPlan,
+      );
+
+      expect(viewModel.standMode, isFalse);
+      expect(viewModel.follow.heard, isNull);
+    });
+
     test('a plan replaced at the ayah being heard does not end it', () async {
       build();
       await viewModel.open.execute();
@@ -520,17 +690,20 @@ void main() {
       expect(viewModel.standMode, isTrue);
     });
 
-    test('notifies once when it is left by a tap', () async {
-      build();
-      await viewModel.open.execute();
-      viewModel.setStandMode(true);
-      var notified = 0;
-      viewModel.addListener(() => notified++);
+    test(
+      'notifies twice when it is left by a tap: the follower, then itself',
+      () async {
+        build();
+        await viewModel.open.execute();
+        viewModel.setStandMode(true);
+        var notified = 0;
+        viewModel.addListener(() => notified++);
 
-      viewModel.tap(const MarginTarget(), wordSheet: false);
+        viewModel.tap(const MarginTarget(), wordSheet: false);
 
-      expect(notified, greaterThan(0));
-      expect(viewModel.standMode, isFalse);
-    });
+        expect(notified, 2);
+        expect(viewModel.standMode, isFalse);
+      },
+    );
   });
 }

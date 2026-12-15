@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/data/repositories/spoken_range_repository.dart';
 
+import 'package:holyquran/domain/models/playback_rules.dart';
 import 'package:holyquran/domain/models/player_state.dart';
 import 'package:holyquran/domain/models/spoken_range.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/recitation_follow.dart';
@@ -352,6 +353,74 @@ void main() {
     follow.stand = false;
     follow.userScrolled();
     expect(follow.showReturn, isTrue);
+  });
+
+  group('a plan that ends with another queued behind it', () {
+    test('hands over without a moment in which nothing is heard', () async {
+      player.reach(recitationPlan(), ayahSegment(2, 2));
+      final heard = <Object?>[];
+      follow.addListener(() => heard.add(follow.heard));
+
+      await player.handOver(
+        recitationPlan(),
+        ayahSegment(2, 3),
+        between: () async => heard.add(follow.heard),
+      );
+
+      expect(heard, isNot(contains(null)));
+      expect(follow.heard, ayahAt(2, 3));
+      expect(follow.recited, ayahAt(2, 3));
+    });
+
+    test(
+      'follows again from the next plan when it reaches another ayah',
+      () async {
+        player.reach(recitationPlan(), ayahSegment(2, 2));
+        follow.userScrolled();
+        expect(follow.following, isFalse);
+
+        await player.handOver(recitationPlan(), ayahSegment(2, 3));
+
+        expect(follow.following, isTrue);
+        expect(follow.request?.address, ayahAt(2, 3));
+      },
+    );
+
+    test('is not a stop once the queue is taken: the plan left is held', () {
+      player.reach(recitationPlan(), ayahSegment(2, 2));
+      player.enqueue(recitationPlan());
+      player.state = player.state.copyWith(
+        playing: false,
+        stopReason: () => StopReason.endOfPlan,
+      );
+      player.state = player.state.copyWith(queue: const []);
+
+      expect(follow.heard, ayahAt(2, 2));
+    });
+
+    test('ending with nothing queued is a stop', () {
+      player.reach(recitationPlan(), ayahSegment(2, 2));
+
+      player.state = player.state.copyWith(
+        playing: false,
+        stopReason: () => StopReason.endOfPlan,
+      );
+
+      expect(follow.heard, isNull);
+      expect(follow.recited, isNull);
+    });
+
+    test('a user stop with another queued is a stop', () {
+      player.reach(recitationPlan(), ayahSegment(2, 2));
+      player.enqueue(recitationPlan());
+
+      player.state = player.state.copyWith(
+        playing: false,
+        stopReason: () => StopReason.user,
+      );
+
+      expect(follow.heard, isNull);
+    });
   });
 
   test('it stops listening to the player once disposed', () {

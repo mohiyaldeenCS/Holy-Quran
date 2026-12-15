@@ -124,6 +124,8 @@ class ReaderPlayerBar extends StatelessWidget {
             iconSize: AppSizes.iconSize,
           ),
           if (onStandMode != null) ...[
+            // The board's 12 px gap between the buttons (Screens.dc.html:88,
+            // D-267), less the bleed each button's hit area has on both sides.
             const SizedBox(width: AppSpacing.space3 - 2 * _nextBleed),
             PlayerButton(
               icon: IconName.mushaf,

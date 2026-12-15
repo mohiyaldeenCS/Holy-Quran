@@ -570,6 +570,8 @@ final class MushafViewModel extends ChangeNotifier {
     _selected = null;
     _status = ReaderStatus.unavailable;
     _keepAwake.shown(false);
+    // The tab bar a stand mode hides would stay over the alert.
+    setStandMode(false);
     _syncStand();
     notifyListeners();
     return Failure(error);
