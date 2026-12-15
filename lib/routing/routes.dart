@@ -49,10 +49,10 @@ abstract final class Routes {
   static const queueSheet = RoutePaths.queueSheet;
   static const firstUseTafsirSheet = RoutePaths.firstUseTafsirSheet;
 
-  /// Given as the `extra` of a `go` to [mushaf] that must open the surah
-  /// reader whatever mode is remembered: the tab's own location opens in the
-  /// remembered mode (`RD-04`), and the choice may not be stored yet, or may
-  /// fail to be.
+  /// Given as the `extra` of a `go` to [mushaf], or to a [mushafRead]
+  /// location, that must open the surah reader whatever mode is remembered:
+  /// both open in the remembered mode (`RD-04`, D-280), and the choice may not
+  /// be stored yet, or may fail to be.
   static const surahReaderExtra = 'surah-reader';
 
   static const addressParameter = 'address';

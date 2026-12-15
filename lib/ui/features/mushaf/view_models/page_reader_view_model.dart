@@ -9,6 +9,7 @@ import 'package:holyquran/data/repositories/player_repository.dart';
 import 'package:holyquran/data/repositories/quran_index_repository.dart';
 import 'package:holyquran/data/repositories/quran_text_repository.dart';
 import 'package:holyquran/domain/models/ayah_span.dart';
+import 'package:holyquran/domain/models/pack_failure.dart';
 import 'package:holyquran/domain/models/pack_manifest.dart';
 import 'package:holyquran/domain/models/pack_text.dart';
 import 'package:holyquran/domain/models/page_drawing.dart';
@@ -147,6 +148,7 @@ class PageReaderViewModel extends ChangeNotifier {
   int _reads = 0;
   int _generation = 0;
   QuranAddress? _addressToResolve;
+  QuranAddress? _unplaced;
   bool _placed = false;
   FollowRequest? _answered;
   QuranAddress? _recitedShown;
@@ -154,6 +156,11 @@ class PageReaderViewModel extends ChangeNotifier {
   int _turns = 0;
 
   PageReaderStatus get status => _status;
+
+  /// The ayah the reader was asked to open at when the pack has no page for
+  /// it; the reader then shows the page asked for, or the first. Null
+  /// otherwise.
+  QuranAddress? get unplacedAddress => _unplaced;
 
   /// Why the pack failed, while [status] is [PageReaderStatus.failed].
   Exception? get failure => _failure;
@@ -438,7 +445,7 @@ class PageReaderViewModel extends ChangeNotifier {
   // Before the pack is shown, the reader opens on the page it was asked for,
   // or on that of the ayah it was asked for (D-275); the first read that goes
   // on to show the pack looks it up, once. A pack that does not have it opens
-  // at the page asked for, or the first.
+  // at the page asked for, or the first, and says so in [unplacedAddress].
   //
   // Then it is set against the recitation as it is when the pack is ready,
   // since asks made before are dropped (a first read, and a read after the
@@ -458,7 +465,13 @@ class PageReaderViewModel extends ChangeNotifier {
         final result = await pages.pageOf(address);
         if (_disposed || ticket != _reads) return;
         _addressToResolve = null;
-        if (result case Ok(:final value)) _current = value;
+        switch (result) {
+          case Ok(:final value):
+            _current = value;
+          case Failure(error: AddressNotInPack()):
+            _unplaced = address;
+          case Failure():
+        }
       }
     }
     // The recitation can move while its page is looked up; the last step

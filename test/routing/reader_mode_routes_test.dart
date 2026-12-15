@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:holyquran/data/repositories/app_settings_repository.dart';
@@ -24,8 +26,9 @@ import '../../testing/fakes/fake_reading_position_repository.dart';
 QuranAddress _at(int surah, int ayah) => QuranAddress('hafs', surah, ayah);
 
 // The reader opens in the mode chosen last (RD-04): the mushaf tab's own
-// location and the start at the last position (RD-13) go to the page reader
-// in page mode; every other location is left as it is.
+// location, the start at the last position (RD-13) and an ayah address
+// (D-280) go to the page reader in page mode; the page locations and any going
+// that asks for the surah reader are left as they are.
 Future<GoRouter> _start(
   WidgetTester tester, {
   required ReaderMode mode,
@@ -124,7 +127,28 @@ void main() {
       expect(find.byType(MushafScreen), findsOneWidget);
     });
 
-    testWidgets('leaves the locations under it alone, in page mode too', (
+    testWidgets('leaves the page locations under it alone, in page mode too', (
+      tester,
+    ) async {
+      final router = await _start(
+        tester,
+        mode: ReaderMode.page,
+        last: _at(2, 3),
+      );
+
+      router.go(Routes.mushafPage(7));
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, Routes.mushafPage(7));
+
+      router.go(Routes.mushafPageOf(_at(2, 1)));
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, Routes.mushafPageOf(_at(2, 1)));
+    });
+  });
+
+  // D-280: an ayah address opened in page mode opens the page reader at it.
+  group('an ayah address under the tab', () {
+    testWidgets('goes to the page reader at the ayah in page mode', (
       tester,
     ) async {
       final router = await _start(
@@ -135,11 +159,74 @@ void main() {
 
       router.go(Routes.mushafRead(_at(2, 1)));
       await tester.pumpAndSettle();
-      expect(router.state.uri.path, Routes.mushafRead(_at(2, 1)));
 
-      router.go(Routes.mushafPage(7));
+      expect(router.state.uri.path, Routes.mushafPageOf(_at(2, 1)));
+      expect(find.byType(PageReaderScreen), findsOneWidget);
+      expect(find.byType(MushafScreen), findsNothing);
+    });
+
+    testWidgets('pushed in page mode, opens the page reader over the caller', (
+      tester,
+    ) async {
+      final router = await _start(
+        tester,
+        mode: ReaderMode.page,
+        last: _at(2, 3),
+      );
+
+      unawaited(router.push<void>(Routes.mushafRead(_at(2, 1))));
       await tester.pumpAndSettle();
-      expect(router.state.uri.path, Routes.mushafPage(7));
+
+      expect(router.state.uri.path, Routes.mushafPageOf(_at(2, 1)));
+      expect(find.byType(PageReaderScreen), findsOneWidget);
+      expect(find.byType(MushafScreen, skipOffstage: false), findsNothing);
+    });
+
+    testWidgets('opens the surah reader in surah mode', (tester) async {
+      final router = await _start(
+        tester,
+        mode: ReaderMode.surah,
+        last: _at(2, 3),
+      );
+
+      router.go(Routes.mushafRead(_at(2, 1)));
+      await tester.pumpAndSettle();
+
+      expect(router.state.uri.path, Routes.mushafRead(_at(2, 1)));
+      expect(find.byType(MushafScreen), findsOneWidget);
+      expect(find.byType(PageReaderScreen), findsNothing);
+    });
+
+    testWidgets('opens the surah reader in page mode when asked to', (
+      tester,
+    ) async {
+      final router = await _start(
+        tester,
+        mode: ReaderMode.page,
+        last: _at(2, 3),
+      );
+
+      router.go(Routes.mushafRead(_at(2, 1)), extra: Routes.surahReaderExtra);
+      await tester.pumpAndSettle();
+
+      expect(router.state.uri.path, Routes.mushafRead(_at(2, 1)));
+      expect(find.byType(MushafScreen), findsOneWidget);
+      expect(find.byType(PageReaderScreen), findsNothing);
+    });
+
+    testWidgets('is left to the router when malformed, in page mode too', (
+      tester,
+    ) async {
+      final router = await _start(
+        tester,
+        mode: ReaderMode.page,
+        last: _at(2, 3),
+      );
+
+      router.go('${Routes.mushaf}/read/not-an-address');
+      await tester.pumpAndSettle();
+
+      expect(router.state.uri.path, Routes.home);
     });
   });
 
