@@ -12,6 +12,7 @@ import 'package:holyquran/data/services/free_space_service.dart';
 import 'package:holyquran/data/services/installed_packs_store.dart';
 import 'package:holyquran/data/services/manifest_signature.dart';
 import 'package:holyquran/data/services/pack_file_service.dart';
+import 'package:holyquran/domain/models/catalogue_entry.dart';
 import 'package:holyquran/domain/models/install_job.dart';
 import 'package:holyquran/domain/models/installed_pack.dart';
 import 'package:holyquran/domain/models/pack_manifest.dart';
@@ -434,6 +435,71 @@ void main() {
 
       expect(downloads.parts, isEmpty);
       await expectActive(3);
+    });
+
+    Future<PackManifest> manifestAt(String directory) async {
+      final bytes = await File('$directory/manifest.json').readAsBytes();
+      return (parsePackManifest(bytes, pack: _id) as Ok<PackManifest>).value;
+    }
+
+    Future<CatalogueEntry> entryOf(int version) async {
+      final manifest = await manifestAt('${served.path}/$_id/$version');
+      final request = await requestFor(version);
+      return CatalogueEntry(
+        id: _id,
+        kind: PackKind.pages,
+        version: version,
+        title: 'synthetic',
+        manifest: request.manifest,
+        signature: null,
+        files: {
+          for (final file in manifest.files)
+            file.name: RemoteFile(
+              url: request.files[file.name]!,
+              sha256: file.sha256,
+              bytes: file.bytes,
+            ),
+        },
+        source: 'synthetic',
+        changes: 'synthetic',
+        role: null,
+      );
+    }
+
+    int fetchedBytes(int version) => [
+      for (final name in downloads.parts)
+        File('${served.path}/$_id/$version/$name').lengthSync(),
+    ].fold(0, (sum, bytes) => sum + bytes);
+
+    test('shows what the installer fetches, rollback copy included', () async {
+      final repository = await started();
+      await install(repository, 1);
+      await install(repository, 2);
+      final active = await manifestAt('${support.path}/packs/$_id/2');
+      final kept = await manifestAt('${support.path}/packs/$_id/1');
+      final entry = await entryOf(3);
+
+      final shown = entry.bytesToFetch([active, kept]);
+      final withoutKept = entry.bytesToFetch([active]);
+      downloads.fetched.clear();
+      await install(repository, 3);
+
+      expect(shown, 0);
+      expect(withoutKept, greaterThan(0));
+      expect(fetchedBytes(3), shown);
+    });
+
+    test('shows what the installer fetches, active version only', () async {
+      final repository = await started();
+      await install(repository, 1);
+      final active = await manifestAt('${support.path}/packs/$_id/1');
+      final shown = (await entryOf(2)).bytesToFetch([active]);
+      downloads.fetched.clear();
+
+      await install(repository, 2);
+
+      expect(shown, greaterThan(0));
+      expect(fetchedBytes(2), shown);
     });
 
     test('fetches a part whose installed copy no longer matches', () async {

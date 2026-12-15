@@ -100,6 +100,28 @@ void main() {
       expect(fillsOf([k(0, 0, 0, 0), cs, scn(1), f]), [none, none, none, ink]);
     });
 
+    test('follows cs then scn: 0 is white, for a path fill and for DI', () {
+      expect(fillsOf([cs, scn(0), f, fStar, image]), [
+        none,
+        none,
+        white,
+        white,
+        white,
+      ]);
+      expect(fillsOf([cs, scn(0, 3), f]), [none, none, white]);
+    });
+
+    test('takes the next scn after a cs, whichever the one before', () {
+      expect(fillsOf([cs, scn(0), f, cs, scn(1), image]), [
+        none,
+        none,
+        white,
+        none,
+        none,
+        ink,
+      ]);
+    });
+
     test('keeps a white fill across painting operators', () {
       expect(fillsOf([g(1), f, fStar, image]), [none, white, white, white]);
     });
@@ -161,9 +183,23 @@ void main() {
       }
     });
 
-    test('painting after an scn that is not 1', () {
-      expect(() => fillsOf([cs, scn(0), f]), refuses(refusal));
+    test('painting after an scn that is neither 0 nor 1', () {
       expect(() => fillsOf([cs, scn(5, 1), f]), refuses(refusal));
+    });
+
+    test('painting after a cs when the scn before it was 0 or 1', () {
+      for (final tint in [scn(0), scn(1)]) {
+        expect(
+          () => fillsOf([cs, tint, cs, f]),
+          refuses(refusal),
+          reason: '$tint',
+        );
+        expect(
+          () => fillsOf([cs, tint, cs, image]),
+          refuses(refusal),
+          reason: '$tint',
+        );
+      }
     });
 
     test('painting with a k that is neither ink nor white', () {

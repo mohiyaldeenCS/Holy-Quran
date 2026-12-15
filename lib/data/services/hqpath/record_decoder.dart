@@ -35,6 +35,8 @@ const _int32Min = -(1 << 31);
 const _int32Max = (1 << 31) - 1;
 const _maxPlaces = 9;
 const _maxLayer = 3;
+const _slash = 0x2F;
+const _ocName = [0x2F, 0x4F, 0x43];
 
 final class _RecordDecoder {
   _RecordDecoder(this._raw, this._table, this._pack, this._pool, this._out);
@@ -57,6 +59,9 @@ final class _RecordDecoder {
     final nameCount = head.uvarint();
     for (var i = 0; i < nameCount; i++) {
       final name = head.take(head.uvarint());
+      if (name.isEmpty || name[0] != _slash) {
+        head.fail('a name without its leading /');
+      }
       if (_names.isNotEmpty && _compare(_names.last, name) >= 0) {
         head.fail('names are not in ascending order');
       }
@@ -86,6 +91,7 @@ final class _RecordDecoder {
     for (var i = 0; i < opCount; i++) {
       _operator(_raw[opsStart + i]);
     }
+    if (_nameIds.contains(null)) _misc.fail('a name that no operator uses');
     if (!_coords.atEnd) _coords.fail('stream ends before its length');
     if (!_misc.atEnd) _misc.fail('stream ends before the record does');
   }
@@ -129,8 +135,10 @@ final class _RecordDecoder {
       case PageOperator.gs || PageOperator.cs:
         _out.arguments.add(_name());
       case PageOperator.bdc:
+        final optionalContent = _misc.uvarint();
+        if (!_isOcName(optionalContent)) _misc.fail('BDC does not start /OC');
         _out.arguments
-          ..add(_name())
+          ..add(_nameAt(optionalContent))
           ..add(_name())
           ..add(_layer());
       case PageOperator.bx:
@@ -197,26 +205,46 @@ final class _RecordDecoder {
     final height = _argument();
     final bits = _argument();
     final mask = _argument();
-    if (mask > 1) _misc.fail('mask flag $mask');
+    if (width == 0 || height == 0) _misc.fail('image without area');
+    if (bits != 1) _misc.fail('image with $bits bits');
+    if (mask != 1) _misc.fail('image that is not a mask');
     final decodeCount = _misc.uvarint();
+    if (decodeCount != 0 && decodeCount != 2) {
+      _misc.fail('Decode with $decodeCount numbers');
+    }
     _decimals(decodeCount);
-    final bytes = _misc.take(_misc.uvarint());
+    final length = _misc.uvarint();
+    if (length != (width + 7) ~/ 8 * height) {
+      _misc.fail('image data of $length bytes');
+    }
+    final bytes = _misc.take(length);
     _out.arguments.addAll([name, width, height, bits, mask, decodeCount]);
     _out.images.add(
       PageImage(
         width: width,
         height: height,
         bitsPerComponent: bits,
-        isMask: mask == 1,
+        isMask: true,
         bytes: bytes,
       ),
     );
   }
 
-  int _name() {
-    final index = _misc.uvarint();
+  int _name() => _nameAt(_misc.uvarint());
+
+  int _nameAt(int index) {
     if (index >= _names.length) _misc.fail('name index $index out of range');
     return _nameIds[index] ??= _pool.idOf(_names[index]);
+  }
+
+  bool _isOcName(int index) {
+    if (index >= _names.length) return false;
+    final name = _names[index];
+    if (name.length != _ocName.length) return false;
+    for (var i = 0; i < name.length; i++) {
+      if (name[i] != _ocName[i]) return false;
+    }
+    return true;
   }
 
   int _layer() {

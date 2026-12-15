@@ -12,6 +12,11 @@ void main() {
 
   final l = hqpathCodes['l']!;
   final h = hqpathCodes['h']!;
+  final c = hqpathCodes['c']!;
+
+  // One entry of `c l`: exactly the 8 coordinate numbers an entry needs.
+  final entryOps = [1, 2, c, l];
+  final entryCoordinates = List.filled(8, 0);
 
   group('parseSharedTable', () {
     test('reads a table with no entry as uvarint(1) uvarint(0)', () {
@@ -28,7 +33,7 @@ void main() {
           const FlatOp('h'),
         ],
         [
-          const FlatOp('l', path: [100000, 100000]),
+          for (var i = 0; i < 4; i++) const FlatOp('l', path: [100000, 100000]),
           const FlatOp('h'),
         ],
       ];
@@ -36,9 +41,9 @@ void main() {
       final table = parse(encodeTable(entries));
 
       expect(table.length, 2);
-      expect(table.operatorStarts, [0, 5, 7]);
-      expect(table.operators, [34, 22, 44, 46, 30, 34, 30]);
-      expect(table.coordinateStarts, [0, 16, 18]);
+      expect(table.operatorStarts, [0, 5, 10]);
+      expect(table.operators, [34, 22, 44, 46, 30, 34, 34, 34, 34, 30]);
+      expect(table.coordinateStarts, [0, 16, 24]);
       expect(table.coordinates, [
         10,
         -20,
@@ -56,8 +61,7 @@ void main() {
         12,
         13,
         14,
-        100000,
-        100000,
+        ...List.filled(8, 100000),
       ]);
     });
 
@@ -70,7 +74,9 @@ void main() {
     test('is sendable typed data', () {
       final table = parse(
         encodeTable([
-          [const FlatOp('h')],
+          [
+            for (var i = 0; i < 4; i++) const FlatOp('l', path: [1, 1]),
+          ],
         ]),
       );
 
@@ -90,12 +96,34 @@ void main() {
       }
     });
 
+    test('accepts an entry of exactly 8 coordinate numbers', () {
+      expect(parse([4, ...entryOps, ...entryCoordinates]).length, 1);
+    });
+
+    test('an entry of fewer than 8 coordinate numbers', () {
+      final entries = {
+        'c alone': [3, 1, 1, c, ...List.filled(6, 0)],
+        'l alone': [3, 1, 1, l, 0, 0],
+        'h alone': [3, 1, 1, h],
+        'no operator': [2, 1, 0],
+      };
+      for (final MapEntry(:key, :value) in entries.entries) {
+        expect(() => parse(value), refuses('fewer than 8'), reason: key);
+      }
+    });
+
     test('operators that end before their length', () {
-      expect(() => parse([4, 1, 1, h, 0]), refuses('end before their length'));
+      expect(
+        () => parse([5, ...entryOps, 0, ...entryCoordinates]),
+        refuses('end before their length'),
+      );
     });
 
     test('operators that run past their length', () {
-      expect(() => parse([2, 1, 1, h]), refuses('truncated'));
+      expect(
+        () => parse([3, ...entryOps, ...entryCoordinates]),
+        refuses('truncated'),
+      );
     });
 
     test('an ops length that runs past the table', () {
@@ -104,7 +132,10 @@ void main() {
 
     test('a byte left after the coordinates', () {
       expect(() => parse([1, 0, 0]), refuses('coordinates end'));
-      expect(() => parse([3, 1, 1, h, 0]), refuses('coordinates end'));
+      expect(
+        () => parse([4, ...entryOps, ...entryCoordinates, 0]),
+        refuses('coordinates end'),
+      );
     });
 
     test('coordinates that are cut short', () {

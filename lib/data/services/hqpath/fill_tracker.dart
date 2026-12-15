@@ -10,7 +10,8 @@ enum _Paint { ink, white, unknown }
 /// The fill of every operator of the joined list, from a graphics-state
 /// machine (docs/CONTENT_PACKS.md, "Colours, images and graphics state"):
 /// the state is ink at first (PDF's black), white, or unknown, `q`/`BX` save it
-/// and `Q`/`EX` restore it. `f`, `f*` and `DI` take the state; painting with
+/// and `Q`/`EX` restore it. After a `cs`, `scn 1` is ink and `scn 0` white (a
+/// Separation colorant at no tint paints nothing: D-263's ground colour). `f`, `f*` and `DI` take the state; painting with
 /// an unknown one is refused.
 Uint8List computeFills(OperatorBuffer operators, {required String pack}) {
   Never fail(String reason) => refuse(pack, 'drawing: $reason');
@@ -48,7 +49,12 @@ Uint8List computeFills(OperatorBuffer operators, {required String pack}) {
       case PageOperator.cs:
         state = _Paint.unknown;
       case PageOperator.scn:
-        state = _Decimal(operators, at).isOne ? _Paint.ink : _Paint.unknown;
+        final tint = _Decimal(operators, at);
+        state = tint.isOne
+            ? _Paint.ink
+            : tint.isZero
+            ? _Paint.white
+            : _Paint.unknown;
       case PageOperator.f || PageOperator.fStar || PageOperator.di:
         fills[i] = switch (state) {
           _Paint.ink => PageFill.ink.index,

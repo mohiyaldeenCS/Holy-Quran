@@ -34,6 +34,9 @@ final class SharedTable {
   int get length => operatorStarts.length - 1;
 }
 
+/// An entry is a subpath of at least 8 coordinate numbers after its `m`.
+const _minEntryCoordinates = 8;
+
 /// A relative coordinate is the difference of two 32-bit ones.
 int _relative(ByteReader reader, int value) {
   if (value.abs() >= 1 << 32) reader.fail('coordinate outside 33 bits');
@@ -83,6 +86,9 @@ SharedTable parseSharedTable(Uint8List raw, {required String pack}) {
           ..add(x)
           ..add(y);
       }
+    }
+    if (coordinates.length - coordinateStarts.last < _minEntryCoordinates) {
+      ops.fail('an entry with fewer than $_minEntryCoordinates coordinates');
     }
     operatorStarts.add(operators.length);
     coordinateStarts.add(coordinates.length);

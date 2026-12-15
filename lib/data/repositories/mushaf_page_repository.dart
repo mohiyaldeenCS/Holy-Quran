@@ -171,14 +171,23 @@ final class PackMushafPageRepository implements MushafPageRepository {
         if (scanning) low++;
         scanning = true;
         continue;
+      } on StateError {
+        return Failure(_closedWhileRead(part));
       }
       final inside =
           !_before(wanted, range.first) && !_before(range.last, wanted);
       if (inside) {
-        return switch (part.database.pageOfAyah(address.surah, address.ayah)) {
-          final int page => Ok(page),
-          null => missing,
-        };
+        try {
+          return switch (part.database.pageOfAyah(
+            address.surah,
+            address.ayah,
+          )) {
+            final int page => Ok(page),
+            null => missing,
+          };
+        } on StateError {
+          return Failure(_closedWhileRead(part));
+        }
       }
       if (scanning) {
         low++;
@@ -221,8 +230,15 @@ final class PackMushafPageRepository implements MushafPageRepository {
       return Ok(await read(pack, part));
     } on PackFailure catch (failure) {
       return Failure(pack.fail(index, failure));
+    } on StateError {
+      return Failure(_closedWhileRead(part));
     }
   }
+
+  // The pack was retired or the repository closed while a read was under
+  // way; the part is not at fault, so it is not marked as failed.
+  static PackFailure _closedWhileRead(_OpenPart part) =>
+      PackInconsistent(part.path, 'was closed while it was read');
 
   /// The pages pack in use, its directory checked for the first use of the
   /// session.

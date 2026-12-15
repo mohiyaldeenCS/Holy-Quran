@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../../domain/models/download_progress.dart';
+import '../../domain/models/held_parts.dart';
 import '../../domain/models/install_job.dart';
 import '../../domain/models/installed_pack.dart';
 import '../../domain/models/pack_failure.dart';
@@ -523,7 +524,7 @@ final class LocalPackInstallRepository extends ChangeNotifier
   Future<void> _reuseInstalledParts(_Job job, PackManifest manifest) async {
     if (manifest.kind != PackKind.pages) return;
     final id = job.request.packId;
-    final held = <String, String>{};
+    final held = HeldParts();
     for (final pack in _installed.where((pack) => pack.id == id)) {
       final directories = [
         pack.directory,
@@ -532,14 +533,13 @@ final class LocalPackInstallRepository extends ChangeNotifier
       ];
       for (final directory in directories) {
         if (await _readManifest(directory) case Ok(:final value)) {
-          for (final file in value.files) {
-            held.putIfAbsent(file.sha256, () => '$directory/${file.name}');
-          }
+          held.add(directory, value);
         }
       }
     }
     for (final file in manifest.files) {
-      final source = held[file.sha256];
+      if (job.cancelled) return;
+      final source = held.find(file.sha256, file.bytes);
       final staged = '${job.staging}/${file.name}';
       if (source == null || await _matches(staged, file.bytes, file.sha256)) {
         continue;
@@ -549,7 +549,7 @@ final class LocalPackInstallRepository extends ChangeNotifier
           id,
           job.request.version,
           file.name,
-          source,
+          '${source.origin}/${source.file.name}',
         );
       } on FileSystemException {
         // The part is fetched instead.

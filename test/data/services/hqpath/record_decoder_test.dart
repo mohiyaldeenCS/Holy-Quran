@@ -19,6 +19,30 @@ void main() {
     for (final v in values) ...svarint(v),
   ];
 
+  const oc = [0x2f, 0x4f, 0x43];
+
+  /// A record of one `DI`; each field defaults to a valid mask and may be
+  /// overridden to make a defective one. [data] defaults to the true length.
+  Uint8List imageRecord({
+    int width = 8,
+    int height = 1,
+    int bits = 1,
+    int mask = 1,
+    int decodes = 0,
+    int? data,
+  }) => rawRecord(
+    names: [
+      [0x2f, 0x41],
+    ],
+    ops: [code['DI']!],
+    misc: [
+      ...ints([0, width, height, bits, mask, decodes]),
+      for (var i = 0; i < decodes; i++) ...[0, 0],
+      ...ints([data ?? (width + 7) ~/ 8 * height]),
+      ...List.filled(data ?? (width + 7) ~/ 8 * height, 0xa5),
+    ],
+  );
+
   group('decodeRecord', () {
     test('reads an empty record', () {
       expect(decode(rawRecord()).operators.length, 0);
@@ -274,10 +298,11 @@ void main() {
     test('a layer above 3', () {
       final record = rawRecord(
         names: [
-          [0x2f, 0x41],
+          oc,
+          [0x2f, 0x50],
         ],
         ops: [code['BDC']!],
-        misc: ints([0, 0, 4]),
+        misc: ints([0, 1, 4]),
       );
 
       expect(() => decode(record), refuses('layer 4'));
@@ -296,7 +321,7 @@ void main() {
         ],
         ops: [code['DI']!],
         misc: [
-          ...ints([0, 1, 1, 1, 1, 0, 3]),
+          ...ints([0, 8, 3, 1, 1, 0, 3]),
           0xa5,
         ],
       );
@@ -304,19 +329,133 @@ void main() {
       expect(() => decode(record), refuses('truncated'));
     });
 
-    test('a mask flag above 1', () {
-      final record = rawRecord(
+    test('an image whose mask flag is not 1', () {
+      for (final mask in [0, 2]) {
+        expect(
+          () => decode(imageRecord(mask: mask)),
+          refuses('not a mask'),
+          reason: '$mask',
+        );
+      }
+    });
+
+    test('an image of width or height 0', () {
+      expect(() => decode(imageRecord(width: 0, data: 0)), refuses('area'));
+      expect(() => decode(imageRecord(height: 0, data: 0)), refuses('area'));
+    });
+
+    test('an image with bits other than 1', () {
+      for (final bits in [0, 2, 8]) {
+        expect(
+          () => decode(imageRecord(bits: bits)),
+          refuses('$bits bits'),
+          reason: '$bits',
+        );
+      }
+    });
+
+    test('an image whose Decode has other than 0 or 2 numbers', () {
+      for (final count in [1, 3]) {
+        expect(
+          () => decode(imageRecord(decodes: count)),
+          refuses('Decode with $count'),
+          reason: '$count',
+        );
+      }
+    });
+
+    test('accepts an image with a Decode of 0 or 2 numbers', () {
+      for (final count in [0, 2]) {
+        expect(decode(imageRecord(decodes: count)).operators.images.length, 1);
+      }
+    });
+
+    test('an image whose data is not ceil(width / 8) * height bytes', () {
+      expect(
+        decode(imageRecord(width: 9, height: 2, data: 4)).operators.length,
+        1,
+      );
+      for (final (width, height, data) in [
+        (9, 2, 2),
+        (9, 2, 3),
+        (9, 2, 5),
+        (8, 1, 0),
+        (8, 3, 4),
+      ]) {
+        expect(
+          () => decode(imageRecord(width: width, height: height, data: data)),
+          refuses('image data of $data bytes'),
+          reason: '$width x $height, $data bytes',
+        );
+      }
+    });
+
+    test('a name without its leading /', () {
+      for (final name in [
+        <int>[],
+        [0x41],
+        [0x41, 0x2f],
+      ]) {
+        final record = rawRecord(
+          names: [name],
+          ops: [code['gs']!],
+          misc: ints([0]),
+        );
+
+        expect(() => decode(record), refuses('leading /'), reason: '$name');
+      }
+    });
+
+    test('a name that no operator uses', () {
+      final unusedAlone = rawRecord(
         names: [
           [0x2f, 0x41],
         ],
-        ops: [code['DI']!],
-        misc: [
-          ...ints([0, 1, 1, 1, 2, 0, 1]),
-          0xa5,
+      );
+      final oneOfTwo = rawRecord(
+        names: [
+          [0x2f, 0x41],
+          [0x2f, 0x42],
         ],
+        ops: [code['gs']!],
+        misc: ints([1]),
       );
 
-      expect(() => decode(record), refuses('mask flag'));
+      expect(() => decode(unusedAlone), refuses('no operator uses'));
+      expect(() => decode(oneOfTwo), refuses('no operator uses'));
+    });
+
+    test('a BDC whose first operand is not /OC', () {
+      for (final name in [
+        [0x2f, 0x41],
+        [0x2f, 0x4f, 0x43, 0x30],
+        [0x2f, 0x4f],
+        [0x2f, 0x6f, 0x63],
+      ]) {
+        final record = rawRecord(
+          names: [
+            name,
+            [0x2f, 0xff],
+          ],
+          ops: [code['BDC']!],
+          misc: ints([0, 1, 0]),
+        );
+
+        expect(() => decode(record), refuses('/OC'), reason: '$name');
+      }
+    });
+
+    test('accepts a BDC that starts with /OC', () {
+      final record = rawRecord(
+        names: [
+          oc,
+          [0x2f, 0x50],
+        ],
+        ops: [code['BDC']!],
+        misc: ints([0, 1, 2]),
+      );
+
+      expect(decode(record).operators.arguments, [0, 1, 2]);
     });
 
     test('an image dimension outside 32 bits', () {
