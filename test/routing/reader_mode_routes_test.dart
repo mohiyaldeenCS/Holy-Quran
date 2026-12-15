@@ -26,8 +26,9 @@ import '../../testing/fakes/fake_reading_position_repository.dart';
 QuranAddress _at(int surah, int ayah) => QuranAddress('hafs', surah, ayah);
 
 // The reader opens in the mode chosen last (RD-04): the mushaf tab's own
-// location and the start at the last position (RD-13) go to the page reader
-// in page mode; every other location is left as it is.
+// location, the start at the last position (RD-13) and an ayah address
+// (D-280) go to the page reader in page mode; the page locations and any going
+// that asks for the surah reader are left as they are.
 Future<GoRouter> _start(
   WidgetTester tester, {
   required ReaderMode mode,

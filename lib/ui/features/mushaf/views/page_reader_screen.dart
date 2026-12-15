@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
+import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/domain/models/reader_mode.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/route_table.dart';
@@ -39,6 +40,7 @@ class PageReaderScreen extends StatefulWidget {
   const PageReaderScreen({
     required this.viewModel,
     this.unavailableBuilder,
+    this.onAddressUnplaced,
     super.key,
   });
 
@@ -48,6 +50,10 @@ class PageReaderScreen extends StatefulWidget {
   /// routes give from the feature that downloads packs; nothing without it.
   final WidgetBuilder? unavailableBuilder;
 
+  /// Called, once, when the pack has no page for the ayah the reader was
+  /// opened at, so that the routes can open the surah reader at it instead.
+  final ValueChanged<QuranAddress>? onAddressUnplaced;
+
   @override
   State<PageReaderScreen> createState() => _PageReaderScreenState();
 }
@@ -56,6 +62,7 @@ class _PageReaderScreenState extends State<PageReaderScreen> {
   ShellChrome? _chrome;
   bool _shown = true;
   bool _hiding = false;
+  bool _unplacedHandled = false;
 
   PageReaderViewModel get _model => widget.viewModel;
 
@@ -63,6 +70,7 @@ class _PageReaderScreenState extends State<PageReaderScreen> {
   void initState() {
     super.initState();
     _model.addListener(_syncChrome);
+    _model.addListener(_handleUnplaced);
     unawaited(_model.open());
   }
 
@@ -84,12 +92,20 @@ class _PageReaderScreenState extends State<PageReaderScreen> {
   @override
   void dispose() {
     _model.removeListener(_syncChrome);
+    _model.removeListener(_handleUnplaced);
     final chrome = _chrome;
     if (_hiding && chrome != null) {
       // The shell is built from the same frame as this reader is removed from.
       WidgetsBinding.instance.addPostFrameCallback((_) => _hold(chrome, false));
     }
     super.dispose();
+  }
+
+  void _handleUnplaced() {
+    final address = _model.unplacedAddress;
+    if (address == null || _unplacedHandled) return;
+    _unplacedHandled = true;
+    widget.onAddressUnplaced?.call(address);
   }
 
   // The tab bar and the mini player are the shell's, which keeps them hidden
