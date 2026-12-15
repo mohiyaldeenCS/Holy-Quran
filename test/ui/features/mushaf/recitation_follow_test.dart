@@ -337,6 +337,29 @@ void main() {
     expect(late.request!.address, ayahAt(2, 5));
   });
 
+  test('a reader placed away from the recitation stops following it, '
+      'without a scroll', () {
+    final plan = recitationPlan();
+    player.reach(plan, basmalaSegment(1));
+
+    expect(follow.stopFollowing(), isTrue);
+    expect(follow.following, isFalse);
+
+    player.reach(plan, ayahSegment(1, 1));
+    expect(follow.showReturn, isTrue);
+  });
+
+  test('nothing heard, or stand mode, is not stopped', () {
+    expect(follow.stopFollowing(), isFalse);
+    expect(follow.following, isTrue);
+
+    player.reach(recitationPlan(), ayahSegment(1, 1));
+    follow.stand = true;
+
+    expect(follow.stopFollowing(), isFalse);
+    expect(follow.following, isTrue);
+  });
+
   test('stand mode follows whatever the user does', () {
     final plan = recitationPlan();
     player.reach(plan, ayahSegment(2, 5));

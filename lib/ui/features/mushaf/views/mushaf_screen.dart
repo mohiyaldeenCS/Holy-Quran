@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:holyquran/domain/models/pack_text.dart';
-import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/domain/models/quran_position.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/route_table.dart';
@@ -14,13 +13,13 @@ import 'package:holyquran/ui/core/reader/page_mark.dart';
 import 'package:holyquran/ui/core/reader/position_bar_button.dart';
 import 'package:holyquran/ui/core/shell_chrome.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
-import 'package:holyquran/ui/core/widgets/ayah_toolbar.dart';
 import 'package:holyquran/ui/core/widgets/base_pack_alert.dart';
 import 'package:holyquran/ui/core/widgets/position_bar.dart';
 import 'package:holyquran/ui/core/widgets/reader_player_bar.dart';
 import 'package:holyquran/ui/core/widgets/small_button.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/mushaf_scroll_view.dart';
+import 'package:holyquran/ui/features/mushaf/views/selected_ayah_toolbar.dart';
 import 'package:provider/provider.dart';
 
 /// The reader in surah mode (`RD-02`), as the Screens and Mushaf boards draw
@@ -228,7 +227,11 @@ class _Reader extends StatelessWidget {
                             onPressed: viewModel.follow.resume,
                           ),
                         if (viewModel.selectedAyah case final ayah?)
-                          _Toolbar(viewModel: viewModel, ayah: ayah),
+                          SelectedAyahToolbar(
+                            tools: viewModel.tools,
+                            bookmarks: viewModel.bookmarks,
+                            ayah: ayah,
+                          ),
                       ],
                     ),
                   ),
@@ -269,44 +272,6 @@ class _PlayerBar extends StatelessWidget {
       onPlayPause: follow.playPause,
       onNext: follow.nextAyah,
       onStandMode: () => viewModel.setStandMode(true),
-    );
-  }
-}
-
-/// The selected ayah's toolbar, with the tools that can work and have a
-/// sheet to open.
-class _Toolbar extends StatelessWidget {
-  const _Toolbar({required this.viewModel, required this.ayah});
-
-  final MushafViewModel viewModel;
-  final QuranAddress ayah;
-
-  @override
-  Widget build(BuildContext context) {
-    final router = GoRouter.maybeOf(context);
-    VoidCallback? open(bool works, String location) =>
-        works && router != null && hasRoute(router, location)
-        ? () => unawaited(context.push<Object?>(location))
-        : null;
-    final bookmarks = viewModel.bookmarks;
-    return ListenableBuilder(
-      listenable: bookmarks,
-      builder: (context, _) => AyahToolbar(
-        onPlay: open(viewModel.tools.play, Routes.playOptionsSheet(ayah)),
-        onBookmark: bookmarks.available
-            ? () => unawaited(bookmarks.toggle(ayah))
-            : null,
-        bookmarked: bookmarks.has(ayah),
-        onStudy: open(true, Routes.ayahSheet(ayah)),
-        onCopy: open(viewModel.tools.copy, Routes.copySheet(ayah)),
-        onShare: open(viewModel.tools.share, Routes.shareSheet(ayah)),
-        onUndo: bookmarks.canUndoAt(ayah)
-            ? () => unawaited(bookmarks.undo())
-            : null,
-        notice: bookmarks.failed
-            ? AppLocalizations.of(context).changeNotSaved
-            : null,
-      ),
     );
   }
 }

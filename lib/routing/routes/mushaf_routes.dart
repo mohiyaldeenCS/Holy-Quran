@@ -6,6 +6,7 @@ import 'package:holyquran/data/repositories/app_settings_repository.dart';
 import 'package:holyquran/data/repositories/bookmark_repository.dart';
 import 'package:holyquran/data/repositories/category_repository.dart';
 import 'package:holyquran/data/repositories/keep_awake_repository.dart';
+import 'package:holyquran/data/repositories/mushaf_page_repository.dart';
 import 'package:holyquran/data/repositories/pack_integrity_repository.dart';
 import 'package:holyquran/data/repositories/player_repository.dart';
 import 'package:holyquran/data/repositories/quran_index_repository.dart';
@@ -20,15 +21,20 @@ import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/routing/routes/feature_routes.dart';
 import 'package:holyquran/routing/routes/sheet_needs.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
+import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/surah_info_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/mushaf_screen.dart';
+import 'package:holyquran/ui/features/mushaf/views/page_reader_screen.dart';
 import 'package:holyquran/ui/features/mushaf/views/surah_info_sheet.dart';
 import 'package:provider/provider.dart';
 
 /// The reader in surah mode, at the mushaf tab's root and at an address
-/// (`NV-06`), and the sheet «مقدمة السورة». Their view models read the pack
-/// through repositories the app may not provide yet; without them the reader
-/// shows no text, with the alert of the base pack, and the sheet is empty.
+/// (`NV-06`), the reader in page mode at a page or at the page of an ayah
+/// (`RD-03`; no screen links to it until the mode switch), and the sheet
+/// «مقدمة السورة». Their view models read the pack through repositories the
+/// app may not provide yet; without them the reader shows no text, with the
+/// alert of the base pack, the page reader shows nothing, and the sheet is
+/// empty.
 final mushafRoutes = mushafRoutesFor(basePackInUse);
 
 /// The mushaf routes over [basePack], the pack this build reads; a parameter
@@ -45,6 +51,16 @@ FeatureRoutes mushafRoutesFor(({String id, int version})? basePack) =>
             path: RoutePaths.mushafRead,
             builder: (context, state) =>
                 _reader(context, Routes.addressOf(state), basePack?.id),
+          ),
+          GoRoute(
+            path: RoutePaths.mushafPage,
+            builder: (context, state) =>
+                _pageReader(context, page: Routes.pageNumberOf(state)),
+          ),
+          GoRoute(
+            path: RoutePaths.mushafPageOf,
+            builder: (context, state) =>
+                _pageReader(context, address: Routes.addressOf(state)),
           ),
         ],
       },
@@ -116,3 +132,24 @@ AyahTools _ayahTools(BuildContext context) {
     share: hasText && context.read<ShareService?>() != null,
   );
 }
+
+// A page reader without a page or an ayah opens at the first page.
+Widget _pageReader(BuildContext context, {int? page, QuranAddress? address}) =>
+    ChangeNotifierProvider(
+      create: (context) => PageReaderViewModel(
+        pages: context.read<MushafPageRepository?>(),
+        index: context.read<QuranIndexRepository?>(),
+        text: context.read<QuranTextRepository?>(),
+        page: page ?? 1,
+        address: address,
+        bookmarks: context.read<BookmarkRepository?>(),
+        categories: context.read<CategoryRepository?>(),
+        player: context.read<PlayerRepository?>(),
+        tools: _ayahTools(context),
+      ),
+      child: Builder(
+        builder: (context) => PageReaderScreen(
+          viewModel: Provider.of<PageReaderViewModel>(context, listen: false),
+        ),
+      ),
+    );
