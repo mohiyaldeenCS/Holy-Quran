@@ -7,6 +7,7 @@ import 'package:holyquran/domain/models/pack_failure.dart';
 import 'package:holyquran/domain/models/pages_failure.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/ui/core/l10n/arabic_digits.dart';
+import 'package:holyquran/ui/core/pages/page_camera.dart';
 import 'package:holyquran/ui/core/pages/page_painter.dart';
 import 'package:holyquran/ui/core/reader/page_mark.dart';
 import 'package:holyquran/ui/core/shell_chrome.dart';
@@ -20,6 +21,10 @@ import 'page_reader_fakes.dart';
 import 'page_reader_rig.dart';
 
 final _l10n = lookupAppLocalizations(const Locale('ar'));
+
+/// Where the page shown is placed, which the painter draws by.
+PageCamera camera(WidgetTester tester) =>
+    (tester.widget<CustomPaint>(pages.first).painter! as PagePainter).camera;
 
 /// The pages being drawn on screen.
 final pages = find.byWidgetPredicate(
@@ -97,7 +102,7 @@ void main() {
     ) async {
       await pump(tester);
 
-      final size = tester.getSize(pages);
+      final size = camera(tester).fitted;
       expect(size.width / size.height, closeTo(382.677 / 547.086, 1e-3));
       expect(size.width, lessThanOrEqualTo(pageReaderPhone.width));
     });

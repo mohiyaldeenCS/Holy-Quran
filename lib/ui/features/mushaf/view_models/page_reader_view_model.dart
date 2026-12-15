@@ -96,6 +96,7 @@ class PageReaderViewModel extends ChangeNotifier {
   Exception? _failure;
   int _current;
   bool _distractionFree = false;
+  QuranAddress? _selected;
   bool _opened = false;
   bool _disposed = false;
   int _reads = 0;
@@ -166,6 +167,62 @@ class PageReaderViewModel extends ChangeNotifier {
 
   void toggleInterface() => setDistractionFree(!_distractionFree);
 
+  /// The ayah a tap chose (D-262), shown on its page until it is cleared.
+  QuranAddress? get selectedAyah => _selected;
+
+  /// The rectangles of the selected ayah on [page], in the drawing's own
+  /// units; empty when no ayah is selected or it has no part on that page.
+  List<PageBox> selectionOn(int page) {
+    final selected = _selected;
+    if (selected == null) return const [];
+    final spans = switch (_content[page]) {
+      PageDrawn(:final spans?) => spans,
+      _ => const <AyahSpan>[],
+    };
+    return [
+      for (final span in spans)
+        if (span.address == selected) ...span.boxes,
+    ];
+  }
+
+  /// The ayah whose rectangles on [page] hold the point ([x], [y]) of the
+  /// drawing's own space; null off every ayah, or while the page's geometry
+  /// is missing.
+  QuranAddress? ayahAt(int page, int x, int y) {
+    if (_content[page] case PageDrawn(:final spans?)) {
+      for (final span in spans) {
+        if (span.contains(x, y)) return span.address;
+      }
+    }
+    return null;
+  }
+
+  /// A tap on [page] at [point], in the drawing's own units, or off the page
+  /// when it is null. A tap on an ayah selects it and returns it, for its
+  /// sheet to open (D-262: a word acts on its ayah); any other tap first
+  /// dismisses a selection, and otherwise shows or hides everything but the
+  /// page (`RD-09`).
+  QuranAddress? tap(int page, ({int x, int y})? point) {
+    if (_selected != null) {
+      clearSelection();
+      return null;
+    }
+    final ayah = point == null ? null : ayahAt(page, point.x, point.y);
+    if (ayah == null) {
+      toggleInterface();
+      return null;
+    }
+    _selected = ayah;
+    notifyListeners();
+    return ayah;
+  }
+
+  void clearSelection() {
+    if (_selected == null) return;
+    _selected = null;
+    notifyListeners();
+  }
+
   /// Reads the pack and starts on the pages around the first one shown.
   /// Called once, when the screen opens.
   Future<void> open() async {
@@ -184,6 +241,7 @@ class PageReaderViewModel extends ChangeNotifier {
     final target = page < 1 ? 1 : (last > 0 && page > last ? last : page);
     if (target == _current) return;
     _current = target;
+    _selected = null;
     if (_status == PageReaderStatus.ready) _keepReady(_generation);
     notifyListeners();
   }
@@ -214,6 +272,7 @@ class PageReaderViewModel extends ChangeNotifier {
     }
     final generation = ++_generation;
     _content.clear();
+    _selected = null;
     switch (result) {
       case Failure(:final error):
         _layout = null;

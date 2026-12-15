@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:go_router/go_router.dart';
+import 'package:holyquran/routing/route_table.dart';
+import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/ui/core/metrics/reader_screen_metrics.dart';
 import 'package:holyquran/ui/core/reader/page_mark.dart';
 import 'package:holyquran/ui/core/shell_chrome.dart';
@@ -14,8 +17,11 @@ import 'package:provider/provider.dart';
 /// The reader in page mode (`RD-03`): the mushaf's page as drawn by the pages
 /// pack, one at a time, turned by a horizontal swipe (`RD-11`), under the
 /// position bar (`RD-05`) and above the page number, on the reading theme's
-/// ground. A tap hides everything but the page, and shows it again (`RD-09`),
-/// as in surah mode, and hides the shell's tab bar and mini player with it.
+/// ground. A tap off the ayat hides everything but the page, and shows it
+/// again (`RD-09`), as in surah mode, and hides the shell's tab bar and mini
+/// player with it. The bar and the page number keep their places while
+/// hidden, so that the page does not move. A tap on an ayah selects it and
+/// opens its sheet (D-262); the selection ends with the sheet.
 ///
 /// With no pages pack to draw from it shows nothing; a pack that failed its
 /// checks shows the integrity alert and no page (PRD §9.5).
@@ -83,6 +89,17 @@ class _PageReaderScreenState extends State<PageReaderScreen> {
     ..holdTabBarHidden(this, hide)
     ..holdMiniPlayerHidden(this, hide);
 
+  // The ayah sheet is the surah reader's: where the app has no route for it
+  // the ayah stays selected until the next tap.
+  void _tapped(int page, ({int x, int y})? point) {
+    final ayah = _model.tap(page, point);
+    final router = GoRouter.maybeOf(context);
+    if (ayah == null || router == null) return;
+    final sheet = Routes.ayahSheet(ayah);
+    if (!hasRoute(router, sheet)) return;
+    unawaited(context.push<Object?>(sheet).whenComplete(_model.clearSelection));
+  }
+
   @override
   Widget build(BuildContext context) => ColoredBox(
     color: context.colors.ground,
@@ -93,7 +110,7 @@ class _PageReaderScreenState extends State<PageReaderScreen> {
           PageReaderStatus.loading ||
           PageReaderStatus.unavailable => const SizedBox.expand(),
           PageReaderStatus.failed => const PagesPackAlert(),
-          PageReaderStatus.ready => _Reader(viewModel: _model),
+          PageReaderStatus.ready => _Reader(viewModel: _model, onTap: _tapped),
         },
       ),
     ),
@@ -101,9 +118,10 @@ class _PageReaderScreenState extends State<PageReaderScreen> {
 }
 
 class _Reader extends StatelessWidget {
-  const _Reader({required this.viewModel});
+  const _Reader({required this.viewModel, required this.onTap});
 
   final PageReaderViewModel viewModel;
+  final void Function(int page, ({int x, int y})? point) onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -112,28 +130,65 @@ class _Reader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (chrome && bar != null)
-          Padding(
-            padding: ReaderScreenMetrics.barPadding,
-            child: PositionBar(
-              surahName: bar.surah,
-              juz: bar.juz,
-              hizb: bar.hizb,
+        if (bar != null)
+          _Kept(
+            key: const ValueKey('bar'),
+            shown: chrome,
+            child: Padding(
+              padding: ReaderScreenMetrics.barPadding,
+              child: PositionBar(
+                surahName: bar.surah,
+                juz: bar.juz,
+                hizb: bar.hizb,
+              ),
             ),
           ),
         Expanded(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: viewModel.toggleInterface,
-            child: PageDeck(viewModel: viewModel),
+            child: PageDeck(viewModel: viewModel, onTap: onTap),
           ),
         ),
-        if (chrome)
-          Padding(
+        _Kept(
+          key: const ValueKey('footer'),
+          shown: chrome,
+          child: Padding(
             padding: ReaderScreenMetrics.footerPadding,
             child: PageMark(page: viewModel.page),
           ),
+        ),
       ],
     );
+  }
+}
+
+/// A part of the interface that keeps its place while hidden, so that the
+/// page below does not move when it hides or shows (`RD-09`, `RD-10`). Hidden,
+/// it is not built: only its size is kept, from when it was last shown.
+class _Kept extends StatefulWidget {
+  const _Kept({required this.shown, required this.child, super.key});
+
+  final bool shown;
+  final Widget child;
+
+  @override
+  State<_Kept> createState() => _KeptState();
+}
+
+class _KeptState extends State<_Kept> {
+  final _key = GlobalKey();
+  double _height = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.shown) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final box = _key.currentContext?.findRenderObject();
+        if (box is RenderBox && box.hasSize) _height = box.size.height;
+      });
+      return KeyedSubtree(key: _key, child: widget.child);
+    }
+    return SizedBox(height: _height);
   }
 }

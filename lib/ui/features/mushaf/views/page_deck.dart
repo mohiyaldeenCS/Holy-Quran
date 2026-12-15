@@ -9,13 +9,19 @@ import 'package:holyquran/ui/features/mushaf/views/page_slot.dart';
 /// page lies to the left, so it follows a drag from left to right, as a
 /// book of right-to-left script is turned.
 ///
+/// While a page is magnified (`RD-07`) the deck does not turn: a drag moves
+/// the page, and turning is again the drag of a page at 1x.
+///
 /// While the system asks to reduce motion (D-097) a page does not slide: the
 /// drag, the snap and the programmatic turn are the same, but each page stays
 /// in place and fades into the next.
 class PageDeck extends StatefulWidget {
-  const PageDeck({required this.viewModel, super.key});
+  const PageDeck({required this.viewModel, required this.onTap, super.key});
 
   final PageReaderViewModel viewModel;
+
+  /// A tap on [page], at a point of its own units or off it.
+  final void Function(int page, ({int x, int y})? point) onTap;
 
   @override
   State<PageDeck> createState() => _PageDeckState();
@@ -24,6 +30,7 @@ class PageDeck extends StatefulWidget {
 class _PageDeckState extends State<PageDeck> {
   late final PageController _controller;
   final _pictures = PagePictures();
+  final _magnified = <int>{};
 
   PageReaderViewModel get _model => widget.viewModel;
 
@@ -70,15 +77,27 @@ class _PageDeckState extends State<PageDeck> {
     }
   }
 
+  void _zoomChanged(int page, bool zoomed) {
+    if (!mounted || zoomed == _magnified.contains(page)) return;
+    setState(() => zoomed ? _magnified.add(page) : _magnified.remove(page));
+  }
+
   @override
   Widget build(BuildContext context) => PageView.builder(
     controller: _controller,
+    physics: _magnified.isEmpty ? null : const NeverScrollableScrollPhysics(),
     itemCount: _model.pageCount,
     onPageChanged: (index) => _model.turnTo(index + 1),
     itemBuilder: (context, index) => _Fade(
       controller: _controller,
       index: index,
-      child: PageSlot(viewModel: _model, pictures: _pictures, page: index + 1),
+      child: PageSlot(
+        viewModel: _model,
+        pictures: _pictures,
+        page: index + 1,
+        onZoomChanged: (zoomed) => _zoomChanged(index + 1, zoomed),
+        onTap: (point) => widget.onTap(index + 1, point),
+      ),
     ),
   );
 }
