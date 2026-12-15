@@ -10,6 +10,7 @@ import 'package:holyquran/domain/models/pack_text.dart';
 import 'package:holyquran/domain/models/page_drawing.dart';
 import 'package:holyquran/domain/models/pages_failure.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/ui/core/pages/page_units.dart';
 import 'package:holyquran/utils/result.dart';
 
 /// Where the page reader stands as a whole.
@@ -114,7 +115,7 @@ class PageReaderViewModel extends ChangeNotifier {
   /// A page's size in the drawing's own unit, points; null until the layout
   /// is read.
   Size? get pageSize => switch (_layout) {
-    final layout? => Size(layout.pageWidth / 1000, layout.pageHeight / 1000),
+    final layout? => pageSizeOf(layout),
     null => null,
   };
 

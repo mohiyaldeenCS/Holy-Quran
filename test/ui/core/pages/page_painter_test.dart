@@ -3,9 +3,9 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/domain/models/page_drawing.dart';
 import 'package:holyquran/domain/models/page_operator.dart';
+import 'package:holyquran/ui/core/pages/page_commands.dart';
+import 'package:holyquran/ui/core/pages/page_picture.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
-import 'package:holyquran/ui/features/mushaf/painting/page_commands.dart';
-import 'package:holyquran/ui/features/mushaf/painting/page_picture.dart';
 
 import 'drawing_builder.dart';
 

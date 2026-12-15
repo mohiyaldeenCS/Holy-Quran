@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
+import 'package:holyquran/ui/core/pages/page_pictures.dart';
 import 'package:holyquran/ui/core/theme/motion.dart';
-import 'package:holyquran/ui/features/mushaf/painting/page_pictures.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_slot.dart';
 
@@ -112,7 +112,7 @@ class _Fade extends StatelessWidget {
               : controller.initialPage.toDouble();
           final distance = index - position;
           return IgnorePointer(
-            ignoring: distance.abs() >= 0.5,
+            ignoring: distance.round() != 0,
             child: Opacity(
               opacity: (1 - distance.abs()).clamp(0.0, 1.0),
               child: Transform.translate(

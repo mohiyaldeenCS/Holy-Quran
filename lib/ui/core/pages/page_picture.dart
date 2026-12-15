@@ -1,7 +1,7 @@
 import 'dart:ui';
 
 import 'package:holyquran/domain/models/page_drawing.dart';
-import 'package:holyquran/ui/features/mushaf/painting/page_commands.dart';
+import 'package:holyquran/ui/core/pages/page_commands.dart';
 
 /// The page of [commands] recorded once as a [Picture] in the drawing's own
 /// units, points, with the page's y flipped to the screen's (y down). It is

@@ -2,8 +2,8 @@ import 'dart:ui';
 
 import 'package:flutter/scheduler.dart';
 import 'package:holyquran/domain/models/page_drawing.dart';
-import 'package:holyquran/ui/features/mushaf/painting/page_commands.dart';
-import 'package:holyquran/ui/features/mushaf/painting/page_picture.dart';
+import 'package:holyquran/ui/core/pages/page_commands.dart';
+import 'package:holyquran/ui/core/pages/page_picture.dart';
 
 /// The pictures of the pages the reader keeps ready, one per page (S2c: the
 /// operators are interpreted into paths once per decoded drawing and the

@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import 'package:holyquran/domain/models/page_drawing.dart';
 import 'package:holyquran/domain/models/page_operator.dart';
+import 'package:holyquran/ui/core/pages/page_units.dart';
 
 /// One step of painting a page, in the drawing's own space (points, y up).
 sealed class PageCommand {
@@ -70,10 +71,6 @@ final class PageDrawingRefused extends FormatException {
 List<PageCommand> interpretPage(PageDrawing drawing) =>
     _Interpreter(drawing).run();
 
-// Coordinates are thousandths of a point (docs/CONTENT_PACKS.md, "The drawing
-// (`hqpath` 1)").
-const double _unit = 1000;
-
 final class _Interpreter {
   _Interpreter(this._drawing);
 
@@ -111,7 +108,7 @@ final class _Interpreter {
     return _commands;
   }
 
-  double _next() => _drawing.coordinates[_coordinate++] / _unit;
+  double _next() => _drawing.coordinates[_coordinate++] / pageUnitsPerPoint;
 
   double _decimalValue() {
     final digits = _drawing.decimalDigits[_decimal];

@@ -1,9 +1,9 @@
 import 'package:flutter/widgets.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/ui/core/l10n/arabic_digits.dart';
+import 'package:holyquran/ui/core/pages/page_painter.dart';
+import 'package:holyquran/ui/core/pages/page_pictures.dart';
 import 'package:holyquran/ui/core/theme/theme_context.dart';
-import 'package:holyquran/ui/features/mushaf/painting/page_painter.dart';
-import 'package:holyquran/ui/features/mushaf/painting/page_pictures.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/pages_pack_alert.dart';
 
