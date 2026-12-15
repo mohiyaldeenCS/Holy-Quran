@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -11,20 +13,22 @@ import 'package:holyquran/ui/core/widgets/mode_chips.dart';
 import 'package:holyquran/ui/core/widgets/progress_bar.dart';
 import 'package:holyquran/ui/core/widgets/small_button.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
-import 'package:holyquran/ui/features/mushaf/view_models/pages_download_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/reader_mode_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_reader_screen.dart';
+import 'package:holyquran/ui/features/mushaf/views/reader_mode_switch.dart';
+import 'package:holyquran/ui/features/resources/view_models/pages_download_view_model.dart';
+import 'package:holyquran/ui/features/resources/views/pages_download_prompt.dart';
 import 'package:holyquran/utils/result.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../testing/fakes/fake_app_settings_repository.dart';
-import '../../../../testing/fakes/fake_catalogue_repository.dart';
-import '../../../../testing/fakes/fake_pack_install_repository.dart';
-import '../resources/pages_fixtures.dart';
-import '../resources/resources_fixtures.dart';
-import 'mushaf_harness.dart';
-import 'page_reader_fakes.dart';
-import 'page_reader_rig.dart';
+import '../../../../../testing/fakes/fake_app_settings_repository.dart';
+import '../../../../../testing/fakes/fake_catalogue_repository.dart';
+import '../../../../../testing/fakes/fake_pack_install_repository.dart';
+import '../../mushaf/mushaf_harness.dart';
+import '../../mushaf/page_reader_fakes.dart';
+import '../../mushaf/page_reader_rig.dart';
+import '../pages_fixtures.dart';
+import '../resources_fixtures.dart';
 
 final _l10n = lookupAppLocalizations(const Locale('ar'));
 
@@ -78,7 +82,13 @@ void main() {
                     : null,
               ),
             ],
-            child: PageReaderScreen(viewModel: model),
+            child: PageReaderScreen(
+              viewModel: model,
+              unavailableBuilder: (context) => PagesDownloadPrompt(
+                viewModel: context.read<PagesDownloadViewModel?>(),
+                onDecline: () => unawaited(returnToSurahMode(context)),
+              ),
+            ),
           ),
         ),
         GoRoute(

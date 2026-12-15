@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
@@ -26,12 +28,14 @@ import 'package:holyquran/routing/routes/feature_routes.dart';
 import 'package:holyquran/routing/routes/sheet_needs.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
-import 'package:holyquran/ui/features/mushaf/view_models/pages_download_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/reader_mode_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/surah_info_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/mushaf_screen.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_reader_screen.dart';
+import 'package:holyquran/ui/features/mushaf/views/reader_mode_switch.dart';
 import 'package:holyquran/ui/features/mushaf/views/surah_info_sheet.dart';
+import 'package:holyquran/ui/features/resources/view_models/pages_download_view_model.dart';
+import 'package:holyquran/ui/features/resources/views/pages_download_prompt.dart';
 import 'package:provider/provider.dart';
 
 /// The reader in surah mode, at the mushaf tab's root and at an address
@@ -190,6 +194,10 @@ Widget _pageReader(BuildContext context, {int? page, QuranAddress? address}) =>
         child: Builder(
           builder: (context) => PageReaderScreen(
             viewModel: Provider.of<PageReaderViewModel>(context, listen: false),
+            unavailableBuilder: (context) => PagesDownloadPrompt(
+              viewModel: context.read<PagesDownloadViewModel?>(),
+              onDecline: () => unawaited(returnToSurahMode(context)),
+            ),
           ),
         ),
       ),

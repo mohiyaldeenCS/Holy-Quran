@@ -87,7 +87,12 @@ void main() {
   testWidgets('offers the six targets and a number field', (tester) async {
     await openSheet(tester);
     expect(find.byType(GoToSheet), findsOneWidget);
-    final chips = tester.widget<ModeChips>(find.byType(ModeChips));
+    final chips = tester.widget<ModeChips>(
+      find.descendant(
+        of: find.byType(GoToSheet),
+        matching: find.byType(ModeChips),
+      ),
+    );
     expect(chips.options, [
       _l10n.goToSurah,
       _l10n.goToAyah,

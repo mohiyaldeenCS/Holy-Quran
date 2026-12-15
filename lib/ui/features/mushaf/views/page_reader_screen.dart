@@ -15,7 +15,6 @@ import 'package:holyquran/ui/core/widgets/position_bar.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/reader_mode_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_deck.dart';
-import 'package:holyquran/ui/features/mushaf/views/pages_download_prompt.dart';
 import 'package:holyquran/ui/features/mushaf/views/pages_pack_alert.dart';
 import 'package:holyquran/ui/features/mushaf/views/reader_mode_switch.dart';
 import 'package:holyquran/ui/features/mushaf/views/selected_ayah_toolbar.dart';
@@ -33,12 +32,21 @@ import 'package:provider/provider.dart';
 /// إلى» where that sheet has a route, as in surah mode (D-140, 11).
 ///
 /// The mode switch of `RD-04` sits under the position bar. With no pages pack
-/// to draw from it offers to download it, or to go back to surah mode; a pack
+/// to draw from it shows what the routes give (the offer to download the pack,
+/// or to go back to surah mode), else nothing; a pack
 /// that failed its checks shows the integrity alert and no page (PRD §9.5).
 class PageReaderScreen extends StatefulWidget {
-  const PageReaderScreen({required this.viewModel, super.key});
+  const PageReaderScreen({
+    required this.viewModel,
+    this.unavailableBuilder,
+    super.key,
+  });
 
   final PageReaderViewModel viewModel;
+
+  /// What stands in for the page while no pages pack serves it, which the
+  /// routes give from the feature that downloads packs; nothing without it.
+  final WidgetBuilder? unavailableBuilder;
 
   @override
   State<PageReaderScreen> createState() => _PageReaderScreenState();
@@ -107,7 +115,8 @@ class _PageReaderScreenState extends State<PageReaderScreen> {
         listenable: _model,
         builder: (context, _) => switch (_model.status) {
           PageReaderStatus.loading => const SizedBox.expand(),
-          PageReaderStatus.unavailable => const PagesDownloadPrompt(),
+          PageReaderStatus.unavailable =>
+            widget.unavailableBuilder?.call(context) ?? const SizedBox.expand(),
           PageReaderStatus.failed => const PagesPackAlert(),
           PageReaderStatus.ready => _Reader(viewModel: _model),
         },

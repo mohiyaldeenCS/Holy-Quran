@@ -2,15 +2,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/domain/models/reader_mode.dart';
 import 'package:holyquran/domain/models/resource_state.dart';
-import 'package:holyquran/ui/features/mushaf/view_models/pages_download_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/reader_mode_view_model.dart';
+import 'package:holyquran/ui/features/resources/view_models/pages_download_view_model.dart';
 import 'package:holyquran/utils/result.dart';
 
-import '../../../../testing/fakes/fake_app_settings_repository.dart';
-import '../../../../testing/fakes/fake_catalogue_repository.dart';
-import '../../../../testing/fakes/fake_pack_install_repository.dart';
-import '../resources/pages_fixtures.dart';
-import '../resources/resources_fixtures.dart';
+import '../../../../../testing/fakes/fake_app_settings_repository.dart';
+import '../../../../../testing/fakes/fake_catalogue_repository.dart';
+import '../../../../../testing/fakes/fake_pack_install_repository.dart';
+import '../pages_fixtures.dart';
+import '../resources_fixtures.dart';
 
 void main() {
   late FakeCatalogueRepository catalogue;

@@ -57,3 +57,11 @@ class ReaderModeSwitch extends StatelessWidget {
     );
   }
 }
+
+/// Declines page mode where its pack is missing: surah mode is remembered and
+/// the tab's reader opens, at the position the surah reader kept (`RD-12`).
+Future<void> returnToSurahMode(BuildContext context) async {
+  final router = GoRouter.maybeOf(context);
+  await context.read<ReaderModeViewModel?>()?.remember(ReaderMode.surah);
+  router?.go(Routes.mushaf);
+}

@@ -1,4 +1,3 @@
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:holyquran/data/repositories/app_settings_repository.dart';
@@ -8,11 +7,10 @@ import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/domain/models/reader_mode.dart';
 import 'package:holyquran/routing/router.dart';
 import 'package:holyquran/routing/routes.dart';
-import 'package:holyquran/routing/routes/feature_routes.dart';
 import 'package:holyquran/routing/routes/home_routes.dart';
 import 'package:holyquran/routing/routes/listen_routes.dart';
-import 'package:holyquran/routing/routes/mushaf_routes.dart';
 import 'package:holyquran/routing/routes/more_routes.dart';
+import 'package:holyquran/routing/routes/mushaf_routes.dart';
 import 'package:holyquran/routing/routes/study_routes.dart';
 import 'package:holyquran/ui/core/app.dart';
 import 'package:holyquran/ui/features/mushaf/views/mushaf_screen.dart';
