@@ -338,6 +338,7 @@ places, and the app follows it there and nowhere else:
 | State | Tokens | Non-colour signal |
 | --- | --- | --- |
 | Ayah being recited | `highlight-ayah` | Its marker fills |
+| Ayah being recited, page mode | `highlight-ayah`, `highlight-word-line` | 2 px underline under each line of its span; the drawn mark is never filled (D-277) |
 | Word being spoken | `highlight-word`, `highlight-word-line` | 2 px underline |
 | Selected ayah | `selection`, `selection-line` | Thin frame |
 | Search match | `search-match`, `info` | Underline |
