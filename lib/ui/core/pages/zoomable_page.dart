@@ -176,13 +176,19 @@ final class _PageScaleRecognizer extends ScaleGestureRecognizer {
   }
 
   @override
+  void rejectGesture(int pointer) {
+    _down.remove(pointer);
+    super.rejectGesture(pointer);
+  }
+
+  @override
   void handleEvent(PointerEvent event) {
     if (event is PointerUpEvent || event is PointerCancelEvent) {
       _down.remove(event.pointer);
     } else if (event is PointerMoveEvent && _down.length == 1 && !_zoomed()) {
-      final moved = event.position - _down[event.pointer]!;
+      final start = _down[event.pointer];
+      final moved = start == null ? Offset.zero : event.position - start;
       if (moved.distance > kTouchSlop && moved.dx.abs() > moved.dy.abs()) {
-        _down.remove(event.pointer);
         resolvePointer(event.pointer, GestureDisposition.rejected);
         return;
       }

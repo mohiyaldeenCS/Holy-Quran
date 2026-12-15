@@ -54,6 +54,25 @@ void main() {
       expect(camera.unitsAt(const Offset(1, 1)), isNull);
     });
 
+    test('a box that only changed in height keeps the magnification, as when '
+        'the tab bar hides', () {
+      final camera = _camera(const Size(400, 300))
+        ..startGesture(const Offset(200, 150))
+        ..updateGesture(const Offset(200, 150), 3);
+      final zoom = camera.zoom;
+
+      camera.fit(const Size(400, 360));
+
+      expect(camera.zoom, zoom);
+      expect(camera.zoomed, isTrue);
+      // Still inside the page's edges.
+      expect(camera.offset.dy, lessThanOrEqualTo(0));
+      expect(
+        camera.offset.dy + camera.fitted.height * zoom,
+        greaterThanOrEqualTo(360),
+      );
+    });
+
     test('another box starts again at 1x', () {
       final camera = _camera(const Size(300, 300))
         ..startGesture(const Offset(150, 150))

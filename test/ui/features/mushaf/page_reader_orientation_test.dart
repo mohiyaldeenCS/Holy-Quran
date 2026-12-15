@@ -143,6 +143,24 @@ void main() {
     expect(model.page, 6);
   });
 
+  testWidgets('a box that only changes in height, as when the shell\'s tab '
+      'bar hides, keeps the magnification', (tester) async {
+    await open(tester, pageReaderPhone);
+    await pinch(
+      tester,
+      center: tester.getCenter(pages.first),
+      from: 100,
+      to: 300,
+    );
+    final zoom = camera(tester).zoom;
+
+    tester.view.physicalSize = const Size(390, 900);
+    await tester.pumpAndSettle();
+
+    expect(camera(tester).zoom, zoom);
+    expect(model.page, 5);
+  });
+
   for (final (name, size) in [
     ('portrait', pageReaderPhone),
     ('landscape', landscape),

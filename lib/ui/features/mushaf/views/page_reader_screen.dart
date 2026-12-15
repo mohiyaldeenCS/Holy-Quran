@@ -130,20 +130,23 @@ class _Reader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (bar != null)
-          _Kept(
-            key: const ValueKey('bar'),
-            shown: chrome,
-            child: Padding(
-              padding: ReaderScreenMetrics.barPadding,
-              child: PositionBar(
-                surahName: bar.surah,
-                juz: bar.juz,
-                hizb: bar.hizb,
-              ),
-            ),
-          ),
+        // A page whose bar is not known yet keeps the place of the last.
+        _Kept(
+          key: const ValueKey('bar'),
+          shown: chrome && bar != null,
+          child: bar == null
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: ReaderScreenMetrics.barPadding,
+                  child: PositionBar(
+                    surahName: bar.surah,
+                    juz: bar.juz,
+                    hizb: bar.hizb,
+                  ),
+                ),
+        ),
         Expanded(
+          key: const ValueKey('deck'),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: viewModel.toggleInterface,

@@ -143,6 +143,19 @@ void main() {
     });
   });
 
+  group('at 1x', () {
+    testWidgets('a drag that is fast enough to cross the slop in one event '
+        'still turns the page, once after another', (tester) async {
+      await open(tester);
+
+      for (final page in [6, 7, 8]) {
+        await tester.drag(pages.first, const Offset(300, 0));
+        await loaded(tester, model);
+        expect(model.page, page);
+      }
+    });
+  });
+
   group('turning', () {
     testWidgets('to another page starts it at 1x, and turning back finds the '
         'first at 1x too', (tester) async {

@@ -69,15 +69,21 @@ final class PageCamera extends ChangeNotifier {
     return math.min(width, _viewport.height / pageSize.height);
   }
 
-  /// Shows the page fitted in a box of [viewport]. A box that changed (the
-  /// device turned) starts again at 1x. Called while building, so it
-  /// notifies no one: the painter is told by [revision].
+  /// Shows the page fitted in a box of [viewport]. A box that turned (another
+  /// width, or the other orientation) starts again at 1x; one that only grew
+  /// or shrank in height, as when the shell's tab bar hides, keeps the
+  /// magnification and the page where it is, within its edges. Called while
+  /// building, so it notifies no one: the painter is told by [revision].
   void fit(Size viewport) {
     if (viewport == _viewport) return;
+    final turned =
+        viewport.width != _viewport.width ||
+        (viewport.width > viewport.height) !=
+            (_viewport.width > _viewport.height);
     _viewport = viewport;
     _revision++;
-    _zoom = PageReaderMetrics.minZoom;
-    _offset = _placed(Offset.zero);
+    if (turned) _zoom = PageReaderMetrics.minZoom;
+    _offset = _placed(turned ? Offset.zero : _offset);
   }
 
   /// Back to the page fitted, as when it was turned to.
