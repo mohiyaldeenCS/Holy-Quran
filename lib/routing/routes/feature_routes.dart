@@ -8,6 +8,7 @@ final class FeatureRoutes {
   const FeatureRoutes({
     this.tabRoot,
     this.tabChildren = const {},
+    this.tabAlternates = const {},
     this.sheets = const [],
     this.topLevel = const [],
   });
@@ -17,6 +18,11 @@ final class FeatureRoutes {
 
   /// Screens stacked over a tab's first screen, with paths relative to it.
   final Map<ShellTab, List<RouteBase>> tabChildren;
+
+  /// Screens of a tab that stand in place of its first screen rather than over
+  /// it, with full paths: Back from one leaves the tab, as from the first
+  /// screen, and the first screen is not built beneath it.
+  final Map<ShellTab, List<GoRoute>> tabAlternates;
 
   /// Sheets any tab may push.
   final List<SheetRoute> sheets;

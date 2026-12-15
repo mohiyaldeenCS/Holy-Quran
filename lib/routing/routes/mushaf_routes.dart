@@ -64,13 +64,22 @@ FeatureRoutes mushafRoutesFor(({String id, int version})? basePack) =>
             builder: (context, state) =>
                 _reader(context, Routes.addressOf(state), basePack?.id),
           ),
+        ],
+      },
+      // The page reader stands in place of the surah reader, not over it: Back
+      // from it leaves the tab as Back from the surah reader does, and the
+      // surah reader is not built beneath it, however the page reader was
+      // reached (the tab's redirect, the start at the last position, the mode
+      // switch).
+      tabAlternates: {
+        ShellTab.mushaf: [
           GoRoute(
-            path: RoutePaths.mushafPage,
+            path: '${Routes.mushaf}/${RoutePaths.mushafPage}',
             builder: (context, state) =>
                 _pageReader(context, page: Routes.pageNumberOf(state)),
           ),
           GoRoute(
-            path: RoutePaths.mushafPageOf,
+            path: '${Routes.mushaf}/${RoutePaths.mushafPageOf}',
             builder: (context, state) =>
                 _pageReader(context, address: Routes.addressOf(state)),
           ),
