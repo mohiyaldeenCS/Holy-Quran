@@ -22,12 +22,19 @@ OperatorBuffer joinRecords(
   final scaffold = records.first;
   final taken = List.filled(4, 0);
   final joined = OperatorBuffer();
+  void append(OperatorBuffer source, int first, int end) {
+    if (joined.length + end - first > maxOperators) {
+      fail('more than $maxOperators operators in the joined list');
+    }
+    joined.appendRange(source, first, end);
+  }
+
   var pending = 0;
   for (var i = 0; i < scaffold.length; i++) {
     final code = scaffold.codes[i];
     if (code == bdc || code == emc) fail('marked content outside a layer run');
     if (code != ly) continue;
-    joined.appendRange(scaffold, pending, i);
+    append(scaffold, pending, i);
     pending = i + 1;
 
     final at = scaffold.argumentStart(i);
@@ -51,10 +58,10 @@ OperatorBuffer joinRecords(
         fail('marked content nested in a run of layer $layer');
       }
     }
-    joined.appendRange(run, first, last + 1);
+    append(run, first, last + 1);
     taken[layer] = last + 1;
   }
-  joined.appendRange(scaffold, pending, scaffold.length);
+  append(scaffold, pending, scaffold.length);
 
   for (var layer = 0; layer < taken.length; layer++) {
     if (taken[layer] != records[layer + 1].length) {

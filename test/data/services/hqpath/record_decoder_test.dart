@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/data/services/hqpath/hqpath.dart';
 import 'package:holyquran/data/services/hqpath/name_pool.dart';
+import 'package:holyquran/data/services/hqpath/shared_table.dart';
 
 import '../../../../testing/packs/hqpath_encoder.dart';
 import 'hqpath_support.dart';
@@ -471,6 +472,46 @@ void main() {
       );
 
       expect(() => decode(record), refuses('32 bits'));
+    });
+
+    test('accepts 2^20 operators and refuses one more', () {
+      final n = code['n']!;
+
+      expect(
+        decode(rawRecord(ops: List.filled(1 << 20, n))).operators.length,
+        1 << 20,
+      );
+      expect(
+        () => decode(rawRecord(ops: List.filled((1 << 20) + 1, n))),
+        refuses('more than 1048576 operators after REF expansion'),
+      );
+    });
+
+    test('a REF whose expansion takes the record over 2^20 operators', () {
+      final table = parseSharedTable(
+        encodeTable([
+          [
+            const FlatOp('l', path: [2000, 0]),
+            const FlatOp('c', path: [2000, 2000, 0, 2000, 0, 0]),
+            const FlatOp('h'),
+          ],
+        ]),
+        pack: pack,
+      );
+      Uint8List record(int plain) => rawRecord(
+        ops: [...List.filled(plain, code['n']!), code['REF']!],
+        coords: signed([0, 0]),
+        misc: ints([0]),
+      );
+
+      expect(
+        decode(record((1 << 20) - 4), table: table).operators.length,
+        1 << 20,
+      );
+      expect(
+        () => decode(record((1 << 20) - 3), table: table),
+        refuses('after REF expansion'),
+      );
     });
 
     test('a non-shortest integer', () {
