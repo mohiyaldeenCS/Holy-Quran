@@ -91,7 +91,7 @@ PackManifest syntheticTimingManifest({
     id: recitationId,
     version: recitationVersion,
   ),
-  textPack: TimingTextRef(id: 'text', surahSha256: syntheticDigests()),
+  textPack: TextPackRef(id: 'text', surahSha256: syntheticDigests()),
   counts: const TimingCounts(ayat: 1, segments: 1),
   reviews: const [],
 );

@@ -8,11 +8,22 @@ import '../../domain/models/quran_address.dart';
 import '../../domain/models/search_form.dart';
 import '../../utils/result.dart';
 
+part 'pack_manifest_json_pages.dart';
+
 /// The pack format versions this app reads (docs/CONTENT_PACKS.md).
-const supportedPackFormatVersions = {1, 2, 3, timingPackFormatVersion};
+const supportedPackFormatVersions = {
+  1,
+  2,
+  3,
+  timingPackFormatVersion,
+  pagesPackFormatVersion,
+};
 
 /// The format version of a timing pack, the newest this app reads.
 const timingPackFormatVersion = 4;
+
+/// The format version of a pages pack, the newest this app reads.
+const pagesPackFormatVersion = 5;
 
 /// The first format version whose text pack stores presentation spans
 /// outside the text it shows and carries its font beside it.
@@ -74,6 +85,8 @@ const _roleNames = {
   'tafsir': SourceRole.tafsir,
   'recitation': SourceRole.recitation,
   'timing': SourceRole.timing,
+  'pages': SourceRole.pages,
+  'page_lines': SourceRole.pageLines,
 };
 
 /// Parses the exact bytes of `manifest.json` (docs/CONTENT_PACKS.md,
@@ -121,8 +134,12 @@ PackManifest _manifest(_Object json) {
     'tafsir' => PackKind.tafsir,
     'recitation' => PackKind.recitation,
     'timing' => PackKind.timing,
+    'pages' => PackKind.pages,
     _ => throw const _Invalid('kind is not a known kind'),
   };
+  if (kind == PackKind.pages || formatVersion == pagesPackFormatVersion) {
+    return _pagesManifest(json, formatVersion, kind);
+  }
   final (:file, :versions, roles: kindRoles) = _kinds[kind]!;
   if (!versions.contains(formatVersion)) {
     throw _Invalid(
@@ -166,6 +183,7 @@ PackManifest _manifest(_Object json) {
     PackKind.tafsir => _tafsirCounts(json.object('counts')),
     PackKind.recitation => _recitationCounts(json.object('counts')),
     PackKind.timing => _timingCounts(json.object('counts')),
+    PackKind.pages => throw StateError('a pages manifest is read apart'),
   };
   final files = [for (final file in json.objects('files')) _file(file)];
   if (files.length != 1 || files.single.name != file) {
@@ -417,9 +435,9 @@ TimingRecitationRef _timingRecitation(_Object json) {
   );
 }
 
-TimingTextRef _timingText(_Object json) {
+TextPackRef _timingText(_Object json) {
   json.expectKeys(const {'id', 'surah_sha256'});
-  return TimingTextRef(
+  return TextPackRef(
     id: json.packId('id'),
     surahSha256: _surahSha256(
       json.object('surah_sha256'),

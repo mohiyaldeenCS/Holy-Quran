@@ -20,8 +20,8 @@ const aspectPackFormatVersion = 2;
 /// newest of any kind but a timing pack (format 4).
 const presentedPackFormatVersion = 3;
 
-/// A format version that no app reads yet: one past the timing pack's 4.
-const unsupportedPackFormatVersion = 5;
+/// A format version that no app reads yet: one past the pages pack's 5.
+const unsupportedPackFormatVersion = 6;
 
 /// SHA-256 over `u32be(number) ‖ u32be(byte_length) ‖ bytes` for each field,
 /// in the order given (docs/CONTENT_PACKS.md, "Surah digest").

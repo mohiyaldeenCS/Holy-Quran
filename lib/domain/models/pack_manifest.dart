@@ -1,13 +1,15 @@
 import 'edition_map.dart';
 
-enum PackKind { text, tafsir, recitation, timing }
+enum PackKind { text, tafsir, recitation, timing, pages }
 
 enum TrustGrade { a, b, c }
 
 /// What a pack takes from a source: its text, its edition's divisions, the
 /// search forms of its words, a tafsir book or a recitation. A [witness] is a
 /// source the build compared the text with (format 3); none of its text is
-/// stored. [timing] is the word times of a timing pack (format 4).
+/// stored. [timing] is the word times of a timing pack (format 4). [pages] is
+/// the drawing of the pages of a pages pack and [pageLines] the layout data
+/// its lines and ayat are checked against (format 5).
 enum SourceRole {
   text,
   editionMap,
@@ -16,6 +18,8 @@ enum SourceRole {
   tafsir,
   recitation,
   timing,
+  pages,
+  pageLines,
 }
 
 /// A pack's `manifest.json` (docs/CONTENT_PACKS.md). Dates are kept as the
@@ -26,8 +30,10 @@ enum SourceRole {
 /// of another kind's manifest is a [StateError]. [kindCounts] holds the
 /// counts of every kind.
 ///
-/// [recitationPack] and [textPack] belong to a timing pack only, as the
-/// others belong to a text pack: a timing manifest has both, any other none.
+/// [recitationPack] belongs to a timing pack only, and [textPack] to a timing
+/// pack and a pages pack: a timing manifest has both, a pages manifest has
+/// [textPack] and [pagesLayout], any other none. [files] of a pages pack are
+/// its parts, in order.
 final class PackManifest {
   PackManifest({
     required this.formatVersion,
@@ -42,7 +48,8 @@ final class PackManifest {
     required List<PackFile> files,
     Map<int, String>? surahSha256,
     TimingRecitationRef? recitationPack,
-    TimingTextRef? textPack,
+    TextPackRef? textPack,
+    PagesLayout? pagesLayout,
     required PackKindCounts counts,
     required List<PackReview> reviews,
   }) : changelog = List.unmodifiable(changelog),
@@ -55,21 +62,32 @@ final class PackManifest {
            : Map.unmodifiable(surahSha256),
        _recitationPack = recitationPack,
        _textPack = textPack,
+       _pagesLayout = pagesLayout,
        kindCounts = counts,
        reviews = List.unmodifiable(reviews) {
     final textFields = [edition, font, surahSha256];
-    final timingFields = [recitationPack, textPack];
     final matches = switch ((kind, counts)) {
       (PackKind.text, PackCounts()) =>
         !textFields.contains(null) &&
-            timingFields.every((field) => field == null),
+            recitationPack == null &&
+            textPack == null &&
+            pagesLayout == null,
       (PackKind.tafsir, TafsirCounts()) ||
       (PackKind.recitation, RecitationCounts()) =>
         textFields.every((field) => field == null) &&
-            timingFields.every((field) => field == null),
+            recitationPack == null &&
+            textPack == null &&
+            pagesLayout == null,
       (PackKind.timing, TimingCounts()) =>
         textFields.every((field) => field == null) &&
-            !timingFields.contains(null),
+            recitationPack != null &&
+            textPack != null &&
+            pagesLayout == null,
+      (PackKind.pages, PagesCounts()) =>
+        textFields.every((field) => field == null) &&
+            recitationPack == null &&
+            textPack != null &&
+            pagesLayout != null,
       _ => false,
     };
     if (!matches) {
@@ -91,7 +109,8 @@ final class PackManifest {
   final List<PackFile> files;
   final Map<int, String>? _surahSha256;
   final TimingRecitationRef? _recitationPack;
-  final TimingTextRef? _textPack;
+  final TextPackRef? _textPack;
+  final PagesLayout? _pagesLayout;
   final PackKindCounts kindCounts;
   final List<PackReview> reviews;
 
@@ -105,8 +124,12 @@ final class PackManifest {
   TimingRecitationRef get recitationPack =>
       _recitationPack ?? _notText('recitationPack');
 
-  /// The text pack whose words a timing pack numbers.
-  TimingTextRef get textPack => _textPack ?? _notText('textPack');
+  /// The text pack whose words a timing pack numbers, or whose page
+  /// divisions a pages pack was checked against.
+  TextPackRef get textPack => _textPack ?? _notText('textPack');
+
+  /// The parts and page geometry of a pages pack.
+  PagesLayout get pagesLayout => _pagesLayout ?? _notText('pagesLayout');
 
   PackCounts get counts => switch (kindCounts) {
     final PackCounts counts => counts,
@@ -270,6 +293,26 @@ final class RecitationCounts extends PackKindCounts {
   final int files;
 }
 
+final class PagesCounts extends PackKindCounts {
+  const PagesCounts({
+    required this.pages,
+    required this.ayat,
+    required this.lines,
+    required this.marks,
+  });
+
+  final int pages;
+
+  /// The rows of `ayah_line`, summed over the parts.
+  final int ayat;
+
+  /// The rows of `line`, summed over the parts.
+  final int lines;
+
+  /// The rows of `ayah_mark`, summed over the parts.
+  final int marks;
+}
+
 final class TimingCounts extends PackKindCounts {
   const TimingCounts({required this.ayat, required this.segments});
 
@@ -289,10 +332,11 @@ final class TimingRecitationRef {
   final int version;
 }
 
-/// The text pack a timing pack names (format 4): the words of its segments
-/// are words of that pack, bound to it by its [surahSha256] digests.
-final class TimingTextRef {
-  TimingTextRef({required this.id, required Map<int, String> surahSha256})
+/// The text pack a timing pack (format 4) or a pages pack (format 5) names:
+/// the words of the segments, or the page of each ayah, are those of that
+/// pack, bound to it by its [surahSha256] digests.
+final class TextPackRef {
+  TextPackRef({required this.id, required Map<int, String> surahSha256})
     : surahSha256 = Map.unmodifiable(surahSha256);
 
   final String id;
@@ -309,4 +353,50 @@ final class PackReview {
   final String reviewer;
   final String date;
   final String scope;
+}
+
+/// One part file of a pages pack: pages [firstPage] to [lastPage].
+final class PagesPart {
+  const PagesPart({
+    required this.file,
+    required this.firstPage,
+    required this.lastPage,
+    required this.bytes,
+    required this.sha256,
+  });
+
+  final String file;
+  final int firstPage;
+  final int lastPage;
+  final int bytes;
+  final String sha256;
+
+  bool holds(int page) => page >= firstPage && page <= lastPage;
+}
+
+/// The geometry and parts of a pages pack (format 5): the thirty [parts]
+/// cover pages 1 to [pages] with no gap or overlap, and every page measures
+/// [pageWidth] by [pageHeight] thousandths of a point.
+final class PagesLayout {
+  PagesLayout({
+    required this.edition,
+    required this.pages,
+    required this.lines,
+    required this.pageWidth,
+    required this.pageHeight,
+    required List<PagesPart> parts,
+  }) : parts = List.unmodifiable(parts);
+
+  final String edition;
+  final int pages;
+
+  /// The lines of a page from page 3 on; the first two pages have fewer.
+  final int lines;
+  final int pageWidth;
+  final int pageHeight;
+  final List<PagesPart> parts;
+
+  /// The part that holds [page]; null outside 1 to [pages].
+  PagesPart? partOf(int page) =>
+      parts.where((part) => part.holds(page)).firstOrNull;
 }
