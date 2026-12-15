@@ -1051,6 +1051,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get displayModeSurah => 'وضع السورة';
 
   @override
+  String get displayModePage => 'وضع الصفحة';
+
+  @override
+  String get readerModeGroup => 'وضع العرض';
+
+  @override
   String get reportSend => 'أرسل البلاغ';
 
   @override

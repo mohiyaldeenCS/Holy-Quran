@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:holyquran/data/repositories/app_settings_repository.dart';
 import 'package:holyquran/data/repositories/quran_index_repository.dart';
 import 'package:holyquran/data/repositories/reading_position_repository.dart';
+import 'package:holyquran/domain/models/reader_mode.dart';
 import 'package:holyquran/domain/use_cases/is_ayah_of_pack.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/routing/routes/onboarding_routes.dart';
@@ -14,7 +15,7 @@ import 'package:provider/provider.dart';
 
 /// Where the app goes instead of the location it is opened at: the first-run
 /// setup (O-17), then the reader at the last position when the user asked
-/// for it (`RD-13`). Only the first location of a run, the router's, is looked
+/// for it (`RD-13`), in the mode chosen last (`RD-04`). Only the first location of a run, the router's, is looked
 /// at: going home later stays home, so a router holds one of these.
 final class StartupRedirect {
   bool _entered = false;
@@ -54,5 +55,7 @@ String? _lastPosition(BuildContext context, AppSettingsRepository settings) {
       !isAyahOfPack(last, riwaya: index.riwaya, surahs: index.surahs)) {
     return null;
   }
-  return Routes.mushafRead(last);
+  return settings.readerMode == ReaderMode.page
+      ? Routes.mushafPageOf(last)
+      : Routes.mushafRead(last);
 }

@@ -1,0 +1,59 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:go_router/go_router.dart';
+import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/domain/models/reader_mode.dart';
+import 'package:holyquran/l10n/app_localizations.dart';
+import 'package:holyquran/routing/routes.dart';
+import 'package:holyquran/ui/core/metrics/reader_screen_metrics.dart';
+import 'package:holyquran/ui/core/widgets/mode_chips.dart';
+import 'package:holyquran/ui/features/mushaf/view_models/reader_mode_view_model.dart';
+import 'package:provider/provider.dart';
+
+/// The mode switch of the reader's bar (`RD-04`): the two modes as the
+/// identity's mode chips, [mode] selected. Choosing the other remembers it
+/// and opens that reader at [ayah], the ayah that stays in view (`go`, so
+/// that the two readers do not pile up).
+///
+/// The identity draws no icon for the modes; the chips name them in words.
+class ReaderModeSwitch extends StatelessWidget {
+  const ReaderModeSwitch({required this.mode, required this.ayah, super.key});
+
+  final ReaderMode mode;
+
+  /// The ayah to keep in view; null when the reader does not know one.
+  final QuranAddress? ayah;
+
+  void _choose(BuildContext context, ReaderMode chosen) {
+    if (chosen == mode) return;
+    final router = GoRouter.maybeOf(context);
+    unawaited(context.read<ReaderModeViewModel?>()?.remember(chosen));
+    router?.go(_locationOf(chosen));
+  }
+
+  // The reader in [chosen] that keeps [ayah] in view: the page holding it in
+  // page mode, the surah reader at it in surah mode. Without an ayah, page mode
+  // opens at the first page and surah mode at the tab's reader, which opens at
+  // the last position.
+  String _locationOf(ReaderMode chosen) => switch ((chosen, ayah)) {
+    (ReaderMode.page, final ayah?) => Routes.mushafPageOf(ayah),
+    (ReaderMode.page, null) => Routes.mushafPage(1),
+    (ReaderMode.surah, final ayah?) => Routes.mushafRead(ayah),
+    (ReaderMode.surah, null) => Routes.mushaf,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: ReaderScreenMetrics.modeSwitchPadding,
+      child: ModeChips(
+        label: l10n.readerModeGroup,
+        options: [l10n.displayModeSurah, l10n.displayModePage],
+        selectedIndex: mode.index,
+        onChanged: (index) => _choose(context, ReaderMode.values[index]),
+      ),
+    );
+  }
+}

@@ -4,9 +4,12 @@ import 'package:go_router/go_router.dart';
 import 'package:holyquran/config/base_pack.dart';
 import 'package:holyquran/data/repositories/app_settings_repository.dart';
 import 'package:holyquran/data/repositories/bookmark_repository.dart';
+import 'package:holyquran/data/repositories/catalogue_repository.dart';
 import 'package:holyquran/data/repositories/category_repository.dart';
+import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/data/repositories/keep_awake_repository.dart';
 import 'package:holyquran/data/repositories/mushaf_page_repository.dart';
+import 'package:holyquran/data/repositories/pack_install_repository.dart';
 import 'package:holyquran/data/repositories/pack_integrity_repository.dart';
 import 'package:holyquran/data/repositories/player_repository.dart';
 import 'package:holyquran/data/repositories/quran_index_repository.dart';
@@ -17,11 +20,14 @@ import 'package:holyquran/data/services/clipboard_service.dart';
 import 'package:holyquran/data/services/share_service.dart';
 import 'package:holyquran/domain/models/playback_plan_builder.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/domain/models/reader_mode.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/routing/routes/feature_routes.dart';
 import 'package:holyquran/routing/routes/sheet_needs.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
+import 'package:holyquran/ui/features/mushaf/view_models/pages_download_view_model.dart';
+import 'package:holyquran/ui/features/mushaf/view_models/reader_mode_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/surah_info_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/mushaf_screen.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_reader_screen.dart';
@@ -30,7 +36,7 @@ import 'package:provider/provider.dart';
 
 /// The reader in surah mode, at the mushaf tab's root and at an address
 /// (`NV-06`), the reader in page mode at a page or at the page of an ayah
-/// (`RD-03`; no screen links to it until the mode switch), and the sheet
+/// (`RD-03`; the mode switch of `RD-04` links to it), and the sheet
 /// «مقدمة السورة». Their view models read the pack through repositories the
 /// app may not provide yet; without them the reader shows no text, with the
 /// alert of the base pack, the page reader shows nothing, and the sheet is
@@ -44,6 +50,7 @@ FeatureRoutes mushafRoutesFor(({String id, int version})? basePack) =>
       tabRoot: TabRoot(
         ShellTab.mushaf,
         (context, state) => _reader(context, null, basePack?.id),
+        redirect: _openInChosenMode,
       ),
       tabChildren: {
         ShellTab.mushaf: [
@@ -91,33 +98,57 @@ FeatureRoutes mushafRoutesFor(({String id, int version})? basePack) =>
       ],
     );
 
+// The mushaf tab opens in the mode chosen last (`RD-04`): in page mode, at the
+// page of the last position. The redirect runs for every location under the
+// tab too; only the tab's own is changed.
+String? _openInChosenMode(BuildContext context, GoRouterState state) {
+  if (state.uri.path != Routes.mushaf) return null;
+  if (context.read<AppSettingsRepository?>()?.readerMode != ReaderMode.page) {
+    return null;
+  }
+  final last = context.read<ReadingPositionRepository?>()?.last;
+  return last == null ? Routes.mushafPage(1) : Routes.mushafPageOf(last);
+}
+
 Widget _reader(
   BuildContext context,
   QuranAddress? address,
   String? basePackId,
-) => ChangeNotifierProvider(
-  create: (context) => MushafViewModel(
-    text: context.read<QuranTextRepository?>(),
-    index: context.read<QuranIndexRepository?>(),
-    positions: context.read<ReadingPositionRepository?>(),
-    integrity: context.read<PackIntegrityRepository?>(),
-    basePackId: basePackId,
-    address: address,
-    settings: context.read<AppSettingsRepository?>(),
-    bookmarks: context.read<BookmarkRepository?>(),
-    categories: context.read<CategoryRepository?>(),
-    keepAwake: context.read<KeepAwakeRepository?>(),
-    player: context.read<PlayerRepository?>(),
-    spokenRange: context.read<SpokenRangeRepository?>(),
-    tools: _ayahTools(context),
-  ),
-  // The screen listens to its view model itself.
-  child: Builder(
-    builder: (context) => MushafScreen(
-      viewModel: Provider.of<MushafViewModel>(context, listen: false),
+) => _withModeChoice(
+  context,
+  ChangeNotifierProvider(
+    create: (context) => MushafViewModel(
+      text: context.read<QuranTextRepository?>(),
+      index: context.read<QuranIndexRepository?>(),
+      positions: context.read<ReadingPositionRepository?>(),
+      integrity: context.read<PackIntegrityRepository?>(),
+      basePackId: basePackId,
+      address: address,
+      settings: context.read<AppSettingsRepository?>(),
+      bookmarks: context.read<BookmarkRepository?>(),
+      categories: context.read<CategoryRepository?>(),
+      keepAwake: context.read<KeepAwakeRepository?>(),
+      player: context.read<PlayerRepository?>(),
+      spokenRange: context.read<SpokenRangeRepository?>(),
+      tools: _ayahTools(context),
+    ),
+    // The screen listens to its view model itself.
+    child: Builder(
+      builder: (context) => MushafScreen(
+        viewModel: Provider.of<MushafViewModel>(context, listen: false),
+      ),
     ),
   ),
 );
+
+// Both readers carry the mode switch of `RD-04`, which remembers the mode
+// chosen.
+Widget _withModeChoice(BuildContext context, Widget child) =>
+    Provider<ReaderModeViewModel?>(
+      create: (context) =>
+          ReaderModeViewModel(context.read<AppSettingsRepository?>()),
+      child: child,
+    );
 
 // The tools whose sheets read objects that only a verified base pack, or the
 // player, provide; an entry point hides what cannot work (D-138, 3).
@@ -133,22 +164,44 @@ AyahTools _ayahTools(BuildContext context) {
   );
 }
 
-// A page reader without a page or an ayah opens at the first page.
+// A page reader without a page or an ayah opens at the first page. With no
+// pages pack it offers the download (`RD-03`, PRD §10.7).
 Widget _pageReader(BuildContext context, {int? page, QuranAddress? address}) =>
-    ChangeNotifierProvider(
-      create: (context) => PageReaderViewModel(
-        pages: context.read<MushafPageRepository?>(),
-        index: context.read<QuranIndexRepository?>(),
-        text: context.read<QuranTextRepository?>(),
-        page: page ?? 1,
-        address: address,
-        bookmarks: context.read<BookmarkRepository?>(),
-        categories: context.read<CategoryRepository?>(),
-        tools: _ayahTools(context),
-      ),
-      child: Builder(
-        builder: (context) => PageReaderScreen(
-          viewModel: Provider.of<PageReaderViewModel>(context, listen: false),
+    _withModeChoice(
+      context,
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<PageReaderViewModel>(
+            create: (context) => PageReaderViewModel(
+              pages: context.read<MushafPageRepository?>(),
+              index: context.read<QuranIndexRepository?>(),
+              text: context.read<QuranTextRepository?>(),
+              page: page ?? 1,
+              address: address,
+              bookmarks: context.read<BookmarkRepository?>(),
+              categories: context.read<CategoryRepository?>(),
+              tools: _ayahTools(context),
+            ),
+          ),
+          ChangeNotifierProvider<PagesDownloadViewModel?>(
+            create: _pagesDownload,
+          ),
+        ],
+        child: Builder(
+          builder: (context) => PageReaderScreen(
+            viewModel: Provider.of<PageReaderViewModel>(context, listen: false),
+          ),
         ),
       ),
     );
+
+PagesDownloadViewModel? _pagesDownload(BuildContext context) {
+  final catalogue = context.read<CatalogueRepository?>();
+  final installs = context.read<PackInstallRepository?>();
+  if (catalogue == null || installs == null) return null;
+  return PagesDownloadViewModel(
+    catalogue: catalogue,
+    installs: installs,
+    settings: context.read<DownloadSettingsRepository?>(),
+  );
+}

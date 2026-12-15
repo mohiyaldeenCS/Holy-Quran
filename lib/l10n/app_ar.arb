@@ -1519,6 +1519,14 @@
   "@displayModeSurah": {
     "description": "Lead, 2026-11-20, D-196 (5); wording from the PRD (RD-02)."
   },
+  "displayModePage": "وضع الصفحة",
+  "@displayModePage": {
+    "description": "New in B0.3 P-4, awaiting the owner's approval (D-115): the name of page mode, as the PRD writes it (RD-03, section 7.2); the pair of displayModeSurah in the reader's mode switch (RD-04) and in the first-run setup."
+  },
+  "readerModeGroup": "وضع العرض",
+  "@readerModeGroup": {
+    "description": "New in B0.3 P-4, awaiting the owner's approval (D-115): the name a screen reader gives the reader's mode switch (RD-04); the same wording as the approved setupStepDisplayMode."
+  },
   "reportSend": "أرسل البلاغ",
   "@reportSend": {
     "description": "Lead, 2026-10-28, D-128 (5)"

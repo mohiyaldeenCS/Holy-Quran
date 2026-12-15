@@ -26,10 +26,14 @@ final class FeatureRoutes {
 }
 
 final class TabRoot {
-  const TabRoot(this.tab, this.builder);
+  const TabRoot(this.tab, this.builder, {this.redirect});
 
   final ShellTab tab;
   final GoRouterWidgetBuilder builder;
+
+  /// Where a location of the tab goes instead, or null to keep it. It is
+  /// asked for every location under the tab, not only for the tab's own.
+  final GoRouterRedirect? redirect;
 }
 
 /// A sheet shown as a modal bottom sheet on the root navigator. It is only

@@ -115,6 +115,7 @@ GoRoute _tabRoute(ShellTab tab, List<FeatureRoutes> features) {
   return GoRoute(
     path: tab.path,
     builder: roots.single.builder,
+    redirect: roots.single.redirect,
     routes: [for (final feature in features) ...?feature.tabChildren[tab]],
   );
 }

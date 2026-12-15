@@ -1954,6 +1954,18 @@ abstract class AppLocalizations {
   /// **'وضع السورة'**
   String get displayModeSurah;
 
+  /// New in B0.3 P-4, awaiting the owner's approval (D-115): the name of page mode, as the PRD writes it (RD-03, section 7.2); the pair of displayModeSurah in the reader's mode switch (RD-04) and in the first-run setup.
+  ///
+  /// In ar, this message translates to:
+  /// **'وضع الصفحة'**
+  String get displayModePage;
+
+  /// New in B0.3 P-4, awaiting the owner's approval (D-115): the name a screen reader gives the reader's mode switch (RD-04); the same wording as the approved setupStepDisplayMode.
+  ///
+  /// In ar, this message translates to:
+  /// **'وضع العرض'**
+  String get readerModeGroup;
+
   /// Lead, 2026-10-28, D-128 (5)
   ///
   /// In ar, this message translates to:

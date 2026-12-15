@@ -25,8 +25,8 @@ final class PackRowState {
     required this.integrityFailed,
     this.previousVersion,
     this.rollbackFailed = false,
-    int? bytesToFetch,
-  }) : _bytesToFetch = bytesToFetch;
+    this._bytesToFetch,
+  });
 
   final Resource resource;
   final bool integrityFailed;

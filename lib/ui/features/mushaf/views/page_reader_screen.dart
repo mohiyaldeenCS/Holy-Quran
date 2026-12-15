@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
+import 'package:holyquran/domain/models/reader_mode.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/route_table.dart';
 import 'package:holyquran/routing/routes.dart';
@@ -12,8 +13,11 @@ import 'package:holyquran/ui/core/shell_chrome.dart';
 import 'package:holyquran/ui/core/theme/theme_context.dart';
 import 'package:holyquran/ui/core/widgets/position_bar.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
+import 'package:holyquran/ui/features/mushaf/view_models/reader_mode_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_deck.dart';
+import 'package:holyquran/ui/features/mushaf/views/pages_download_prompt.dart';
 import 'package:holyquran/ui/features/mushaf/views/pages_pack_alert.dart';
+import 'package:holyquran/ui/features/mushaf/views/reader_mode_switch.dart';
 import 'package:holyquran/ui/features/mushaf/views/selected_ayah_toolbar.dart';
 import 'package:provider/provider.dart';
 
@@ -28,8 +32,9 @@ import 'package:provider/provider.dart';
 /// ayah; a tap elsewhere ends the selection. The position bar opens «اذهب
 /// إلى» where that sheet has a route, as in surah mode (D-140, 11).
 ///
-/// With no pages pack to draw from it shows nothing; a pack that failed its
-/// checks shows the integrity alert and no page (PRD §9.5).
+/// The mode switch of `RD-04` sits under the position bar. With no pages pack
+/// to draw from it offers to download it, or to go back to surah mode; a pack
+/// that failed its checks shows the integrity alert and no page (PRD §9.5).
 class PageReaderScreen extends StatefulWidget {
   const PageReaderScreen({required this.viewModel, super.key});
 
@@ -101,8 +106,8 @@ class _PageReaderScreenState extends State<PageReaderScreen> {
       child: ListenableBuilder(
         listenable: _model,
         builder: (context, _) => switch (_model.status) {
-          PageReaderStatus.loading ||
-          PageReaderStatus.unavailable => const SizedBox.expand(),
+          PageReaderStatus.loading => const SizedBox.expand(),
+          PageReaderStatus.unavailable => const PagesDownloadPrompt(),
           PageReaderStatus.failed => const PagesPackAlert(),
           PageReaderStatus.ready => _Reader(viewModel: _model),
         },
@@ -151,6 +156,14 @@ class _Reader extends StatelessWidget {
                   padding: ReaderScreenMetrics.barPadding,
                   child: _positionBar(context, bar),
                 ),
+        ),
+        _Kept(
+          key: const ValueKey('mode'),
+          shown: chrome,
+          child: ReaderModeSwitch(
+            mode: ReaderMode.page,
+            ayah: viewModel.currentAyah,
+          ),
         ),
         Expanded(
           key: const ValueKey('deck'),
