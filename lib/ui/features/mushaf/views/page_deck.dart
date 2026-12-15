@@ -1,6 +1,8 @@
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:holyquran/ui/core/pages/page_pictures.dart';
 import 'package:holyquran/ui/core/theme/motion.dart';
+import 'package:holyquran/ui/core/theme/theme_context.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_slot.dart';
 
@@ -15,10 +17,23 @@ import 'package:holyquran/ui/features/mushaf/views/page_slot.dart';
 /// While the system asks to reduce motion (D-097) a page does not slide: the
 /// drag, the snap and the programmatic turn are the same, but each page stays
 /// in place and fades into the next.
+///
+/// The pictures of the pages either side of the one shown are recorded as
+/// their drawings arrive, one page after each frame, so that a swipe finds
+/// them ready and records nothing on its first frame (`NF-02`).
 class PageDeck extends StatefulWidget {
-  const PageDeck({required this.viewModel, required this.onTap, super.key});
+  const PageDeck({
+    required this.viewModel,
+    required this.onTap,
+    @visibleForTesting this.pictures,
+    super.key,
+  });
 
   final PageReaderViewModel viewModel;
+
+  /// The pictures to record into, which the caller disposes; the deck keeps
+  /// its own when there are none.
+  final PagePictures? pictures;
 
   /// A tap on [page], at a point of its own units or off it.
   final void Function(int page, ({int x, int y})? point) onTap;
@@ -29,8 +44,9 @@ class PageDeck extends StatefulWidget {
 
 class _PageDeckState extends State<PageDeck> {
   late final PageController _controller;
-  final _pictures = PagePictures();
+  late final PagePictures _pictures = widget.pictures ?? PagePictures();
   final _magnified = <int>{};
+  bool _preparing = false;
 
   PageReaderViewModel get _model => widget.viewModel;
 
@@ -54,7 +70,7 @@ class _PageDeckState extends State<PageDeck> {
   void dispose() {
     _model.removeListener(_follow);
     _controller.dispose();
-    _pictures.dispose();
+    if (widget.pictures == null) _pictures.dispose();
     super.dispose();
   }
 
@@ -62,6 +78,7 @@ class _PageDeckState extends State<PageDeck> {
   // the view model turns to by itself is shown here.
   void _follow() {
     _pictures.retain(_model.retained);
+    _prepareAfterFrame();
     if (!_controller.hasClients) return;
     final target = _model.page - 1;
     final shown = _controller.page?.round();
@@ -75,6 +92,55 @@ class _PageDeckState extends State<PageDeck> {
     } else {
       _controller.jumpToPage(target);
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _prepareAfterFrame();
+  }
+
+  // One page's picture after each frame, in the order the reader is likely to
+  // turn to them, until every retained page has its own: interpreting and
+  // recording a page is the work a drag must not start with.
+  void _prepareAfterFrame() {
+    if (_preparing) return;
+    _preparing = true;
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        _preparing = false;
+        if (mounted && _prepareNext()) _prepareAfterFrame();
+      })
+      ..ensureVisualUpdate();
+  }
+
+  // Whether a page is still to be done.
+  bool _prepareNext() {
+    final colors = context.colors;
+    final size = _model.pageSize;
+    if (size == null) return false;
+    final current = _model.page;
+    PageDrawn? next;
+    for (final page in [current, current + 1, current - 1]) {
+      if (!_model.retained.contains(page)) continue;
+      if (_model.contentOf(page) case final PageDrawn drawn
+          when !_pictures.isReady(
+            drawn.drawing,
+            ink: colors.quranInk,
+            ground: colors.ground,
+          )) {
+        next = drawn;
+        break;
+      }
+    }
+    if (next == null) return false;
+    _pictures.of(
+      next.drawing,
+      pageSize: size,
+      ink: colors.quranInk,
+      ground: colors.ground,
+    );
+    return true;
   }
 
   void _zoomChanged(int page, bool zoomed) {

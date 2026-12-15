@@ -48,6 +48,19 @@ final class PagePictures {
     return entry.picture;
   }
 
+  /// Whether the picture of [drawing] in these colours is recorded, or the
+  /// drawing is known to be refused: asking for it then costs nothing.
+  bool isReady(
+    PageDrawing drawing, {
+    required Color ink,
+    required Color ground,
+  }) {
+    final entry = _entries[drawing.page];
+    if (entry == null || !identical(entry.drawing, drawing)) return false;
+    return entry.refused ||
+        (entry.picture != null && entry.ink == ink && entry.ground == ground);
+  }
+
   /// Forgets the pages not in [pages].
   void retain(Set<int> pages) {
     for (final page in [..._entries.keys]) {
