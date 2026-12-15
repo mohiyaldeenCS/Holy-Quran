@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:holyquran/data/repositories/pack_install_repository.dart';
 import 'package:holyquran/domain/models/install_job.dart';
@@ -24,9 +26,11 @@ final class FakePackInstallRepository extends ChangeNotifier
   Result<InstalledPack> Function(InstallRequest request) installs = (request) =>
       Failure(AlreadyQueued(request.packId));
 
-  /// Answers [rollback]; by default there is no previous version.
-  Result<InstalledPack> Function(String packId) rollbacks = (packId) =>
-      Failure(NoPreviousVersion(packId));
+  /// Answers [rollback], now or later; by default there is no previous
+  /// version.
+  FutureOr<Result<InstalledPack>> Function(String packId) rollbacks = (
+    packId,
+  ) => Failure(NoPreviousVersion(packId));
 
   /// Answers [delete]; by default it succeeds.
   Result<void> Function(String packId) deletes = (_) => const Ok(null);
