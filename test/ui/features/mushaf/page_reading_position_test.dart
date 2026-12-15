@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/domain/models/pages_failure.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
@@ -23,7 +21,7 @@ void main() {
     pages = FakeMushafPageRepository()
       ..spanResults[5] = Ok([spanOf(_at(2, 10)), spanOf(_at(2, 11))])
       ..spanResults[6] = Ok([spanOf(_at(2, 11)), spanOf(_at(2, 12))])
-      ..spanResults[7] = Failure(const PagesPackNotInstalled());
+      ..spanResults[7] = const Failure(PagesPackNotInstalled());
     positions = FakeReadingPositionRepository();
     position = PageReadingPosition(pages: pages, positions: positions);
   });

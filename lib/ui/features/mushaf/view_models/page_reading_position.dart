@@ -7,11 +7,7 @@ import 'package:holyquran/utils/result.dart';
 /// repository, so that the mushaf tab and the start at the last position
 /// reopen at that page. A reader that was only opened saves nothing.
 final class PageReadingPosition {
-  PageReadingPosition({
-    required MushafPageRepository pages,
-    required ReadingPositionRepository positions,
-  }) : _pages = pages,
-       _positions = positions;
+  PageReadingPosition({required this._pages, required this._positions});
 
   final MushafPageRepository _pages;
   final ReadingPositionRepository _positions;
