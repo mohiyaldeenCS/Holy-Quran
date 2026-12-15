@@ -273,6 +273,23 @@ void main() {
       expect(() => decode(blobOf(records)), refuses('does not fit'));
     });
 
+    test('accepts a joined list of 2^20 operators and refuses one more', () {
+      const half = 1 << 19;
+      List<List<FlatOp>> records(int inScaffold) => [
+        [ly(0, half + 2), ...List.filled(inScaffold, const FlatOp('n'))],
+        run(0, List.filled(half, const FlatOp('n'))),
+        <FlatOp>[],
+        <FlatOp>[],
+        <FlatOp>[],
+      ];
+
+      expect(decode(blobOf(records(half - 2))).operators.length, 1 << 20);
+      expect(
+        () => decode(blobOf(records(half - 1))),
+        refuses('more than 1048576 operators in the joined list'),
+      );
+    });
+
     test('refuses a run that begins with another operator than BDC', () {
       final records = [
         [ly(0, 2)],

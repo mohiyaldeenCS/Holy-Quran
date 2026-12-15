@@ -105,6 +105,7 @@ final class _RecordDecoder {
       _reference();
       return;
     }
+    _reserve(1);
     _out.begin(code);
     switch (operator) {
       case PageOperator.m || PageOperator.l:
@@ -168,17 +169,16 @@ final class _RecordDecoder {
     _py = _int32(_py + _coords.svarint(), _coords);
     final index = _misc.uvarint();
     if (index >= _table.length) _misc.fail('table index $index out of range');
+    final first = _table.operatorStarts[index];
+    final end = _table.operatorStarts[index + 1];
+    _reserve(1 + end - first);
     final (x0, y0) = (_px, _py);
     _out
       ..begin(PageOperator.m.code)
       ..coordinates.add(x0)
       ..coordinates.add(y0);
     var coordinate = _table.coordinateStarts[index];
-    for (
-      var i = _table.operatorStarts[index];
-      i < _table.operatorStarts[index + 1];
-      i++
-    ) {
+    for (var i = first; i < end; i++) {
       final code = _table.operators[i];
       _out.begin(code);
       for (var pair = 0; pair < tablePairs[code]!; pair++) {
@@ -188,6 +188,17 @@ final class _RecordDecoder {
           ..add(_px)
           ..add(_py);
       }
+    }
+  }
+
+  /// Refuses the record before [count] more operators would take it over
+  /// [maxOperators].
+  void _reserve(int count) {
+    if (_out.length + count > maxOperators) {
+      refuse(
+        _pack,
+        'record: more than $maxOperators operators after REF expansion',
+      );
     }
   }
 
