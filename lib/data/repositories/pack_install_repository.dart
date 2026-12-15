@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
@@ -499,6 +500,7 @@ final class LocalPackInstallRepository extends ChangeNotifier
       return Failure(failure);
     }
 
+    await _reuseInstalledParts(job, manifest);
     final missing = [
       for (final file in manifest.files)
         if (!await _matches('$staging/${file.name}', file.bytes, file.sha256))
@@ -512,6 +514,50 @@ final class LocalPackInstallRepository extends ChangeNotifier
       }
     }
     return _verifyAndActivate(job, manifest);
+  }
+
+  /// Copies into staging each part of a pages pack that an installed version
+  /// of it already holds, by SHA-256 (docs/CONTENT_PACKS.md, "Install,
+  /// update and rollback"). A copy that does not match the manifest entry is
+  /// removed, and the part is fetched like any other.
+  Future<void> _reuseInstalledParts(_Job job, PackManifest manifest) async {
+    if (manifest.kind != PackKind.pages) return;
+    final id = job.request.packId;
+    final held = <String, String>{};
+    for (final pack in _installed.where((pack) => pack.id == id)) {
+      final directories = [
+        pack.directory,
+        if (pack.previousVersion case final previous?)
+          _store!.versionPath(id, previous),
+      ];
+      for (final directory in directories) {
+        if (await _readManifest(directory) case Ok(:final value)) {
+          for (final file in value.files) {
+            held.putIfAbsent(file.sha256, () => '$directory/${file.name}');
+          }
+        }
+      }
+    }
+    for (final file in manifest.files) {
+      final source = held[file.sha256];
+      final staged = '${job.staging}/${file.name}';
+      if (source == null || await _matches(staged, file.bytes, file.sha256)) {
+        continue;
+      }
+      try {
+        await _store!.copyIntoStaging(
+          id,
+          job.request.version,
+          file.name,
+          source,
+        );
+      } on FileSystemException {
+        // The part is fetched instead.
+      }
+      if (!await _matches(staged, file.bytes, file.sha256)) {
+        await _store!.discardStagedFile(id, job.request.version, file.name);
+      }
+    }
   }
 
   /// Why [manifest] does not fit the catalogue's [request]: the timing pack
@@ -878,6 +924,13 @@ final class LocalPackInstallRepository extends ChangeNotifier
               manifest: value,
               directory: stored.directory,
               previousVersion: stored.previous,
+              keptBytes: switch (stored.previous) {
+                final previous? => await _store!.versionBytes(
+                  stored.id,
+                  previous,
+                ),
+                null => 0,
+              },
             ),
           );
         case Failure(:final error):

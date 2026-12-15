@@ -8,10 +8,12 @@ import '../../domain/models/recitation.dart';
 import '../../utils/result.dart';
 
 /// The catalogue format versions this app reads (docs/PACK_CATALOGUE.md).
-/// Format 2 adds the `timing` pack kind and `timing_pack` of a recitation.
-const supportedCatalogueFormatVersions = {1, 2};
+/// Format 2 adds the `timing` pack kind and `timing_pack` of a recitation;
+/// format 3 adds the `pages` pack kind.
+const supportedCatalogueFormatVersions = {1, 2, 3};
 
 const _timingFormatVersion = 2;
+const _pagesFormatVersion = 3;
 
 /// Parses the exact bytes of `catalogue.json` (docs/PACK_CATALOGUE.md):
 /// UTF-8 without a byte order mark, every field present, no unknown field.
@@ -62,6 +64,7 @@ const _kinds = {
   'tafsir': PackKind.tafsir,
   'recitation': PackKind.recitation,
   'timing': PackKind.timing,
+  'pages': PackKind.pages,
 };
 
 const _units = {'ayah': RecitationUnit.ayah, 'surah': RecitationUnit.surah};
@@ -119,6 +122,9 @@ CatalogueEntry _pack(
       _kinds[json.string('kind')] ??
       (throw _Invalid('${json.path}.kind is not a known kind'));
   if (kind == PackKind.timing && formatVersion < _timingFormatVersion) {
+    throw _Invalid('${json.path}.kind is not a kind of format $formatVersion');
+  }
+  if (kind == PackKind.pages && formatVersion < _pagesFormatVersion) {
     throw _Invalid('${json.path}.kind is not a kind of format $formatVersion');
   }
   if (kind == PackKind.timing && !timed.containsKey(id)) {
