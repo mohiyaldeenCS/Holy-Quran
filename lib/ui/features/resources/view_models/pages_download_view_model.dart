@@ -35,6 +35,7 @@ final class PagesDownloadViewModel extends ChangeNotifier {
   /// reads as its default.
   final DownloadSettingsRepository? _settings;
 
+  bool _refreshed = false;
   bool _unreachable = false;
   bool _requesting = false;
   bool _disposed = false;
@@ -47,9 +48,17 @@ final class PagesDownloadViewModel extends ChangeNotifier {
   /// list the pages pack.
   bool get unreachable => _unreachable && _entry == null;
 
+  /// True when there is no pack to offer and nothing more to wait for (D-278):
+  /// the catalogue, fetched, lists no pages pack, or the pack is installed and
+  /// page mode is still not available with it, as when it is not bound to the
+  /// active text (D-271, 4). False while the first fetch runs.
+  bool get unavailable =>
+      _entry == null ? _refreshed && !_unreachable : row == null;
+
   /// The pages pack as the resource manager shows it, with the size still to
-  /// fetch; null while the catalogue offers none, and once the pack is
-  /// installed, when there is nothing to offer.
+  /// fetch, or its update when it is installed and a newer version is listed;
+  /// null while the catalogue offers none, and when the installed pack has no
+  /// update to offer.
   PackRowState? get row {
     final entry = _entry;
     if (entry == null) return null;
@@ -63,10 +72,7 @@ final class PagesDownloadViewModel extends ChangeNotifier {
           .where((job) => job.request.packId == entry.id)
           .firstOrNull,
     );
-    if (resource.state is ResourceDownloaded ||
-        resource.state is ResourceUpdateAvailable) {
-      return null;
-    }
+    if (resource.state is ResourceDownloaded) return null;
     return PackRowState(
       resource,
       integrityFailed: false,
@@ -92,6 +98,12 @@ final class PagesDownloadViewModel extends ChangeNotifier {
     }
   }
 
+  /// Deletes the installed pack, which its row offers beside an update, as
+  /// the resource manager's does.
+  void delete() {
+    if (_entry case final entry?) unawaited(_installs.delete(entry.id));
+  }
+
   void stop() {
     if (_entry case final entry?) unawaited(_installs.pause(entry.id));
   }
@@ -103,6 +115,7 @@ final class PagesDownloadViewModel extends ChangeNotifier {
   Future<void> _refresh() async {
     final result = await _catalogue.refresh();
     if (_disposed) return;
+    _refreshed = true;
     _unreachable = result is Failure;
     notifyListeners();
   }

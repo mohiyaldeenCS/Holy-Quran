@@ -1,12 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/data/repositories/download_settings_repository.dart';
-import 'package:holyquran/domain/models/reader_mode.dart';
 import 'package:holyquran/domain/models/resource_state.dart';
-import 'package:holyquran/ui/features/mushaf/view_models/reader_mode_view_model.dart';
 import 'package:holyquran/ui/features/resources/view_models/pages_download_view_model.dart';
 import 'package:holyquran/utils/result.dart';
 
-import '../../../../../testing/fakes/fake_app_settings_repository.dart';
 import '../../../../../testing/fakes/fake_catalogue_repository.dart';
 import '../../../../../testing/fakes/fake_pack_install_repository.dart';
 import '../pages_fixtures.dart';
@@ -46,6 +43,52 @@ void main() {
 
       catalogue.catalogue = catalogueWith();
       expect(model().row, isNull);
+    });
+
+    test('offers the update of an installed pack the catalogue has a newer '
+        'version of', () {
+      catalogue.catalogue = pagesCatalogue(version: 2);
+      installs.installed = [installedPages()];
+      final pages = model();
+
+      expect(pages.row!.state, isA<ResourceUpdateAvailable>());
+      expect(pages.unavailable, isFalse);
+    });
+
+    test('an installed pack that is up to date leaves nothing to offer, and '
+        'page mode unavailable', () {
+      installs.installed = [installedPages()];
+      final pages = model();
+
+      expect(pages.row, isNull);
+      expect(pages.unavailable, isTrue);
+      expect(pages.unreachable, isFalse);
+    });
+
+    test('deletes the installed pack, which the row offers beside its '
+        'update', () {
+      catalogue.catalogue = pagesCatalogue(version: 2);
+      installs.installed = [installedPages()];
+      model().delete();
+
+      expect(installs.calls, [('delete', pagesId)]);
+    });
+
+    test('is not unavailable while the pack is offered', () {
+      expect(model().unavailable, isFalse);
+    });
+
+    test('requests the pack once: a second tap before the first request has '
+        'ended calls the installer no more', () async {
+      final pages = model();
+
+      final first = pages.download();
+      final second = pages.download();
+      await Future.wait([first, second]);
+
+      expect(installs.calls, [('install', pagesId)]);
+      await pages.download();
+      expect(installs.calls, [('install', pagesId), ('install', pagesId)]);
     });
 
     test('follows a job, and the installer through the catalogue', () {
@@ -94,6 +137,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(pages.unreachable, isTrue);
+      expect(pages.unavailable, isFalse);
       expect(pages.row, isNull);
     });
   });
@@ -117,17 +161,20 @@ void main() {
 
       expect(catalogue.refreshCount, 1);
       expect(pages.unreachable, isTrue);
+      expect(pages.unavailable, isFalse);
       expect(pages.row, isNull);
     });
 
-    test('offers and says nothing when the fetched one lists no pack '
-        'either', () async {
+    test('is unavailable, not unreachable, when the fetched one lists no pack '
+        'either, and only once it has been fetched (D-278)', () async {
       catalogue.refreshes = () => Ok(catalogueWith());
       final pages = model();
+      expect(pages.unavailable, isFalse);
       await Future<void>.delayed(Duration.zero);
 
       expect(catalogue.refreshCount, 1);
       expect(pages.unreachable, isFalse);
+      expect(pages.unavailable, isTrue);
       expect(pages.row, isNull);
     });
 
@@ -138,30 +185,6 @@ void main() {
 
       expect(catalogue.refreshCount, 0);
     });
-  });
-
-  group('ReaderModeViewModel', () {
-    test('opens in the mode last remembered, surah mode before any', () async {
-      final settings = FakeAppSettingsRepository();
-      final choice = ReaderModeViewModel(settings);
-      expect(choice.opensIn, ReaderMode.surah);
-
-      await choice.remember(ReaderMode.page);
-
-      expect(settings.readerMode, ReaderMode.page);
-      expect(choice.opensIn, ReaderMode.page);
-    });
-
-    test(
-      'without settings it remembers nothing and opens in surah mode',
-      () async {
-        const choice = ReaderModeViewModel(null);
-
-        await choice.remember(ReaderMode.page);
-
-        expect(choice.opensIn, ReaderMode.surah);
-      },
-    );
   });
 }
 

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:holyquran/data/repositories/catalogue_repository.dart';
+import 'package:holyquran/domain/models/catalogue.dart';
 import 'package:holyquran/domain/models/pages_failure.dart';
 import 'package:holyquran/domain/models/reader_mode.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
@@ -17,6 +19,7 @@ import 'package:holyquran/ui/features/mushaf/view_models/reader_mode_view_model.
 import 'package:holyquran/ui/features/mushaf/views/page_reader_screen.dart';
 import 'package:holyquran/ui/features/mushaf/views/reader_mode_switch.dart';
 import 'package:holyquran/ui/features/resources/view_models/pages_download_view_model.dart';
+import 'package:holyquran/ui/features/resources/views/pack_row.dart';
 import 'package:holyquran/ui/features/resources/views/pages_download_prompt.dart';
 import 'package:holyquran/utils/result.dart';
 import 'package:provider/provider.dart';
@@ -56,6 +59,7 @@ void main() {
     WidgetTester tester, {
     bool offered = true,
     double textScale = 1,
+    CatalogueRepository? using,
   }) async {
     tester.view
       ..physicalSize = pageReaderPhone
@@ -76,7 +80,7 @@ void main() {
               ChangeNotifierProvider<PagesDownloadViewModel?>(
                 create: (_) => offered
                     ? PagesDownloadViewModel(
-                        catalogue: catalogue,
+                        catalogue: using ?? catalogue,
                         installs: installs,
                       )
                     : null,
@@ -191,19 +195,67 @@ void main() {
       expect(find.text(_l10n.resourceCancel), findsOneWidget);
     });
 
-    testWidgets('when the fetched one lists no pack either, only the way '
-        'back is shown', (tester) async {
+    testWidgets('while the first fetch runs, only the way back is shown', (
+      tester,
+    ) async {
+      final slow = _SlowCatalogue(catalogueWith());
+      await open(tester, using: slow);
+
+      expect(find.byType(IntegrityAlert), findsNothing);
+      expect(find.byType(SmallButton), findsOneWidget);
+
+      slow.answer.complete(Ok(catalogueWith()));
+      await tester.pumpAndSettle();
+
+      expect(find.text(_l10n.pagesPackUnavailable), findsOneWidget);
+    });
+
+    testWidgets('when the fetched one lists no pack either, it says page '
+        'mode is unavailable above the way back, and not the connection '
+        'failure (D-278)', (tester) async {
       catalogue.refreshes = () => Ok(catalogueWith());
       await open(tester);
       await tester.pumpAndSettle();
 
-      expect(find.byType(IntegrityAlert), findsNothing);
+      expect(find.byType(IntegrityAlert), findsOneWidget);
+      expect(find.text(_l10n.pagesPackUnavailable), findsOneWidget);
+      expect(find.text(_l10n.connectionFailed), findsNothing);
       expect(find.text(_l10n.resourceDownload), findsNothing);
       expect(find.byType(SmallButton), findsOneWidget);
+      expect(
+        tester.getBottomLeft(find.byType(IntegrityAlert)).dy,
+        lessThan(tester.getTopLeft(find.byType(SmallButton)).dy),
+      );
       await tester.tap(find.text(_l10n.resourceCancel));
       await tester.pumpAndSettle();
       expect(went, [Routes.mushaf]);
     });
+  });
+
+  testWidgets('an installed pack that page mode does not use says it is '
+      'unavailable, with the way back', (tester) async {
+    installs.installed = [installedPages()];
+    await open(tester);
+
+    expect(find.text(_l10n.pagesPackUnavailable), findsOneWidget);
+    expect(find.text(_l10n.connectionFailed), findsNothing);
+    expect(find.text(_l10n.resourceDownload), findsNothing);
+    expect(find.text(_l10n.resourceCancel), findsOneWidget);
+  });
+
+  testWidgets('an installed pack with an update offers the update', (
+    tester,
+  ) async {
+    catalogue.catalogue = pagesCatalogue(version: 2);
+    installs.installed = [installedPages()];
+    await open(tester);
+
+    expect(find.text(_l10n.pagesPackUnavailable), findsNothing);
+    expect(find.text(_l10n.resourceUpdate), findsOneWidget);
+    await tester.tap(find.text(_l10n.resourceUpdate));
+    await tester.pump();
+
+    expect(installs.calls, [('install', pagesId)]);
   });
 
   testWidgets('declining returns to surah mode, remembered', (tester) async {
@@ -216,16 +268,72 @@ void main() {
     expect(went, [Routes.mushaf]);
   });
 
-  testWidgets('where the app offers no pack, the way back is all there is', (
-    tester,
-  ) async {
+  testWidgets('where the app has no catalogue, it says page mode is '
+      'unavailable above the way back (D-278)', (tester) async {
     await open(tester, offered: false);
 
+    expect(find.byType(IntegrityAlert), findsOneWidget);
+    expect(find.text(_l10n.pagesPackUnavailable), findsOneWidget);
+    expect(find.text(_l10n.connectionFailed), findsNothing);
     expect(find.byType(SmallButton), findsOneWidget);
     await tester.tap(find.text(_l10n.resourceCancel));
     await tester.pumpAndSettle();
 
     expect(went, [Routes.mushaf]);
+  });
+
+  group('for a screen reader', () {
+    // The prompt is all the screen holds: the labels of its nodes in the order
+    // a screen reader meets them.
+    List<String> focusOrder(WidgetTester tester) => [
+      for (final node in tester.semantics.simulatedAccessibilityTraversal())
+        node.label,
+    ];
+
+    testWidgets('the alert comes before the way back', (tester) async {
+      final handle = tester.ensureSemantics();
+      await open(tester, offered: false);
+
+      expect(focusOrder(tester), [
+        _l10n.pagesPackUnavailable,
+        _l10n.resourceCancel,
+      ]);
+      handle.dispose();
+    });
+
+    testWidgets('the connection failure comes before the way back', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      catalogue.catalogue = null;
+      await open(tester);
+      await tester.pumpAndSettle();
+
+      expect(focusOrder(tester), [
+        _l10n.connectionFailed,
+        _l10n.resourceCancel,
+      ]);
+      handle.dispose();
+    });
+
+    testWidgets('the row, then its failure, then the way back', (tester) async {
+      final handle = tester.ensureSemantics();
+      installs.jobs = [
+        jobOf(catalogue.catalogue!, pagesId, downloadFailed(pagesId)),
+      ];
+      await open(tester);
+
+      final order = focusOrder(tester);
+
+      expect(order.first, 'Synthetic pages title');
+      expect(order.last, _l10n.resourceCancel);
+      expect(
+        order.indexOf(_l10n.resourceDownload),
+        allOf(greaterThan(0), lessThan(order.indexOf(_l10n.connectionFailed))),
+      );
+      expect(order.indexOf(_l10n.connectionFailed), order.length - 2);
+      handle.dispose();
+    });
   });
 
   testWidgets('lays out at 200% text without overflow', (tester) async {
@@ -235,4 +343,26 @@ void main() {
     expect(find.text(_l10n.resourceDownload), findsOneWidget);
     expect(find.text(_l10n.resourceCancel), findsOneWidget);
   });
+}
+
+/// A catalogue that keeps [catalogue] and answers its refresh when told to.
+final class _SlowCatalogue extends ChangeNotifier
+    implements CatalogueRepository {
+  _SlowCatalogue(this._kept);
+
+  Catalogue _kept;
+  final Completer<Result<Catalogue>> answer = Completer();
+
+  @override
+  Catalogue? get catalogue => _kept;
+
+  @override
+  Future<Result<Catalogue>> refresh() async {
+    final result = await answer.future;
+    if (result case Ok(:final value)) {
+      _kept = value;
+      notifyListeners();
+    }
+    return result;
+  }
 }
