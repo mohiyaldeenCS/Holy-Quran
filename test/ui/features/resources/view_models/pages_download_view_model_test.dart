@@ -98,6 +98,48 @@ void main() {
     });
   });
 
+  group('a catalogue kept from before the pages pack was listed', () {
+    setUp(() => catalogue = FakeCatalogueRepository(catalogueWith()));
+
+    test('is fetched again, and the pack offered once it lists it', () async {
+      catalogue.refreshes = () => Ok(pagesCatalogue());
+      final pages = model();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(catalogue.refreshCount, 1);
+      expect(pages.row!.entry.id, pagesId);
+      expect(pages.unreachable, isFalse);
+    });
+
+    test('says the connection failed when it cannot be fetched', () async {
+      final pages = model();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(catalogue.refreshCount, 1);
+      expect(pages.unreachable, isTrue);
+      expect(pages.row, isNull);
+    });
+
+    test('offers and says nothing when the fetched one lists no pack '
+        'either', () async {
+      catalogue.refreshes = () => Ok(catalogueWith());
+      final pages = model();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(catalogue.refreshCount, 1);
+      expect(pages.unreachable, isFalse);
+      expect(pages.row, isNull);
+    });
+
+    test('is not fetched again when it lists the pack', () async {
+      catalogue = FakeCatalogueRepository(pagesCatalogue());
+      model();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(catalogue.refreshCount, 0);
+    });
+  });
+
   group('ReaderModeViewModel', () {
     test('opens in the mode last remembered, surah mode before any', () async {
       final settings = FakeAppSettingsRepository();

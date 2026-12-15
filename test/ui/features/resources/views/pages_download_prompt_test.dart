@@ -167,6 +167,45 @@ void main() {
     expect(find.text(_l10n.resourceDownload), findsNothing);
   });
 
+  group('with a catalogue kept from before the pages pack was listed', () {
+    setUp(() => catalogue = FakeCatalogueRepository(catalogueWith()));
+
+    testWidgets('it is fetched again and the pack offered', (tester) async {
+      catalogue.refreshes = () => Ok(pagesCatalogue());
+      await open(tester);
+      await tester.pumpAndSettle();
+
+      expect(catalogue.refreshCount, 1);
+      expect(find.text(_l10n.resourceDownload), findsOneWidget);
+      expect(find.byType(IntegrityAlert), findsNothing);
+    });
+
+    testWidgets('when it cannot be fetched it says the connection failed, '
+        'with the way back', (tester) async {
+      await open(tester);
+      await tester.pumpAndSettle();
+
+      expect(catalogue.refreshCount, 1);
+      expect(find.text(_l10n.connectionFailed), findsOneWidget);
+      expect(find.text(_l10n.resourceDownload), findsNothing);
+      expect(find.text(_l10n.resourceCancel), findsOneWidget);
+    });
+
+    testWidgets('when the fetched one lists no pack either, only the way '
+        'back is shown', (tester) async {
+      catalogue.refreshes = () => Ok(catalogueWith());
+      await open(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(IntegrityAlert), findsNothing);
+      expect(find.text(_l10n.resourceDownload), findsNothing);
+      expect(find.byType(SmallButton), findsOneWidget);
+      await tester.tap(find.text(_l10n.resourceCancel));
+      await tester.pumpAndSettle();
+      expect(went, [Routes.mushaf]);
+    });
+  });
+
   testWidgets('declining returns to surah mode, remembered', (tester) async {
     await open(tester);
 

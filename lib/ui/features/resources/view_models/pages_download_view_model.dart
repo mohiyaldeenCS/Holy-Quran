@@ -23,7 +23,9 @@ final class PagesDownloadViewModel extends ChangeNotifier {
   }) {
     _catalogue.addListener(notifyListeners);
     _installs.addListener(notifyListeners);
-    if (_catalogue.catalogue == null) unawaited(_refresh());
+    // A catalogue kept from before the pages pack was listed has no entry for
+    // it: it is fetched again, as one that is not kept is.
+    if (_entry == null) unawaited(_refresh());
   }
 
   final CatalogueRepository _catalogue;
@@ -41,8 +43,9 @@ final class PagesDownloadViewModel extends ChangeNotifier {
       .where((pack) => pack.kind == PackKind.pages)
       .firstOrNull;
 
-  /// True when no catalogue could be fetched and none is kept.
-  bool get unreachable => _unreachable && _catalogue.catalogue == null;
+  /// True when the catalogue could not be fetched and what is kept does not
+  /// list the pages pack.
+  bool get unreachable => _unreachable && _entry == null;
 
   /// The pages pack as the resource manager shows it, with the size still to
   /// fetch; null while the catalogue offers none, and once the pack is
