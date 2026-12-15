@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -16,12 +17,14 @@ import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/router.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/routing/routes/home_routes.dart';
+import 'package:holyquran/routing/routes/index_routes.dart';
 import 'package:holyquran/routing/routes/listen_routes.dart';
 import 'package:holyquran/routing/routes/more_routes.dart';
 import 'package:holyquran/routing/routes/mushaf_routes.dart';
 import 'package:holyquran/routing/routes/study_routes.dart';
 import 'package:holyquran/ui/core/app.dart';
 import 'package:holyquran/ui/core/widgets/mode_chips.dart';
+import 'package:holyquran/ui/features/index/views/index_screen.dart';
 import 'package:holyquran/ui/features/mushaf/views/mushaf_screen.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_reader_screen.dart';
 import 'package:provider/provider.dart';
@@ -86,6 +89,7 @@ void main() {
       features: [
         homeRoutes,
         mushafRoutes,
+        indexRoutes,
         listenRoutes,
         studyRoutes,
         moreRoutes,
@@ -225,5 +229,97 @@ void main() {
     expect(find.byType(MushafScreen), findsOneWidget);
     expect(find.byType(PageReaderScreen), findsNothing);
     expect(selectedMode(tester), ReaderMode.surah.index);
+  });
+
+  group('Back from a screen stacked over the tab', () {
+    testWidgets('the index in page mode lands on the page reader', (
+      tester,
+    ) async {
+      final router = await pumpApp(
+        tester,
+        mode: ReaderMode.page,
+        last: _at(1, 1),
+      );
+      router.go(Routes.mushafIndex);
+      await tester.pumpAndSettle();
+      expect(find.byType(IndexScreen), findsOneWidget);
+
+      await back(tester);
+
+      expect(router.state.uri.path, Routes.mushaf);
+      expect(find.byType(IndexScreen), findsNothing);
+      expect(find.byType(MushafScreen), findsNothing);
+      await settled(tester);
+      expect(selectedMode(tester), ReaderMode.page.index);
+    });
+
+    testWidgets('the index in surah mode lands on the surah reader', (
+      tester,
+    ) async {
+      final router = await pumpApp(tester, mode: ReaderMode.surah);
+      router.go(Routes.mushafIndex);
+      await tester.pumpAndSettle();
+
+      await back(tester);
+
+      expect(router.state.uri.path, Routes.mushaf);
+      expect(find.byType(MushafScreen), findsOneWidget);
+      expect(find.byType(PageReaderScreen), findsNothing);
+      expect(selectedMode(tester), ReaderMode.surah.index);
+    });
+
+    testWidgets('the surah reader reached by go in page mode lands on the '
+        'page reader', (tester) async {
+      final router = await pumpApp(
+        tester,
+        mode: ReaderMode.page,
+        last: _at(1, 1),
+      );
+      router.go(Routes.mushafRead(_at(1, 1)));
+      await tester.pumpAndSettle();
+      expect(find.byType(MushafScreen), findsOneWidget);
+
+      await back(tester);
+
+      expect(router.state.uri.path, Routes.mushaf);
+      expect(find.byType(MushafScreen), findsNothing);
+      await settled(tester);
+      expect(selectedMode(tester), ReaderMode.page.index);
+    });
+
+    testWidgets('the surah reader reached by go in surah mode lands on the '
+        'tab\'s surah reader', (tester) async {
+      final router = await pumpApp(tester, mode: ReaderMode.surah);
+      router.go(Routes.mushafRead(_at(1, 1)));
+      await tester.pumpAndSettle();
+
+      await back(tester);
+
+      expect(router.state.uri.path, Routes.mushaf);
+      expect(find.byType(MushafScreen), findsOneWidget);
+      expect(find.byType(PageReaderScreen), findsNothing);
+    });
+
+    testWidgets('the index opened over the surah reader the decline asked '
+        'for keeps that reader beneath', (tester) async {
+      final router = await pumpApp(
+        tester,
+        mode: ReaderMode.page,
+        last: _at(1, 1),
+      );
+      router.go(Routes.mushaf, extra: Routes.surahReaderExtra);
+      await tester.pumpAndSettle();
+      expect(find.byType(MushafScreen), findsOneWidget);
+
+      unawaited(router.push(Routes.mushafIndex));
+      await tester.pumpAndSettle();
+      expect(find.byType(MushafScreen, skipOffstage: false), findsOneWidget);
+      expect(find.byType(PageReaderScreen, skipOffstage: false), findsNothing);
+
+      await back(tester);
+
+      expect(find.byType(MushafScreen), findsOneWidget);
+      expect(find.byType(PageReaderScreen), findsNothing);
+    });
   });
 }

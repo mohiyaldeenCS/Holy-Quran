@@ -54,7 +54,7 @@ FeatureRoutes mushafRoutesFor(({String id, int version})? basePack) =>
     FeatureRoutes(
       tabRoot: TabRoot(
         ShellTab.mushaf,
-        (context, state) => _reader(context, null, basePack?.id),
+        (context, state) => _tabReader(context, state, basePack?.id),
         redirect: _openInChosenMode,
       ),
       tabChildren: {
@@ -112,20 +112,38 @@ FeatureRoutes mushafRoutesFor(({String id, int version})? basePack) =>
       ],
     );
 
+// Whether the tab's first screen is the page reader: page mode is remembered
+// (`RD-04`) and the going does not ask for the surah reader.
+bool _opensPageReader(BuildContext context, GoRouterState state) =>
+    state.extra != Routes.surahReaderExtra &&
+    context.read<AppSettingsRepository?>()?.readerMode == ReaderMode.page;
+
 // The mushaf tab opens in the mode chosen last (`RD-04`): in page mode, at the
 // page of the last position, unless the going asks for the surah reader. The
 // redirect runs for every location under the tab too; only the tab's own is
 // changed.
 String? _openInChosenMode(BuildContext context, GoRouterState state) {
-  if (state.uri.path != Routes.mushaf ||
-      state.extra == Routes.surahReaderExtra) {
-    return null;
-  }
-  if (context.read<AppSettingsRepository?>()?.readerMode != ReaderMode.page) {
+  if (state.uri.path != Routes.mushaf || !_opensPageReader(context, state)) {
     return null;
   }
   final last = context.read<ReadingPositionRepository?>()?.last;
   return last == null ? Routes.mushafPage(1) : Routes.mushafPageOf(last);
+}
+
+// The tab's first screen. A redirect does not run when Back reaches it, so a
+// screen stacked over the tab (the index, the surah reader reached by `go`)
+// would leave the surah reader beneath it in page mode: the first screen is
+// the page reader then, at the last position, as the redirect would open it.
+Widget _tabReader(
+  BuildContext context,
+  GoRouterState state,
+  String? basePackId,
+) {
+  if (!_opensPageReader(context, state)) {
+    return _reader(context, null, basePackId);
+  }
+  final last = context.read<ReadingPositionRepository?>()?.last;
+  return _pageReader(context, address: last);
 }
 
 Widget _reader(
