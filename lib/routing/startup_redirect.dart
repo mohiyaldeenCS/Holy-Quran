@@ -15,8 +15,9 @@ import 'package:provider/provider.dart';
 
 /// Where the app goes instead of the location it is opened at: the first-run
 /// setup (O-17), then the reader at the last position when the user asked
-/// for it (`RD-13`), in the mode chosen last (`RD-04`). Only the first location of a run, the router's, is looked
-/// at: going home later stays home, so a router holds one of these.
+/// for it (`RD-13`), in the mode chosen last (`RD-04`). Only the first
+/// location of a run, the router's, is looked at: going home later stays home,
+/// so a router holds one of these.
 final class StartupRedirect {
   bool _entered = false;
 
