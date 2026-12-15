@@ -143,7 +143,9 @@ class _Reader extends StatelessWidget {
     }
     return PositionBarButton(
       label: AppLocalizations.of(context).goToTitle,
-      onPressed: () => unawaited(context.push<Object?>(Routes.goToSheet)),
+      onPressed: () => unawaited(
+        context.push<Object?>(Routes.goToSheetFrom(ReaderMode.page)),
+      ),
       child: positionBar,
     );
   }

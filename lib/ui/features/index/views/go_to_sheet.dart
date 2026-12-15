@@ -1,6 +1,9 @@
 import 'package:flutter/widgets.dart' hide Icon;
 import 'package:go_router/go_router.dart';
 
+import 'package:holyquran/domain/models/edition_map.dart';
+import 'package:holyquran/domain/models/go_to_target.dart';
+import 'package:holyquran/domain/models/reader_mode.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/ui/core/metrics/index_metrics.dart';
@@ -20,9 +23,16 @@ import 'package:holyquran/ui/features/index/view_models/go_to_view_model.dart';
 /// takes the frame of the copy sheet and the search field's box for its
 /// numbers.
 class GoToSheet extends StatefulWidget {
-  const GoToSheet({required this.viewModel, super.key});
+  const GoToSheet({
+    required this.viewModel,
+    this.readerMode = ReaderMode.surah,
+    super.key,
+  });
 
   final GoToViewModel viewModel;
+
+  /// The mode of the reader the sheet was opened from.
+  final ReaderMode readerMode;
 
   @override
   State<GoToSheet> createState() => _GoToSheetState();
@@ -49,8 +59,18 @@ class _GoToSheetState extends State<GoToSheet> {
     final router = GoRouter.of(context);
     router
       ..pop()
-      ..push(Routes.mushafRead(target.start));
+      ..push(_readerAt(target));
   }
+
+  String _readerAt(GoToTarget target) => switch (widget.readerMode) {
+    ReaderMode.surah => Routes.mushafRead(target.start),
+    ReaderMode.page => switch (target) {
+      GoToDivision(division: Division.page, :final number) => Routes.mushafPage(
+        number,
+      ),
+      _ => Routes.mushafPageOf(target.start),
+    },
+  };
 
   @override
   Widget build(BuildContext context) {

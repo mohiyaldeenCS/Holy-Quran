@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:holyquran/domain/models/edition_map.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/domain/models/reader_mode.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/routes.dart';
@@ -41,6 +42,7 @@ void main() {
     ReadingTheme theme = ReadingTheme.paper,
     double textScale = 1,
     bool withPack = true,
+    ReaderMode from = ReaderMode.surah,
   }) async {
     final router = await pumpIndexApp(
       tester,
@@ -49,7 +51,7 @@ void main() {
       textScale: textScale,
       withPack: withPack,
     );
-    unawaited(router.push(Routes.goToSheet));
+    unawaited(router.push(Routes.goToSheetFrom(from)));
     await tester.pumpAndSettle();
     return router;
   }
@@ -167,6 +169,67 @@ void main() {
       }
     });
   }
+
+  group('opened from the reader in page mode', () {
+    testWidgets('a surah opens the page reader at its first ayah', (
+      tester,
+    ) async {
+      final router = await openSheet(tester, from: ReaderMode.page);
+      await type(tester, 0, '2');
+      await submit(tester);
+      expect(router.state.uri.path, Routes.mushafPageOf(at(2, 1)));
+      expect(find.byType(GoToSheet), findsNothing);
+    });
+
+    testWidgets('a surah and an ayah open the page reader at that ayah', (
+      tester,
+    ) async {
+      final router = await openSheet(tester, from: ReaderMode.page);
+      await choose(tester, _l10n.goToAyah);
+      await type(tester, 0, '2');
+      await type(tester, 1, '5');
+      await submit(tester);
+      expect(router.state.uri.path, Routes.mushafPageOf(at(2, 5)));
+    });
+
+    testWidgets('a page opens the page reader at that page', (tester) async {
+      final router = await openSheet(tester, from: ReaderMode.page);
+      await choose(tester, _l10n.goToPage);
+      final last = fixture.index.count(Division.page);
+      await type(tester, 0, arabicDigits(last));
+      await submit(tester);
+      expect(router.state.uri.path, Routes.mushafPage(last));
+    });
+
+    for (final (label, division) in [
+      (_l10n.goToJuz, Division.juz),
+      (_l10n.goToHizb, Division.hizb),
+      (_l10n.goToRub, Division.rub),
+    ]) {
+      testWidgets('the last ${division.name} opens the page reader at its '
+          'first ayah', (tester) async {
+        final router = await openSheet(tester, from: ReaderMode.page);
+        await choose(tester, label);
+        final last = fixture.index.count(division);
+        await type(tester, 0, '$last');
+        await submit(tester);
+        expect(
+          router.state.uri.path,
+          Routes.mushafPageOf(fixture.index.firstAyah(division, last)),
+        );
+      });
+    }
+
+    testWidgets('Back from the page reader returns to where go-to was '
+        'opened', (tester) async {
+      final router = await openSheet(tester, from: ReaderMode.page);
+      await type(tester, 0, '3');
+      await submit(tester);
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, Routes.mushaf);
+    });
+  });
 
   testWidgets('an ayah the surah does not have names the reason and the '
       'surah, and stays open', (tester) async {
