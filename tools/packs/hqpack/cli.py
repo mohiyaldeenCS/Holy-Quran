@@ -1,10 +1,10 @@
 """The command line: build, tafsir, recitation, catalogue, verify, sign, verify-signature, verify-catalogue,
-compare, review-page, kfgqpc-counts, kfgqpc-measure, drift, timing-map and timing.
+compare, review-page, kfgqpc-counts, kfgqpc-measure, drift, timing-map, timing and pages.
 
 `verify` and `sign` choose their checks by the manifest's kind: a text pack
 with its font and mark table, a tafsir pack with the P5 ayah counts and its
 font, a recitation pack with the P5 ayah counts, a timing pack with the text pack and
-the recitation pack it is bound to.
+the recitation pack it is bound to, a pages pack with the text pack and hafsData.
 
 Output is paths, counts, hashes and `U+XXXX` only, never a text value. Exit
 codes: 0 done, 64 usage, 65 a source or a pack breaks a rule, 70 anything
@@ -36,9 +36,11 @@ from .tafsir_build import TAFSIR_FONT_SHA256, build_tafsir_pack
 from .tanzil_metadata import read_tanzil_metadata
 from .tanzil_text import read_tanzil_text
 from .timing_build import build_timing_pack
+from .pages_build import build_pages_pack
 from .signing import SIGNATURE_FILE, OpenSslEd25519Signer, sign_pack, verify_signature
 from .verify import FONT_FILE, pack_format_version, pack_kind, verify_pack
 from .verify_catalogue import verify_catalogue
+from .verify_pages import verify_pages_pack
 from .verify_recitation import verify_recitation_pack
 from .verify_tafsir import verify_tafsir_pack
 from .verify_timing import verify_timing_pack
@@ -280,6 +282,25 @@ def _parser():
     )
     timing_pack.add_argument("--out", required=True, type=Path, help="where <id>/<version>/ and its report are written")
     timing_pack.set_defaults(run=_timing_pack)
+
+    pages = commands.add_parser(
+        "pages",
+        help="build an unsigned pages pack from KFGQPC's 1441H vector pages, bound to the built KFGQPC text "
+        "pack (B0.3, D-260 to D-265)",
+    )
+    pages.add_argument("--config", required=True, type=Path, help="the pages description (JSON)")
+    pages.add_argument("--zip", required=True, type=Path, help="KFGQPC's 1441-mushaf-hafs-ai.zip, read in place")
+    pages.add_argument(
+        "--pins", required=True, type=Path, help="tools/release/sources.json: the zip, its 604 members and hafsData"
+    )
+    pages.add_argument("--hafs-data", required=True, type=Path, help="KFGQPC's hafsData_v2-0.json")
+    pages.add_argument(
+        "--text-pack", required=True, type=Path, help="the built KFGQPC text pack directory <id>/<version> (format 3)"
+    )
+    pages.add_argument("--table", required=True, type=Path, help="the table of known differences, to verify the text pack")
+    pages.add_argument("--out", required=True, type=Path, help="where <id>/<version>/ and its report are written")
+    pages.add_argument("--jobs", type=int, default=1, help="parts encoded at once, one process each")
+    pages.set_defaults(run=_pages_pack)
     return parser
 
 
@@ -309,6 +330,8 @@ def _pack_inputs(parser):
     parser.add_argument(
         "--recitation-pack", type=Path, help="timing pack, required: the recitation pack directory it is bound to"
     )
+    parser.add_argument("--hafs-data", type=Path, help="pages pack, required: KFGQPC's hafsData_v2-0.json")
+    parser.add_argument("--jobs", type=int, default=1, help="pages pack: parts checked at once, one process each")
 
 
 def _build(args, out):
@@ -430,6 +453,25 @@ def _timing_pack(args, out):
         print(line, file=out)
     print("counts ayat %d segments %d" % (result.ayat, result.segments), file=out)
     print("timing.sqlite sha256 %s" % result.timing_sha256, file=out)
+    print("manifest.json sha256 %s" % result.manifest_sha256, file=out)
+    print("report %s" % result.report, file=out)
+    print("report sha256 %s" % result.report_sha256, file=out)
+    print("verified", file=out)
+    print(UNSIGNED, file=out)
+    return 0
+
+
+def _pages_pack(args, out):
+    result = build_pages_pack(
+        args.config, args.zip, args.pins, args.hafs_data, args.text_pack, args.table, args.out, jobs=args.jobs
+    )
+    print("pack %s" % result.directory, file=out)
+    print("sqlite %s" % result.sqlite_version, file=out)
+    print(_counts_line(result.counts), file=out)
+    for part in result.parts:
+        print("%s pages %d-%d bytes %d sha256 %s" % (
+            part["file"], part["first_page"], part["last_page"], part["bytes"], part["sha256"]), file=out)
+    print("total bytes %d" % sum(part["bytes"] for part in result.parts), file=out)
     print("manifest.json sha256 %s" % result.manifest_sha256, file=out)
     print("report %s" % result.report, file=out)
     print("report sha256 %s" % result.report_sha256, file=out)
@@ -633,6 +675,18 @@ def _timing_map(args, out):
 def _report(args, signing):
     """Usage is checked for the pack's kind before any input is read."""
     kind = pack_kind(args.pack)
+    if kind == "pages":
+        for flag, value in (
+            ("--font", args.font), ("--mark-table", args.mark_table), ("--table", args.table),
+            ("--ayah-counts", args.ayah_counts), ("--recitation-pack", args.recitation_pack),
+        ):
+            if value is not None:
+                raise _Usage("%s is not for a pages pack" % flag)
+        if args.text_pack is None or args.hafs_data is None:
+            raise _Usage("a pages pack needs --text-pack and --hafs-data")
+        return verify_pages_pack(args.pack, args.text_pack, args.hafs_data, jobs=args.jobs)
+    if args.hafs_data is not None:
+        raise _Usage("--hafs-data is for a pages pack")
     if kind == "timing":
         for flag, value in (
             ("--font", args.font), ("--mark-table", args.mark_table), ("--table", args.table),
@@ -693,6 +747,9 @@ def _report(args, signing):
 
 
 def _counts_line(counts):
+    if "lines" in counts:
+        return "counts pages %d ayat %d lines %d marks %d" % (
+            counts["pages"], counts["ayat"], counts["lines"], counts["marks"])
     if "segments" in counts:
         return "counts ayat %d segments %d" % (counts["ayat"], counts["segments"])
     if "files" in counts:

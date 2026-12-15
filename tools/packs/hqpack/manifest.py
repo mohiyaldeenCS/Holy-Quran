@@ -1,6 +1,6 @@
 """`manifest.json` of format v1 (kind `text`), of format 3 (kind `text`,
 stored with its presentation, D-198 Q4, D-206), of format v2 (kinds
-`tafsir` and `recitation`) and of format v4 (kind `timing`, D-221): its fields in the format's order, and its bytes.
+`tafsir` and `recitation`), of format v4 (kind `timing`, D-221) and of format 5 (kind `pages`): its fields in the format's order, and its bytes.
 
 docs/CONTENT_PACKS.md, "Manifest". Errors name field paths only, never a
 value.
@@ -264,6 +264,41 @@ def build_timing_manifest(
         "sources": sources,
         "files": [{"name": "timing.sqlite", "sha256": timing_sha256, "bytes": timing_bytes}],
         "counts": {"ayat": ayat, "segments": segments},
+        "reviews": _ordered_list(reviews, _REVIEW_KEYS, "reviews"),
+    }
+
+
+PAGES_FORMAT_VERSION = 5
+_PART_KEYS = ("file", "first_page", "last_page", "bytes", "sha256")
+_PAGES_COUNT_KEYS = ("pages", "ayat", "lines", "marks")
+
+
+def build_pages_manifest(
+    *, pack_id, version, changelog, text_pack, edition, page_size, drawing, sources, parts, counts, surahs, reviews
+) -> dict:
+    """Format 5, kind `pages`, the only kind of its format (docs/CONTENT_PACKS.md, "Format version 5"):
+    the common keys of format 2, the base pack it is bound to, the drawing's edition, page size and
+    encoding, and `parts` in place of `files`."""
+    sources = [_source(s, "sources[%d]" % i) for i, s in enumerate(sources)]
+    if [s["role"] for s in sources] != ["pages", "page_lines"]:
+        raise PackError("manifest: the sources of a pages pack are not pages and page_lines, in that order")
+    text_pack = _ordered(text_pack, ("id", "surah_sha256"), "text_pack")
+    text_pack["surah_sha256"] = _surah_digests(text_pack["surah_sha256"], surahs)
+    return {
+        "format": "holyquran-pack",
+        "format_version": PAGES_FORMAT_VERSION,
+        "id": pack_id,
+        "kind": "pages",
+        "version": version,
+        "changelog": _ordered_list(changelog, _CHANGE_KEYS, "changelog"),
+        "riwaya": "hafs",
+        "text_pack": text_pack,
+        "edition": _ordered(edition, ("id", "pages", "lines"), "edition"),
+        "page_size": _ordered(page_size, ("width", "height"), "page_size"),
+        "drawing": _ordered(drawing, ("encoding", "version", "scale"), "drawing"),
+        "sources": sources,
+        "parts": _ordered_list(parts, _PART_KEYS, "parts"),
+        "counts": _ordered(counts, _PAGES_COUNT_KEYS, "counts"),
         "reviews": _ordered_list(reviews, _REVIEW_KEYS, "reviews"),
     }
 
