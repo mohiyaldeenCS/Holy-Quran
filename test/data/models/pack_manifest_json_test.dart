@@ -190,8 +190,8 @@ void main() {
       expect(parse(edited((json) => json.remove('format'))), unreadable);
     });
 
-    test('a version other than 1 to 4 is unsupported', () {
-      for (final version in [0, 5, 100, -1]) {
+    test('a version other than 1 to 5 is unsupported', () {
+      for (final version in [0, 6, 100, -1]) {
         expect(
           parse(edited((json) => json['format_version'] = version)),
           unsupported(version),
@@ -222,12 +222,12 @@ void main() {
       expect(
         parse(
           edited((json) {
-            json['format_version'] = 5;
+            json['format_version'] = 6;
             json['new_field'] = 1;
             json.remove('reviews');
           }),
         ),
-        unsupported(5),
+        unsupported(6),
       );
     });
   });
@@ -318,7 +318,7 @@ void main() {
   });
 
   test('kind must be known', () {
-    for (final kind in ['pages', 'Text', '']) {
+    for (final kind in ['audio', 'Text', '']) {
       expect(
         parse(edited((json) => json['kind'] = kind)),
         unreadableBecause('kind is not a known kind'),
@@ -359,7 +359,7 @@ void main() {
     });
 
     test('have a known role', () {
-      for (final role in ['Text', 'edition-map', 'editionMap', 'pages', '']) {
+      for (final role in ['Text', 'edition-map', 'editionMap', 'audio', '']) {
         expect(
           parse(edited((json) => json.at(['sources', 1])['role'] = role)),
           unreadableBecause('manifest.sources[1].role is not a known role'),

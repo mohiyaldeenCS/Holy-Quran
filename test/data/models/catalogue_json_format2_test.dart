@@ -180,9 +180,9 @@ void main() {
       expect(_rejected(json), contains('timing_pack'));
     });
 
-    test('a format version 3', () {
+    test('a format version 4', () {
       expect(
-        parseCatalogue(catalogueBytes(_format2()..['format_version'] = 3)),
+        parseCatalogue(catalogueBytes(_format2()..['format_version'] = 4)),
         isA<Failure<Catalogue>>().having(
           (f) => f.error,
           'error',

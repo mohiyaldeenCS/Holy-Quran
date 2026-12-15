@@ -24,6 +24,7 @@ void writePackFile(
   required void Function(Database db) fill,
   int applicationId = hqpkApplicationId,
   bool wal = false,
+  bool foreignKeys = true,
 }) {
   final db = sqlite3.open(file.path);
   try {
@@ -32,7 +33,7 @@ void writePackFile(
       ..execute('PRAGMA application_id = $applicationId')
       ..execute('PRAGMA user_version = $userVersion')
       ..execute('PRAGMA journal_mode = DELETE')
-      ..execute('PRAGMA foreign_keys = ON');
+      ..execute('PRAGMA foreign_keys = ${foreignKeys ? 'ON' : 'OFF'}');
     schema.forEach(db.execute);
     db.execute('BEGIN');
     fill(db);

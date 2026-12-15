@@ -1,4 +1,4 @@
-# Pack catalogue — formats 1 and 2
+# Pack catalogue — formats 1 to 3
 
 This file defines `catalogue.json`, the signed list of the content packs and
 recitations the app can download (D-109). A pack or recitation is added, updated or
@@ -6,8 +6,9 @@ withdrawn by publishing a new catalogue, never by an app release (`NF-19`). The 
 reads it in `lib/data/models/catalogue_json.dart`; the pipeline in `tools/packs/`
 writes it. Written in P1-13.
 
-Format 2 (W1d, D-221 (3)) adds word-timing packs; "Format 2" below says what changes,
-and everything else in this file holds for both formats. Nothing in this file is Quran
+Format 2 (W1d, D-221 (3)) adds word-timing packs; "Format 2" below says what changes.
+Format 3 (B0.3, D-264) adds the page-mode `pages` pack; "Format 3" below says what
+changes. Everything else in this file holds for all formats. Nothing in this file is Quran
 text, a tafsir, a reciter or a recitation. Every value shown below is a placeholder.
 
 ## Files and address
@@ -88,7 +89,7 @@ refused at every level, so a field is added only with a new format version.
 
 ### Top level
 
-- `format` is `holyquran-catalogue`. `format_version` is `1` or `2`; any other value
+- `format` is `holyquran-catalogue`. `format_version` is `1`, `2` or `3`; any other value
   makes the catalogue unsupported, and the app keeps the last one it accepted. A new
   format is published at a new address, so that apps already installed keep reading
   theirs: format 2 is Release `catalogue-2`, and `catalogue` stays at format 1. Since
@@ -102,7 +103,7 @@ refused at every level, so a field is added only with a new format version.
   (`^[a-z0-9][a-z0-9-]*$`): it becomes a directory name (D-107). Each id appears
   once: the catalogue offers one version of each pack.
 - `kind` is a pack kind of `docs/CONTENT_PACKS.md`: `text`, `tafsir` or
-  `recitation`; `timing` too in format 2. `version` is the manifest's integer, at
+  `recitation`; `timing` too in format 2, and `pages` in format 3. `version` is the manifest's integer, at
   least 1.
 - `manifest` is where `manifest.json` is, with its size and lowercase hex SHA-256.
   The installer refuses a manifest that differs from them (P1-07); the manifest holds
@@ -188,6 +189,50 @@ Format 2 is format 1 with these changes, and no other.
   install changes nothing.
 
 A format 1 catalogue reads as before.
+
+## Format 3
+
+Format 3 is format 2 with this change, and no other (D-264).
+
+```json
+{
+  "format": "holyquran-catalogue",
+  "format_version": 3,
+  "packs": [
+    {"id": "pages-kfgqpc-1441", "kind": "pages", "version": 1, "...": "as any pack",
+     "files": [
+       {"name": "pages-01.sqlite", "url": "...", "bytes": 1, "sha256": "<hex>"},
+       {"name": "pages-30.sqlite", "url": "...", "bytes": 1, "sha256": "<hex>"}
+     ]}
+  ]
+}
+```
+
+- `packs[].kind` may be `pages` (`docs/CONTENT_PACKS.md`, "Format version 5"). In formats
+  1 and 2 it may not. Recitations are as in format 2, `timing_pack` included.
+- A `pages` pack's `files` are its thirty parts, `pages-01.sqlite` to `pages-30.sqlite`,
+  in the manifest's order; the manifest's `parts` repeats their sizes and hashes.
+- A format 3 catalogue is published at its own address, `catalogue-3`, so that apps that
+  read formats 1 and 2 keep their own; the app's address moves to it when the first
+  `pages` pack is published (`lib/config/catalogue_config.dart`).
+- **In the app** a pages pack is one resource, installed whole:
+  - The size shown before the download is what is still to fetch: the sum of the parts
+    whose SHA-256 and size no installed version of the pack already lists. An update
+    copies such a part from the installed version, checks it again, and does not fetch
+    it.
+  - Parts are fetched in order, 01 to 30. A whole part (size and SHA-256) is kept across
+    an interruption, so a resumed install fetches only the rest; a part that fails its
+    hash is fetched again alone (`OF-05`); a part cut off is fetched again from its
+    start.
+  - Wi-Fi only governs it: the request carries the user's setting (D-248), as for text
+    and tafsir packs, not the exemption of the recitation and timing packs.
+  - Activation is atomic after the last part verifies; the version before is kept as the
+    rollback copy, and the storage the resource manager reports counts it
+    (`InstalledPack.keptBytes`, `OF-03`).
+  - The pack is used for page mode only while the installed text pack's `id` and 114
+    digests equal its manifest's `text_pack`; otherwise page mode does not offer it.
+
+A format 1 or 2 catalogue reads as before.
 
 ## Joining with the installed packs
 
