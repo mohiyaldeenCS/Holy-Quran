@@ -63,8 +63,10 @@ const _prd = 'PRD §11';
 
 /// The budgets the harness measures (`docs/ARCHITECTURE.md`, "Budgets"), on
 /// the two reference devices of Phase 0. `NF-04` and `NF-09` play a synthetic
-/// tone through the real engine, not a recitation; `NF-02`'s page turning is
-/// not measured (D-157).
+/// tone through the real engine, not a recitation. `NF-02`'s page turning is
+/// measured over a synthetic pages pack, whose drawings are lighter than a real
+/// page's (D-157 reads it as not measured; the real pack's figures stay a
+/// pending human check).
 const List<PerfCheck> perfChecks = [
   PerfCheck(
     id: 'NF-01',
@@ -127,6 +129,54 @@ const List<PerfCheck> perfChecks = [
     measures:
         'The distance the list moved, over the distance 1500 px/s asks for. '
         'Below the limit the longest surah is too short for the span.',
+  ),
+  PerfCheck(
+    id: 'NF-02',
+    scenario: 'page_turn',
+    metric: 'framesPerSecond',
+    comparison: Comparison.atLeast,
+    limit: 59,
+    unit: 'fps',
+    minSamples: 3,
+    source:
+        '$_prd, NF-02: 60 frames per second; one frame per second of '
+        'tolerance covers the rounding of a rate counted from vsync times '
+        '(D-157)',
+    measures:
+        'Frames per second over the frames drawn while the page reader turns '
+        'pages, the idle time between two turns left out: 20 pages forward '
+        'and 20 back by swipe, in right-to-left order, over the synthetic '
+        'pages pack.',
+  ),
+  PerfCheck(
+    id: 'NF-02',
+    scenario: 'page_turn',
+    metric: 'over32MsShare',
+    comparison: Comparison.atMost,
+    limit: 0.01,
+    unit: 'of frames',
+    minSamples: 3,
+    source: '$_prd, NF-02: 99% of frames under 32 ms',
+    measures:
+        'The share of frames whose total (vsync to raster end) is over 32 ms, '
+        'over the same turns: at most 1% means 99% are not over.',
+  ),
+  PerfCheck(
+    id: 'NF-02',
+    scenario: 'page_turn',
+    metric: 'turnedShare',
+    comparison: Comparison.atLeast,
+    limit: 1,
+    everyRun: true,
+    unit: 'of the turns',
+    minSamples: 3,
+    source:
+        'NF-02, harness validity: frames are only those of page turning if '
+        'every swipe turned the page it was meant to',
+    measures:
+        'The swipes after which the reader shows the page the swipe asks for '
+        '(the next, or the one before), over all of them. Below 1 a swipe '
+        'did not turn, or turned the wrong way.',
   ),
   PerfCheck(
     id: 'NF-03',

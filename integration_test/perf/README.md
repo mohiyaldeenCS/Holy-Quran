@@ -11,13 +11,14 @@
 > erases the pushed test pack too.
 
 Measures the budgets of PRD §11 that a text-only build can reach: `NF-01` cold start
-to the last reading position (2 s), `NF-02` scroll (60 fps, 99% of frames under
-32 ms), `NF-03` offline search (300 ms) and `NF-05` the word and ayah sheets (200 ms).
+to the last reading position (2 s), `NF-02` scroll and page turning (60 fps, 99% of
+frames under 32 ms), `NF-03` offline search (300 ms) and `NF-05` the word and ayah sheets (200 ms).
 `NF-04` (audio start) and `NF-09` (60 minutes of playback with the screen locked) play
 a synthetic tone through the real engine and are protocol "Audio" below. `NF-06` and
 `NF-07` are not timings; the harness does not measure them. `NF-02` also names page turning
-(«التقليب»); only the scroll of surah mode is measured, so turning pages stays a
-pending human check of M1.11.
+(«التقليب»): the page reader is turned over a synthetic pages pack (below), whose
+drawings are far lighter than a real page's, so the figures on the real pages pack stay
+a pending human check of M1.11.
 
 It runs the app's own start-up (`buildDependencies`, `AppStart`, the real screens)
 over a synthetic pack of the real pack's shape (114 surahs, the long surah of 286
@@ -45,7 +46,20 @@ ayat, 604 pages), never Quran text. Every scenario prints its numbers as
   longest surah scrolls at 1500 px/s for 10 s, three scrolls in one process. The
   budget's "99% of frames under 32 ms" is judged as the share of frames over 32 ms
   being at most 1%. If the list stops early, `travelledShare` falls below 0.95 and the
-  check is missed. Page turning («التقليب») is not measured.
+  check is missed.
+* `page_turn` opens the page reader on its own screen over the synthetic pages pack of
+  the page-reader tests (the app's start-up does not provide a pages pack), at page 100,
+  and turns 20 pages forward and 20 back by swipe in a right-to-left reader's order
+  (a swipe from left to right shows the next page), each given half a second to end.
+  It records the engine's frame timings, three runs in one process. The rate is counted
+  over the frames drawn while a page turned, the idle half-second between two turns left
+  out, and the same two limits as the scroll hold (59 fps, at most 1% of frames over
+  32 ms). `turnedShare` is the share of swipes after which the reader showed the page
+  the swipe asked for; every run must reach 1. **The drawings of that pack are four
+  made-up shapes in turn, with far fewer paths than a real page**: the figure covers the
+  deck, the picture cache and the decoding, not the cost of the real pages, which stays
+  a pending human check on the two reference devices once the real pages pack is
+  installed.
 * `search` is the first query of a screen (the index is built when the screen opens;
   that time is `screenReadyMs`); `search_warm` is the second.
 * `word_sheet` and `ayah_sheet` are the median of ten openings, from the tap to the
@@ -58,7 +72,7 @@ ayat, 604 pages), never Quran text. Every scenario prints its numbers as
 * The verdict of a check is on the median of its runs, with the worst run beside it,
   except `travelledShare`, where every run must hold: one stopped scroll is a bad
   run. It is `MET` only from the protocol's counts: ten cold starts, five searches,
-  three scrolls and ten openings of each sheet, not counting the run that built the
+  three scrolls, three runs of page turning and ten openings of each sheet, not counting the run that built the
   pack. With fewer the verdict is `INCOMPLETE` (a figure over the limit is still
   `MISSED`).
 * A run that ends in an error publishes a failed result, which is a miss of every
@@ -91,6 +105,7 @@ low-power mode is on; whether the phone was warm from other use; the commit
    ```
    flutter drive --profile -d <id> --dart-define=PERF_DEVICE="<name>" --driver=test_driver/perf_driver.dart --target=integration_test/perf/cold_start_test.dart
    flutter drive --profile -d <id> --dart-define=PERF_DEVICE="<name>" --driver=test_driver/perf_driver.dart --target=integration_test/perf/scroll_test.dart
+   flutter drive --profile -d <id> --dart-define=PERF_DEVICE="<name>" --driver=test_driver/perf_driver.dart --target=integration_test/perf/page_turn_test.dart
    flutter drive --profile -d <id> --dart-define=PERF_DEVICE="<name>" --driver=test_driver/perf_driver.dart --target=integration_test/perf/search_test.dart
    flutter drive --profile -d <id> --dart-define=PERF_DEVICE="<name>" --driver=test_driver/perf_driver.dart --target=integration_test/perf/sheets_test.dart
    ```
@@ -104,8 +119,8 @@ low-power mode is on; whether the phone was warm from other use; the commit
      listed as running.
    * Search: run its command **five times** (five searches), each in a new process,
      because the first query of a process builds the index.
-   * Scroll and sheets: once each (three scrolls and ten openings of each sheet in
-     the process).
+   * Scroll, page turning and sheets: once each (three scrolls, three runs of page
+     turning and ten openings of each sheet in the process).
    * Do not uninstall the app or clear its data between runs: the pack lives in its
      storage, and a run after a clean-up builds it again and is left out.
 5. Each run writes `build/perf/<scenario>-<time>.log`. Use a clean `build/perf/` for
