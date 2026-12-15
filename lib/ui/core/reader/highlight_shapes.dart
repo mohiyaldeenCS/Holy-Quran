@@ -11,8 +11,16 @@ import 'reader_style.dart';
 import 'surah_layout.dart';
 
 /// Which highlight a [HighlightShape] belongs to, in the order they are
-/// painted: the word over the ayah it is in.
-enum HighlightKind { recitedAyah, selectedAyah, searchMatch, spokenWord }
+/// painted: the word over the ayah it is in. [recitedLine] is the recited
+/// ayah's line, which a page paints on its own, over a selection; the surah
+/// reader marks its recited ayah with a filled marker instead.
+enum HighlightKind {
+  recitedAyah,
+  selectedAyah,
+  recitedLine,
+  searchMatch,
+  spokenWord,
+}
 
 /// One rect of a highlight, in block coordinates: an ayah and a range of
 /// spoken words have one for each line they cover, a word one.

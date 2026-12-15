@@ -224,6 +224,11 @@ void main() {
         order.indexWhere((p) => p is PageRecitationPainter),
         lessThan(selection),
       );
+      // The recitation line is over the selection, which is opaque, and under
+      // the page (D-277).
+      final line = order.indexWhere((p) => p is PageRecitationLinePainter);
+      expect(line, greaterThan(selection));
+      expect(line, lessThan(order.indexWhere((p) => p is PagePainter)));
     });
 
     testWidgets('follows the page when it is magnified', (tester) async {

@@ -20,7 +20,8 @@ const double _frame = 1.5;
 /// Paints [shapes] behind the glyphs of a block, in the theme's tokens. Each
 /// state has a line or a shape besides its colour (`AX-05`): the selected
 /// ayah a thin frame, the spoken word and a search match an underline. The
-/// recited ayah's own cue, its filled marker, is drawn by the block.
+/// recited ayah's own cue is its filled marker, drawn by the block, or on a
+/// page its line ([HighlightKind.recitedLine]).
 final class HighlightPainter extends CustomPainter {
   const HighlightPainter(this.shapes, this.colors);
 
@@ -52,6 +53,20 @@ final class HighlightPainter extends CustomPainter {
             outer.deflate(_frame),
             Paint()..color = colors.selectionLine,
           );
+      case HighlightKind.recitedLine:
+        canvas
+          ..save()
+          ..clipRRect(_rounded(rect, AppRadius.radiusSm))
+          ..drawRect(
+            Rect.fromLTRB(
+              rect.left,
+              rect.bottom - _underline,
+              rect.right,
+              rect.bottom,
+            ),
+            Paint()..color = colors.highlightWordLine,
+          )
+          ..restore();
       case HighlightKind.searchMatch:
         _underlined(canvas, rect, colors.searchMatch, colors.info);
       case HighlightKind.spokenWord:
