@@ -58,6 +58,10 @@ void main() {
           path: path,
           builder: (context, state) {
             went.add(state.uri.path);
+            // A going to the tab itself says that it wants the surah reader.
+            if (state.uri.path == Routes.mushaf) {
+              expect(state.extra, Routes.surahReaderExtra);
+            }
             return const SizedBox();
           },
         ),

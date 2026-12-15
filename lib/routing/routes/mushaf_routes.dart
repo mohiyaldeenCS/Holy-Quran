@@ -103,10 +103,14 @@ FeatureRoutes mushafRoutesFor(({String id, int version})? basePack) =>
     );
 
 // The mushaf tab opens in the mode chosen last (`RD-04`): in page mode, at the
-// page of the last position. The redirect runs for every location under the
-// tab too; only the tab's own is changed.
+// page of the last position, unless the going asks for the surah reader. The
+// redirect runs for every location under the tab too; only the tab's own is
+// changed.
 String? _openInChosenMode(BuildContext context, GoRouterState state) {
-  if (state.uri.path != Routes.mushaf) return null;
+  if (state.uri.path != Routes.mushaf ||
+      state.extra == Routes.surahReaderExtra) {
+    return null;
+  }
   if (context.read<AppSettingsRepository?>()?.readerMode != ReaderMode.page) {
     return null;
   }

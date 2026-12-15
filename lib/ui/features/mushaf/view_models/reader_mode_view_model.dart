@@ -16,7 +16,7 @@ final class ReaderModeViewModel {
   ReaderMode get opensIn => _settings?.readerMode ?? ReaderMode.surah;
 
   /// Remembers [mode] as the one chosen last. A write that fails leaves the
-  /// choice made for this session only.
+  /// mode as it was.
   Future<void> remember(ReaderMode mode) async {
     await _settings?.setReaderMode(mode);
   }

@@ -108,6 +108,22 @@ void main() {
       expect(router.state.uri.path, Routes.mushafPage(1));
     });
 
+    testWidgets('opens the surah reader in page mode when asked to', (
+      tester,
+    ) async {
+      final router = await _start(
+        tester,
+        mode: ReaderMode.page,
+        last: _at(2, 3),
+      );
+
+      router.go(Routes.mushaf, extra: Routes.surahReaderExtra);
+      await tester.pumpAndSettle();
+
+      expect(router.state.uri.path, Routes.mushaf);
+      expect(find.byType(MushafScreen), findsOneWidget);
+    });
+
     testWidgets('leaves the locations under it alone, in page mode too', (
       tester,
     ) async {

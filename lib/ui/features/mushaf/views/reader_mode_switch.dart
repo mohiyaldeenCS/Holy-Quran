@@ -25,23 +25,26 @@ class ReaderModeSwitch extends StatelessWidget {
   /// The ayah to keep in view; null when the reader does not know one.
   final QuranAddress? ayah;
 
-  void _choose(BuildContext context, ReaderMode chosen) {
-    if (chosen == mode) return;
-    final router = GoRouter.maybeOf(context);
-    unawaited(context.read<ReaderModeViewModel?>()?.remember(chosen));
-    router?.go(_locationOf(chosen));
-  }
-
   // The reader in [chosen] that keeps [ayah] in view: the page holding it in
   // page mode, the surah reader at it in surah mode. Without an ayah, page mode
   // opens at the first page and surah mode at the tab's reader, which opens at
   // the last position.
-  String _locationOf(ReaderMode chosen) => switch ((chosen, ayah)) {
-    (ReaderMode.page, final ayah?) => Routes.mushafPageOf(ayah),
-    (ReaderMode.page, null) => Routes.mushafPage(1),
-    (ReaderMode.surah, final ayah?) => Routes.mushafRead(ayah),
-    (ReaderMode.surah, null) => Routes.mushaf,
-  };
+  void _choose(BuildContext context, ReaderMode chosen) {
+    if (chosen == mode) return;
+    final router = GoRouter.maybeOf(context);
+    unawaited(context.read<ReaderModeViewModel?>()?.remember(chosen));
+    final ayah = this.ayah;
+    switch (chosen) {
+      case ReaderMode.page:
+        router?.go(
+          ayah == null ? Routes.mushafPage(1) : Routes.mushafPageOf(ayah),
+        );
+      case ReaderMode.surah when ayah != null:
+        router?.go(Routes.mushafRead(ayah));
+      case ReaderMode.surah:
+        router?.go(Routes.mushaf, extra: Routes.surahReaderExtra);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -59,9 +62,10 @@ class ReaderModeSwitch extends StatelessWidget {
 }
 
 /// Declines page mode where its pack is missing: surah mode is remembered and
-/// the tab's reader opens, at the position the surah reader kept (`RD-12`).
+/// the tab's reader opens, at the position the surah reader kept (`RD-12`),
+/// whether or not the choice could be stored.
 Future<void> returnToSurahMode(BuildContext context) async {
   final router = GoRouter.maybeOf(context);
   await context.read<ReaderModeViewModel?>()?.remember(ReaderMode.surah);
-  router?.go(Routes.mushaf);
+  router?.go(Routes.mushaf, extra: Routes.surahReaderExtra);
 }

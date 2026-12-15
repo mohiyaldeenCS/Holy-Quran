@@ -95,6 +95,7 @@ void main() {
           path: Routes.mushaf,
           builder: (context, state) {
             went.add(state.uri.path);
+            expect(state.extra, Routes.surahReaderExtra);
             return const SizedBox();
           },
         ),
