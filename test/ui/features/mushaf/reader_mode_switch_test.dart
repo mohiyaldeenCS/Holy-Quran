@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
@@ -72,7 +73,7 @@ void main() {
     late FakeAppSettingsRepository settings;
     late List<String> went;
 
-    Future<MushafViewModelHandle> open(
+    Future<MushafViewModel> open(
       WidgetTester tester, {
       QuranAddress? address,
     }) async {
@@ -94,7 +95,7 @@ void main() {
       addTearDown(router.dispose);
       await tester.pumpWidget(readerRouterApp(router));
       await tester.pumpAndSettle();
-      return MushafViewModelHandle(model);
+      return model;
     }
 
     testWidgets('names both modes, surah mode selected, under the bar', (
@@ -110,10 +111,20 @@ void main() {
       expect(tester.getSize(find.byType(ModeChips)).height, 48);
     });
 
+    testWidgets('is a radio group named «وضع العرض», surah mode checked', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await open(tester);
+
+      expectModeRadios(tester, checked: ReaderMode.surah);
+      handle.dispose();
+    });
+
     testWidgets('page mode opens the page of the first visible ayah and is '
         'remembered', (tester) async {
-      final handle = await open(tester, address: _at(2, 1));
-      final first = handle.model.position!.address;
+      final model = await open(tester, address: _at(2, 1));
+      final first = model.position!.address;
 
       await tester.tap(chip(_l10n.displayModePage));
       await tester.pumpAndSettle();
@@ -123,8 +134,8 @@ void main() {
     });
 
     testWidgets('a selected ayah is the one kept', (tester) async {
-      final handle = await open(tester, address: _at(2, 1));
-      handle.model.select(_at(2, 3));
+      final model = await open(tester, address: _at(2, 1));
+      model.select(_at(2, 3));
       await tester.pump();
 
       await tester.tap(chip(_l10n.displayModePage));
@@ -146,9 +157,9 @@ void main() {
     testWidgets('is part of the interface that distraction-free mode hides', (
       tester,
     ) async {
-      final handle = await open(tester);
+      final model = await open(tester);
 
-      handle.model.setDistractionFree(true);
+      model.setDistractionFree(true);
       await tester.pumpAndSettle();
 
       expect(find.byType(ModeChips), findsNothing);
@@ -206,6 +217,16 @@ void main() {
       await loaded(tester, model);
       return model;
     }
+
+    testWidgets('is a radio group named «وضع العرض», page mode checked', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await open(tester);
+
+      expectModeRadios(tester, checked: ReaderMode.page);
+      handle.dispose();
+    });
 
     testWidgets('page mode is the one selected, and surah mode opens at the '
         "page's first ayah, remembered", (tester) async {
@@ -274,9 +295,30 @@ void main() {
   });
 }
 
-/// The surah reader's view model, to read the first visible ayah from.
-final class MushafViewModelHandle {
-  const MushafViewModelHandle(this.model);
-
-  final MushafViewModel model;
+// The chips as a screen reader meets them: a radio group named for the mode
+// choice, each mode a radio with its checked state.
+void expectModeRadios(WidgetTester tester, {required ReaderMode checked}) {
+  final group = tester.getSemantics(find.byType(ModeChips));
+  expect(group.label, _l10n.readerModeGroup);
+  expect(group.role, SemanticsRole.radioGroup);
+  for (final (index, label) in [
+    _l10n.displayModeSurah,
+    _l10n.displayModePage,
+  ].indexed) {
+    expect(
+      tester.getSemantics(
+        find.descendant(of: find.byType(ModeChips), matching: find.text(label)),
+      ),
+      matchesSemantics(
+        label: label,
+        hasCheckedState: true,
+        isChecked: index == checked.index,
+        isInMutuallyExclusiveGroup: true,
+        isFocusable: true,
+        hasTapAction: true,
+        hasFocusAction: true,
+      ),
+      reason: label,
+    );
+  }
 }

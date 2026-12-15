@@ -3,17 +3,14 @@ import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/domain/models/reader_mode.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 
-/// The reader's mode choice (`RD-04`): which mode the reader opens in, kept
-/// in the reading settings.
+/// The reader's mode choice (`RD-04`): the mode chosen last, kept in the
+/// reading settings; the tab's redirect reads it back.
 final class ReaderModeViewModel {
   /// [settings] is null where the app keeps none: a choice is then not
   /// remembered.
   const ReaderModeViewModel(this._settings);
 
   final AppSettingsRepository? _settings;
-
-  /// The mode the reader opens in.
-  ReaderMode get opensIn => _settings?.readerMode ?? ReaderMode.surah;
 
   /// Remembers [mode] as the one chosen last. A write that fails leaves the
   /// mode as it was.
