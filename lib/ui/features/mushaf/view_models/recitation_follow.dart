@@ -34,27 +34,23 @@ final class FollowRequest {
 /// scrolled away from stays away. Until the new plan reaches its first ayah
 /// none is recited. A reader opened while a recitation is already running
 /// does not follow it: it opened on its own position, and [showReturn]
-/// offers the way to the recitation. The page reader asks to [followRunning]
-/// instead: it opens on the recitation and follows it (`SY-03`). A scroll the
-/// user makes ([userScrolled]) stops following until [resume]. In stand mode
-/// the reader follows whatever the user does (`SY-05`).
+/// offers the way to the recitation. A scroll the user makes
+/// ([userScrolled]) stops following until [resume]. In stand mode the reader
+/// follows whatever the user does (`SY-05`).
 ///
 /// It also gives the floating player bar what it draws (Screens board): the
 /// address of the segment being heard, its reciter, and the actions on the
 /// player.
 final class RecitationFollow extends ChangeNotifier {
-  RecitationFollow(
-    this._player, {
-    SpokenRangeRepository? spokenRange,
-    bool followRunning = false,
-  }) : spokenRange = spokenRange ?? const _NothingSpoken() {
+  RecitationFollow(this._player, {SpokenRangeRepository? spokenRange})
+    : spokenRange = spokenRange ?? const _NothingSpoken() {
     final player = _player;
     if (player == null) return;
     final state = player.state;
     _plan = state.plan;
     _recited = _heard(state, ayahOnly: true);
     _heardNow = _heard(state);
-    _following = followRunning || !_running(state);
+    _following = !_running(state);
     _playing = state.playing;
     player.addListener(_onPlayer);
   }

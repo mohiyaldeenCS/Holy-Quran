@@ -277,18 +277,53 @@ void main() {
     });
   });
 
-  group('opening during a recitation (SY-03)', () {
-    testWidgets('opens on the recited ayah\'s page and follows from there', (
-      tester,
-    ) async {
+  group('opening during a recitation (SY-03, D-275)', () {
+    testWidgets('opening on another page than the recited one offers the way '
+        'back and does not move', (tester) async {
       player.reach(plan, ayahSegment(1, 4));
 
       await open(tester);
+
+      expect(model.page, 5);
+      expect(deckPage(tester), 4.0);
+      expect(returnButton(), findsOneWidget);
+      expect(recited(tester).boxes, isEmpty);
+
+      await reach(tester, 2);
+      expect(model.page, 5);
+      expect(returnButton(), findsOneWidget);
+    });
+
+    testWidgets('the way back goes to the recited page and follows again', (
+      tester,
+    ) async {
+      player.reach(plan, ayahSegment(1, 4));
+      await open(tester);
+
+      await tester.tap(returnButton());
+      await tester.pumpAndSettle();
 
       expect(model.page, 6);
       expect(deckPage(tester), 5.0);
       expect(returnButton(), findsNothing);
       expect(recited(tester).boxes, [firstAyahBox]);
+    });
+
+    testWidgets('opening on the recited page follows from there', (
+      tester,
+    ) async {
+      player.reach(plan, ayahSegment(1, 2));
+
+      await open(tester);
+
+      expect(model.page, 5);
+      expect(returnButton(), findsNothing);
+
+      await reach(tester, 4);
+
+      expect(model.page, 6);
+      expect(deckPage(tester), 5.0);
+      expect(returnButton(), findsNothing);
     });
   });
 }

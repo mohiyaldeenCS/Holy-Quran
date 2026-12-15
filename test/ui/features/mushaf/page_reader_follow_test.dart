@@ -270,41 +270,122 @@ void main() {
     });
   });
 
-  group('opening during a recitation (SY-03)', () {
-    test(
-      'opens on the recited ayah\'s page, whatever it was asked for',
-      () async {
-        await reach(3);
+  group('opening during a recitation (SY-03, D-275)', () {
+    test('opens on the page asked for and offers the way back when the '
+        'recited ayah is on another', () async {
+      await reach(3);
 
-        await open();
-
-        expect(model.page, 6);
-        expect(model.follow.following, isTrue);
-        expect(model.showReturn, isFalse);
-      },
-    );
-
-    test('opens on the page of a basmala that comes before the ayah', () async {
-      player.reach(plan, basmalaSegment(1));
-
-      await open(page: 1);
+      await open();
 
       expect(model.page, 5);
+      expect(model.follow.following, isFalse);
+      expect(model.showReturn, isTrue);
+      expect(model.recitedAyah, _ayah(3));
     });
 
-    test('keeps following the recitation from there', () async {
+    test('does not move when the recitation goes on elsewhere', () async {
       await reach(3);
       await open();
 
       await reach(4);
 
+      expect(model.page, 5);
+      expect(model.showReturn, isTrue);
+    });
+
+    test(
+      'the way back goes to the recited ayah\'s page and follows again',
+      () async {
+        await reach(3);
+        await open();
+
+        model.follow.resume();
+        await _settle();
+
+        expect(model.page, 6);
+        expect(model.showReturn, isFalse);
+
+        await reach(4);
+
+        expect(model.page, 9);
+      },
+    );
+
+    test('opens on the recited page and follows from there', () async {
+      await reach(1);
+
+      await open();
+
+      expect(model.page, 5);
+      expect(model.follow.following, isTrue);
+      expect(model.showReturn, isFalse);
+
+      await reach(3);
+
+      expect(model.page, 6);
+    });
+
+    test('follows from a page it was asked for by address, when the recited '
+        'ayah is on it', () async {
+      await reach(3);
+      model = PageReaderViewModel(
+        pages: pack,
+        player: player,
+        address: _ayah(3),
+      );
+      addTearDown(model.dispose);
+      await model.open();
+      await _settle();
+
+      expect(model.page, 6);
+      expect(model.follow.following, isTrue);
+      expect(model.showReturn, isFalse);
+    });
+
+    test('opens at the address asked for, and not the recited page, when '
+        'they differ', () async {
+      await reach(3);
+      model = PageReaderViewModel(
+        pages: pack,
+        player: player,
+        address: _ayah(4),
+      );
+      addTearDown(model.dispose);
+      await model.open();
+      await _settle();
+
       expect(model.page, 9);
+      expect(model.showReturn, isTrue);
+    });
+
+    test('a basmala that comes before an ayah on the page is followed from '
+        'there', () async {
+      player.reach(plan, basmalaSegment(1));
+
+      await open();
+
+      expect(model.page, 5);
+      expect(model.follow.following, isTrue);
+
+      await reach(3);
+
+      expect(model.page, 6);
+    });
+
+    test('a basmala before an ayah on another page is not followed', () async {
+      player.reach(plan, basmalaSegment(1));
+
+      await open(page: 7);
+
+      expect(model.page, 7);
+      expect(model.follow.following, isFalse);
     });
 
     test('opens on the page asked for when nothing is recited', () async {
       await open(page: 7);
 
       expect(model.page, 7);
+      expect(model.showReturn, isFalse);
     });
 
     test('opens at the address asked for when nothing is recited', () async {
