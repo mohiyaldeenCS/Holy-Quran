@@ -123,7 +123,8 @@ class ReaderPlayerBar extends StatelessWidget {
             size: _nextSize,
             iconSize: AppSizes.iconSize,
           ),
-          if (onStandMode != null)
+          if (onStandMode != null) ...[
+            const SizedBox(width: AppSpacing.space3 - 2 * _nextBleed),
             PlayerButton(
               icon: IconName.mushaf,
               label: l10n.standMode,
@@ -131,6 +132,7 @@ class ReaderPlayerBar extends StatelessWidget {
               size: _nextSize,
               iconSize: AppSizes.iconSize,
             ),
+          ],
         ],
       ),
     );

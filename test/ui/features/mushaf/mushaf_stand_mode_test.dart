@@ -10,6 +10,7 @@ import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/ui/core/reader/gesture_target.dart';
 import 'package:holyquran/ui/core/reader/reader_block.dart';
 import 'package:holyquran/ui/core/reader/target_geometry.dart';
+import 'package:holyquran/ui/core/shell_chrome.dart';
 import 'package:holyquran/ui/core/widgets/ayah_toolbar.dart';
 import 'package:holyquran/ui/core/widgets/icon_paths.g.dart';
 import 'package:holyquran/ui/core/widgets/mini_player.dart';
@@ -232,6 +233,153 @@ void main() {
     });
   });
 
+  group('the app in the background (D-267)', () {
+    late ShellChrome chrome;
+
+    setUp(() {
+      chrome = ShellChrome();
+      addTearDown(chrome.dispose);
+    });
+
+    Future<void> pumpWithChrome(WidgetTester tester) async {
+      setReaderView(tester);
+      build();
+      await tester.pumpWidget(readerApp(viewModel, chrome: chrome));
+      await tester.pumpAndSettle();
+      await enterStand(tester);
+      expect(keepAwake.standActive, isTrue);
+      expect(chrome.tabBarVisible, isFalse);
+    }
+
+    Future<void> lifecycle(
+      WidgetTester tester,
+      List<AppLifecycleState> states,
+    ) async {
+      for (final state in states) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+    }
+
+    for (final (name, states) in [
+      (
+        'paused',
+        [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+        ],
+      ),
+      ('hidden', [AppLifecycleState.inactive, AppLifecycleState.hidden]),
+    ]) {
+      testWidgets('$name keeps stand mode and only releases the claim', (
+        tester,
+      ) async {
+        await pumpWithChrome(tester);
+
+        await lifecycle(tester, states);
+
+        expect(viewModel.standMode, isTrue);
+        expect(keepAwake.standActive, isFalse);
+        expect(chrome.tabBarVisible, isTrue);
+
+        await lifecycle(tester, [
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]);
+
+        expect(viewModel.standMode, isTrue);
+        expect(keepAwake.standActive, isTrue);
+        expect(chrome.tabBarVisible, isFalse);
+        expect(find.byType(PositionBar), findsNothing);
+        expect(find.byType(ReaderPlayerBar), findsNothing);
+      });
+    }
+
+    testWidgets('inactive changes nothing', (tester) async {
+      await pumpWithChrome(tester);
+
+      await lifecycle(tester, [AppLifecycleState.inactive]);
+
+      expect(viewModel.standMode, isTrue);
+      expect(keepAwake.standActive, isTrue);
+      expect(chrome.tabBarVisible, isFalse);
+      expect(find.byType(PositionBar), findsNothing);
+    });
+
+    testWidgets('a recitation stopped meanwhile ends it', (tester) async {
+      await pumpWithChrome(tester);
+      await lifecycle(tester, [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]);
+
+      await player.stop();
+      await tester.pumpAndSettle();
+
+      expect(viewModel.standMode, isFalse);
+      expect(keepAwake.standActive, isFalse);
+
+      await lifecycle(tester, [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]);
+
+      expect(viewModel.standMode, isFalse);
+      expect(keepAwake.standActive, isFalse);
+      expect(chrome.tabBarVisible, isTrue);
+      expect(find.byType(PositionBar), findsOneWidget);
+    });
+
+    testWidgets('a route covering the reader meanwhile ends it on return', (
+      tester,
+    ) async {
+      setReaderView(tester);
+      build();
+      await tester.pumpWidget(
+        goldenApp(ReadingTheme.paper, const Text('home')),
+      );
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      unawaited(
+        navigator.push(
+          MaterialPageRoute<void>(
+            builder: (_) => SizedBox.fromSize(
+              size: const Size(readerWidth, readerHeight),
+              child: MushafScreen(viewModel: viewModel),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await enterStand(tester);
+      await lifecycle(tester, [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]);
+      expect(viewModel.standMode, isTrue);
+
+      unawaited(
+        navigator.push(
+          MaterialPageRoute<void>(builder: (_) => const Text('covering')),
+        ),
+      );
+      // Frames are off in the background: the route change is read on the
+      // first frame after the app returns.
+      await lifecycle(tester, [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]);
+
+      expect(viewModel.standMode, isFalse);
+      expect(keepAwake.standActive, isFalse);
+    });
+  });
+
   group('Android back', () {
     testWidgets('leaves stand mode first and the reader on the second', (
       tester,
@@ -332,7 +480,7 @@ void main() {
       expect(viewModel.selectedAyah, isNull);
     });
 
-    test('leaving the reader ends it and releases the claim', () async {
+    test('leaving the reader only releases the claim', () async {
       build();
       await viewModel.open.execute();
       viewModel.setStandMode(true);
@@ -340,8 +488,11 @@ void main() {
 
       await viewModel.leave();
 
-      expect(viewModel.standMode, isFalse);
+      expect(viewModel.standMode, isTrue);
       expect(keepAwake.standActive, isFalse);
+
+      await viewModel.open.execute();
+      expect(keepAwake.standActive, isTrue);
     });
 
     test('a recitation that stops ends it, one that pauses does not', () async {

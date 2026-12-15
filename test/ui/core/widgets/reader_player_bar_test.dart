@@ -257,7 +257,8 @@ void main() {
       // Right to left: the stand button is the last, at the left edge.
       expect(stand.size, const Size.square(44));
       expect(stand.left - bar.left, 14);
-      expect(stand.right, lessThanOrEqualTo(next.left));
+      // The board's `gap: 12px` between the faces (Screens.dc.html:88).
+      expect(next.left - stand.right, AppSpacing.space3);
       expect(tester.getSize(_button(IconName.mushaf)), const Size.square(48));
       final glyph = tester.widget<Icon>(
         find.descendant(

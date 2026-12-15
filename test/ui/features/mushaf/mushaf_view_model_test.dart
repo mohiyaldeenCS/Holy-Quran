@@ -305,6 +305,7 @@ void main() {
       viewModel.setStandMode(true);
       await settle();
       expect(keepAwake.standActive, isFalse);
+      await viewModel.leave();
 
       text.failure = null;
       await viewModel.open.execute();

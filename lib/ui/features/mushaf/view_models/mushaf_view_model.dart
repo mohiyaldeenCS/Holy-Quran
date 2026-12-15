@@ -212,7 +212,10 @@ final class MushafViewModel extends ChangeNotifier {
   bool get standMode => _standMode;
 
   /// Enters or leaves stand mode; it ends by itself when the recitation
-  /// stops and when the reader is left (D-243 (3)).
+  /// stops, also while the app is in the background. [leave] only releases
+  /// the keep-awake claim, so a reader sent to the background stays on its
+  /// stand and takes the claim again when it opens; the screen ends stand mode
+  /// when navigation stops showing the reader (D-267).
   void setStandMode(bool value) {
     if (value == _standMode) return;
     _standMode = value;
@@ -466,7 +469,7 @@ final class MushafViewModel extends ChangeNotifier {
     _leaves++;
     _shown = false;
     _keepAwake.shown(false);
-    setStandMode(false);
+    _syncStand();
     if (!_moved) return;
     _moved = false;
     await _save();
