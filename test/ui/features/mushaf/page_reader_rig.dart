@@ -14,6 +14,8 @@ import 'package:holyquran/domain/models/pack_text.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
 import 'package:holyquran/domain/models/surah_info.dart';
+import 'package:holyquran/ui/core/pages/page_camera.dart';
+import 'package:holyquran/ui/core/pages/page_painter.dart';
 import 'package:holyquran/ui/core/shell_chrome.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_reader_screen.dart';
@@ -26,8 +28,20 @@ import '../../../../testing/golden.dart';
 import '../../../../testing/packs/synthetic_pages_manifest.dart';
 import '../../../../testing/packs/synthetic_pages_pack.dart';
 
+/// The pages being drawn on screen.
+final pages = find.byWidgetPredicate(
+  (widget) => widget is CustomPaint && widget.painter is PagePainter,
+);
+
+/// Where the page shown is placed, which the painter draws by.
+PageCamera camera(WidgetTester tester) =>
+    (tester.widget<CustomPaint>(pages.first).painter! as PagePainter).camera;
+
 /// The phone of the reader boards.
 const pageReaderPhone = Size(390, 844);
+
+/// The same phone turned on its side.
+const pageReaderLandscape = Size(844, 390);
 
 /// A synthetic pages pack of 604 made-up pages, installed, with the
 /// repository over it and an index that knows its made-up ayat. No page

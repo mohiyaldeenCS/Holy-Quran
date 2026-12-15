@@ -114,6 +114,7 @@ final class PageCamera extends ChangeNotifier {
   /// [point] of the box as a point of the drawing's own units, or null when
   /// it is off the page.
   ({int x, int y})? unitsAt(Offset point) {
+    if (scale == 0) return null;
     final page = toPage(point);
     if (page.dx < 0 ||
         page.dy < 0 ||

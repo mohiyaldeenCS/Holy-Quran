@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holyquran/domain/models/ayah_span.dart';
 import 'package:holyquran/domain/models/pack_failure.dart';
 import 'package:holyquran/domain/models/pages_failure.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
@@ -442,6 +443,116 @@ void main() {
 
       expect(model.distractionFree, isFalse);
       expect(notified, 2);
+    });
+  });
+
+  group('a tap', () {
+    // Two made-up ayat on page 1: the second on two lines.
+    const first = PageBox(left: 100, right: 300, top: 500, bottom: 400);
+    const secondTop = PageBox(left: 0, right: 300, top: 400, bottom: 300);
+    const secondBottom = PageBox(left: 0, right: 150, top: 300, bottom: 200);
+
+    Future<PageReaderViewModel> withAyat() async {
+      pages.spanResults[1] = Ok([
+        AyahSpan(address: _at(1, 1), boxes: const [first]),
+        AyahSpan(address: _at(1, 2), boxes: const [secondTop, secondBottom]),
+      ]);
+      return opened();
+    }
+
+    test('on an ayah selects it and returns it, leaving the interface '
+        'as it is', () async {
+      final model = await withAyat();
+
+      final ayah = model.tap(1, (x: 200, y: 450));
+
+      expect(ayah, _at(1, 1));
+      expect(model.selectedAyah, _at(1, 1));
+      expect(model.distractionFree, isFalse);
+    });
+
+    test('finds the ayah by any of its lines, and by the edges the box '
+        'holds: left and top in, right and bottom out', () async {
+      final model = await withAyat();
+
+      expect(model.ayahAt(1, 100, 450), _at(1, 1));
+      expect(model.ayahAt(1, 99, 450), isNull);
+      expect(model.ayahAt(1, 299, 450), _at(1, 1));
+      expect(model.ayahAt(1, 300, 450), isNull);
+      expect(model.ayahAt(1, 200, 500), _at(1, 1));
+      expect(model.ayahAt(1, 200, 501), isNull);
+      // Touching lines: the point on the shared edge is the lower line's.
+      expect(model.ayahAt(1, 200, 401), _at(1, 1));
+      expect(model.ayahAt(1, 200, 400), _at(1, 2));
+      expect(model.ayahAt(1, 50, 250), _at(1, 2));
+      expect(model.ayahAt(1, 200, 250), isNull);
+    });
+
+    test('off every ayah, or off the page, toggles the interface', () async {
+      final model = await withAyat();
+
+      expect(model.tap(1, (x: 900, y: 900)), isNull);
+      expect(model.distractionFree, isTrue);
+      expect(model.tap(1, null), isNull);
+      expect(model.distractionFree, isFalse);
+      expect(model.selectedAyah, isNull);
+    });
+
+    test(
+      'on a page with no geometry, or none yet, toggles the interface',
+      () async {
+        pages.spanResults[1] = Failure(Exception('geometry'));
+        final model = await opened();
+
+        expect(model.tap(1, (x: 200, y: 450)), isNull);
+        expect(model.distractionFree, isTrue);
+        expect(model.ayahAt(2, 200, 450), isNull);
+      },
+    );
+
+    test('while an ayah is selected only clears it', () async {
+      final model = await withAyat();
+      model.tap(1, (x: 200, y: 450));
+
+      expect(model.tap(1, (x: 50, y: 250)), isNull);
+
+      expect(model.selectedAyah, isNull);
+      expect(model.distractionFree, isFalse);
+    });
+
+    test('says which rectangles of a page the selection has', () async {
+      final model = await withAyat();
+      expect(model.selectionOn(1), isEmpty);
+
+      model.tap(1, (x: 50, y: 250));
+
+      expect(model.selectionOn(1), [secondTop, secondBottom]);
+      expect(model.selectionOn(2), isEmpty);
+    });
+
+    test('is let go of by clearing, by turning the page and by a new '
+        'pack', () async {
+      final model = await withAyat();
+      var notified = 0;
+      model.addListener(() => notified++);
+
+      model.tap(1, (x: 200, y: 450));
+      model.clearSelection();
+      model.clearSelection();
+      expect(model.selectedAyah, isNull);
+      expect(notified, 2);
+
+      model.tap(1, (x: 200, y: 450));
+      model.turnTo(2);
+      expect(model.selectedAyah, isNull);
+
+      model.turnTo(1);
+      await _settle();
+      model.tap(1, (x: 200, y: 450));
+      pages.layoutResult = Ok(fakeLayout(digest: 'b'));
+      pages.changed();
+      await _settle();
+      expect(model.selectedAyah, isNull);
     });
   });
 

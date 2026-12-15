@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:holyquran/domain/models/ayah_span.dart';
 import 'package:holyquran/ui/core/pages/page_camera.dart';
@@ -81,19 +82,19 @@ class _ZoomablePageState extends State<ZoomablePage> {
     super.dispose();
   }
 
+  // Tells whether the page is magnified when that changed. While the tree is
+  // building, which a new box or a page turned away from is, the deck is told
+  // after the frame.
   void _follow() {
-    if (_camera.zoomed == _reported) return;
-    _reported = _camera.zoomed;
-    widget.onZoomChanged(_reported);
-  }
-
-  // Fitting to another box starts again at 1x without a notification, being
-  // done while building.
-  void _fitted() {
     if (_camera.zoomed == _reported) return;
     _reported = _camera.zoomed;
     final report = widget.onZoomChanged;
     final reported = _reported;
+    if (SchedulerBinding.instance.schedulerPhase !=
+        SchedulerPhase.persistentCallbacks) {
+      report(reported);
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) report(reported);
     });
@@ -105,7 +106,7 @@ class _ZoomablePageState extends State<ZoomablePage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         _camera.fit(constraints.biggest);
-        _fitted();
+        _follow();
         return RawGestureDetector(
           behavior: HitTestBehavior.opaque,
           gestures: {
