@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:holyquran/data/repositories/player_repository.dart';
 import 'package:holyquran/data/repositories/spoken_range_repository.dart';
 import 'package:holyquran/domain/models/playback_plan.dart';
+import 'package:holyquran/domain/models/playback_rules.dart';
 import 'package:holyquran/domain/models/playback_segment.dart';
 import 'package:holyquran/domain/models/player_state.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
@@ -73,6 +74,7 @@ final class RecitationFollow extends ChangeNotifier {
   // A plan replaced the one being heard: the ayah heard before, until the new
   // plan announces its first, which says whether it goes on from there.
   QuranAddress? _carryFrom;
+  bool _handOver = false;
   bool _stand = false;
   bool _playing = false;
   FollowRequest? _request;
@@ -145,6 +147,7 @@ final class RecitationFollow extends ChangeNotifier {
 
   void _onPlayer() {
     final state = _player!.state;
+    if (_handingOver(state)) return;
     final before = (_recited, _heardNow, _plan, _following, _playing);
     if (!identical(state.plan, _plan)) {
       // The segment the player holds is the old plan's; after a stop the
@@ -180,6 +183,20 @@ final class RecitationFollow extends ChangeNotifier {
     if (before != (_recited, _heardNow, _plan, _following, _playing)) {
       notifyListeners();
     }
+  }
+
+  // A plan that ends with another queued is handed over to it: the player
+  // announces the stop, then starts the next plan, and the recitation goes on.
+  // The plan being left stays the one held until the next replaces it, so the
+  // stop is not seen and the ayah heard is carried to the next plan, as for a
+  // replaced plan.
+  bool _handingOver(PlayerState state) {
+    final over =
+        state.stopReason == StopReason.endOfPlan &&
+        _plan != null &&
+        (state.queue.isNotEmpty || (_handOver && identical(state.plan, _plan)));
+    _handOver = over;
+    return over;
   }
 
   // Whether the player holds a recitation with ayah events that has not

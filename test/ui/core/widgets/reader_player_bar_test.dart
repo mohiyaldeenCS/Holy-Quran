@@ -51,6 +51,7 @@ ReaderPlayerBar _bar({
   bool playing = true,
   VoidCallback? onPlayPause,
   VoidCallback? onNext,
+  VoidCallback? onStandMode,
 }) => ReaderPlayerBar(
   surah: _surah,
   ayah: 4,
@@ -58,6 +59,7 @@ ReaderPlayerBar _bar({
   playing: playing,
   onPlayPause: onPlayPause,
   onNext: onNext,
+  onStandMode: onStandMode,
 );
 
 Finder _button(IconName icon) => find.byWidgetPredicate(
@@ -233,6 +235,71 @@ void main() {
       ),
     );
     handle.dispose();
+  });
+
+  group('the stand-mode button (SY-05, D-243)', () {
+    testWidgets('is drawn only when it has an action', (tester) async {
+      await _pump(tester, _bar());
+      expect(_button(IconName.mushaf), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+      await _pump(tester, _bar(onStandMode: () {}));
+      expect(_button(IconName.mushaf), findsOneWidget);
+    });
+
+    testWidgets('follows the next button, the same size, in the same ink', (
+      tester,
+    ) async {
+      await _pump(tester, _bar(onStandMode: () {}));
+      final bar = tester.getRect(find.byType(ReaderPlayerBar));
+      final next = tester.getRect(_face(IconName.next));
+      final stand = tester.getRect(_face(IconName.mushaf));
+      // Right to left: the stand button is the last, at the left edge.
+      expect(stand.size, const Size.square(44));
+      expect(stand.left - bar.left, 14);
+      // The board's `gap: 12px` between the faces (Screens.dc.html:88).
+      expect(next.left - stand.right, AppSpacing.space3);
+      expect(tester.getSize(_button(IconName.mushaf)), const Size.square(48));
+      final glyph = tester.widget<Icon>(
+        find.descendant(
+          of: _button(IconName.mushaf),
+          matching: find.byType(Icon),
+        ),
+      );
+      expect(glyph.size, AppSizes.iconSize);
+      expect(glyph.color, _colors.onPlayer);
+    });
+
+    testWidgets('is one labelled button that calls back', (tester) async {
+      final handle = tester.ensureSemantics();
+      var calls = 0;
+      await _pump(tester, _bar(onStandMode: () => calls++));
+      expect(
+        tester.getSemantics(_button(IconName.mushaf)),
+        matchesSemantics(
+          label: _l10n.standMode,
+          isButton: true,
+          isFocusable: true,
+          hasTapAction: true,
+          hasFocusAction: true,
+        ),
+      );
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+      await tester.tap(_button(IconName.mushaf));
+      expect(calls, 1);
+      handle.dispose();
+    });
+
+    testWidgets('lays out at 200% text without overflow', (tester) async {
+      await _pump(
+        tester,
+        _bar(reciter: _l10n.sampleReciter, onStandMode: () {}),
+        textScale: 2,
+      );
+      expect(tester.takeException(), isNull);
+    });
   });
 
   testWidgets('draws the focus ring in keyboard mode only', (tester) async {

@@ -30,4 +30,21 @@ void main() {
       );
     }, surfaceSize: const Size(400, 240));
   });
+
+  testWidgets('with the stand-mode button (SY-05)', (tester) async {
+    await expectGoldensInThemes(tester, 'reader_player_bar_stand', (context) {
+      final l10n = AppLocalizations.of(context);
+      final surah = PackText.fromPack(l10n.sampleSurahName);
+      return SizedBox(
+        width: 358,
+        child: ReaderPlayerBar(
+          surah: surah,
+          ayah: 4,
+          reciter: l10n.sampleReciter,
+          playing: true,
+          onStandMode: () {},
+        ),
+      );
+    }, surfaceSize: const Size(400, 120));
+  });
 }
