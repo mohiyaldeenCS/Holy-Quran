@@ -54,7 +54,7 @@ Library). The other fields are `To confirm` until he has read them from the pape
 
 | Item | Rights holder | Scope as stated | Bundle | Host | Offline | Convert | Export | Credit | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Hafs text, riwayat texts, fonts, page fonts | KFGQPC | Text, fonts, riwayat and whatever else is needed | Yes: the text and its font embedded in the app (D-203 (6)) | The signed text pack in a GitHub Release (D-203 (7)); the font never a loose file (D-206 (2)) | Yes (D-203 (6)) | The text into a signed pack as published, nothing edited; the font unmodified (D-198 Q2, D-206) | Copying and sharing ayat (D-203 (6)), which covers a user's export of them (D-210) | The header of KFGQPC's `read.me`, stored byte for byte as the text source's notice (D-203 (6)) | Confirmed for the Hafs text and its font (D-203 (6)); riwayat and page fonts still to confirm |
+| Hafs text, riwayat texts, fonts, page fonts | KFGQPC | Text, fonts, riwayat and whatever else is needed | Yes: the text and its font embedded in the app (D-203 (6)) | The signed text pack in a GitHub Release (D-203 (7)); the font never a loose file (D-206 (2)) | Yes (D-203 (6)) | The text into a signed pack as published, nothing edited; the font unmodified (D-198 Q2, D-206) | Copying and sharing ayat (D-203 (6)), which covers a user's export of them (D-210) | The header of KFGQPC's `read.me`, stored byte for byte as the text source's notice (D-203 (6)) | Confirmed for the Hafs text and its font (D-203 (6)) and for KFGQPC's 1441H vector page files (D-260 (1); credit as the text, never exported, D-268 (3)); riwayat still to confirm |
 | Al-Tafsir al-Muyassar | KFGQPC | Covered by the same permission | To confirm | To confirm | To confirm | To confirm | To confirm | To confirm | Open |
 | Appendix of the Madinah mushaf (waqf-mark meanings) | KFGQPC | To confirm that the permission covers it | | | | | | | Open |
 | Al-Mukhtasar fi al-Tafsir, al-Siraj fi Gharib al-Quran | Tafsir Center | Permission held | To confirm | To confirm | To confirm | Unmodified, with source, version and update date | To confirm | To confirm | Open |
@@ -96,6 +96,7 @@ The general tafsirs of PRD §8.8 are added here if the owner keeps them (O-06).
 
 | Date | Change |
 | --- | --- |
+| 2026-12-15 | KFGQPC's 1441H vector page files (page mode, B0.3) recorded as covered by the KFGQPC permission on the owner's statement (D-260 (1)); credit as the Hafs text, the drawings never exported (D-268 (3)). |
 | 2026-12-11 | The owner's answers of D-203: KFGQPC's permission allows embedding the Hafs text and its font, offline use, and copying and sharing ayat, with the credit wording of KFGQPC's read.me (6); the Zaydi-library books are used on the automatic checks without the religious reviewer (8); the four recitations' permissions confirmed as recorded above (9). |
 | 2026-11-09 | Drift measured for the four recordings (D-179, D-182): Minshawi murattal and Abdul Basit mujawwad pass and are `Complete`; Minshawi mujawwad and Abdul Basit murattal stay open until a listening check. The quran-align files match the SHA-1 values in the release README. |
 | 2026-11-06 | The four recitations of D-167 recorded from the owner's answers (D-174): stream, host, offline and cutting allowed, timing from quran-align allowed, credit «… — بإذن ورثته». Open until drift is measured. |
