@@ -261,16 +261,23 @@ void main() {
           ),
         );
         final shapes = (render.painter! as HighlightPainter).shapes;
+        // The recited ayah's line is the page's (D-277); here its filled
+        // marker marks it.
+        final kinds = HighlightKind.values
+            .where((kind) => kind != HighlightKind.recitedLine)
+            .toList();
         expect(
           shapes.map((s) => s.kind).toSet(),
-          HighlightKind.values.toSet(),
+          kinds.toSet(),
           reason: 'all four states are in view',
         );
         // The painter draws the kinds in order, a rect for each line.
         final pattern = paints;
-        for (final kind in HighlightKind.values) {
+        for (final kind in kinds) {
           for (final _ in shapes.where((s) => s.kind == kind)) {
             switch (kind) {
+              case HighlightKind.recitedLine:
+                break;
               case HighlightKind.recitedAyah:
                 pattern.rrect(color: colors.highlightAyah);
               case HighlightKind.selectedAyah:

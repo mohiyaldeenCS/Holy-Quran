@@ -13,16 +13,20 @@ import 'package:holyquran/utils/result.dart';
 
 import '../../../../testing/fakes/fake_bookmark_repository.dart';
 import '../../../../testing/fakes/fake_category_repository.dart';
+import '../../../../testing/fakes/fake_player_repository.dart';
 import 'page_reader_rig.dart';
 import 'page_reader_touch_rig.dart';
+import 'recitation_fixture.dart';
 
 // The page reader on the phone of the reader boards (390 wide), over the
 // synthetic pages pack, in each theme: the made-up page of the pack on the
 // theme's ground in quran-ink with its white shapes in the ground, under the
 // position bar and above the page number; at 200% system text; and with
 // everything but the page hidden; in landscape (844 by 390), where the page
-// fills the width and is scrolled; and with an ayah selected, its rectangles
-// behind the page and the toolbar, with every tool working, over it. The
+// fills the width and is scrolled; with an ayah selected, its rectangles
+// behind the page and the toolbar, with every tool working, over it; and with
+// an ayah recited, its background and the line under each rectangle of it
+// behind the page (SY-01, AX-05, D-277). The
 // images are made by the CI task `goldens` (D-056), never by hand.
 void main() {
   late Directory root;
@@ -44,6 +48,7 @@ void main() {
     double textScale = 1,
     bool distractionFree = false,
     bool selected = false,
+    bool recited = false,
     Size size = pageReaderPhone,
   }) async {
     tester.view
@@ -56,8 +61,10 @@ void main() {
     // tools that work, the bookmark stores and the sheets to open.
     final store = selected ? FakeBookmarkRepository() : null;
     if (store != null) addTearDown(store.dispose);
+    final player = recited ? FakePlayerRepository() : null;
     final model = PageReaderViewModel(
       pages: repository,
+      player: player,
       index: rig.index,
       page: 3,
       bookmarks: store,
@@ -86,6 +93,11 @@ void main() {
         x: (box.left + box.right) ~/ 2,
         y: (box.top + box.bottom) ~/ 2,
       ));
+    }
+    if (player != null) {
+      final spans = await tester.runAsync(() => repository!.spans(3));
+      final address = (spans! as Ok<List<AyahSpan>>).value.first.address;
+      player.reach(recitationPlan(), ayahSegment(address.surah, address.ayah));
     }
     model.setDistractionFree(distractionFree);
     await tester.pumpAndSettle();
@@ -125,6 +137,14 @@ void main() {
       tester,
     ) async {
       await expectReader(tester, 'page_selected', theme, selected: true);
+    });
+  }
+
+  for (final theme in ReadingTheme.values) {
+    testWidgets('the page reader with an ayah recited in ${theme.name}', (
+      tester,
+    ) async {
+      await expectReader(tester, 'page_recited', theme, recited: true);
     });
   }
 }
