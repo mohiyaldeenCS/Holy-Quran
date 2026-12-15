@@ -142,6 +142,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get playerNextAyah => 'الآية التالية';
 
   @override
+  String get standMode => 'وضع الحامل';
+
+  @override
   String get playerSleepTimer => 'مؤقت النوم';
 
   @override
