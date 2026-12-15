@@ -530,6 +530,69 @@ Release), `tests/test_catalogue2_script.py` (synthetic signed Releases: format 2
 database that is not the manifest's, a bad signature, an unknown key, a missing Release; and the format-2 rules on a
 hand-made catalogue). All synthetic: no real timing, no audio, no Quran text.
 
+### `catalogue-3.sh OUT`: catalogue format 3 (B0.3, D-264, D-269)
+
+```
+bash tools/release/catalogue-3.sh OUT
+```
+
+Called with tag `catalogue-3`, after the Release `catalogue-2` and the Release `pages-kfgqpc-1441-1`
+(`pages-pack.sh`, signed and published) exist. `OUT` holds exactly `catalogue.json` and `to-sign.txt`; the publish
+job writes `catalogue.json.sig`. The Releases `catalogue` and `catalogue-2` are not touched, so installed apps keep
+their catalogue until `lib/config/catalogue_config.dart` moves to `catalogue-3`. Steps (`catalogue3_release.py`):
+
+1. The unit tests of `tools/release` and `tools/packs` (skipped in the dry run).
+2. `fetch`: `catalogue-2`'s own `catalogue.json`, `.sig` and `pack-signing-public-key.b64`. The key must be one in
+   `lib/config/signing_keys.dart` and the 64-byte signature must verify under it. Then the pages Release: the manifest,
+   the report, their signatures (both verified under a key the app holds), `SHA256SUMS` (the manifest, the thirty
+   parts and the report), and the manifest itself: id, version 1, kind `pages`, format 5, no `files`, exactly the
+   thirty `parts` `pages-01.sqlite` to `pages-30.sqlite` in order, covering pages 1 to 604 without a gap, each with a
+   size and a hash, one changelog entry of the version, and the facts D-272 names: `riwaya` `hafs`, `edition.id`
+   `kfgqpc-madinah-1441`, exactly one `pages` source whose `publisher` is `King Fahd Glorious Quran Printing Complex`
+   and `version` `1441H`; any difference stops the build with a message naming D-272. Each downloaded part's size
+   and SHA-256 must equal the manifest's. The parts are not copied to `OUT`.
+3. `build`: format 3 is catalogue-2 as published, parsed and written again with the same serialisation, plus the
+   pages entry; packs stay in order of `id`, and `recitations` are carried over exactly. It is refused if catalogue-2
+   does not hold format 2's rules (`catalogue2_release.py verify`) or already lists a pages pack. `date` is the day of
+   the run (`CATALOGUE_DATE` in the dry run).
+4. `verify`: format 2's rules on everything but the pages pack, exactly one `pages` pack, and that pack against the
+   downloaded manifest: its `manifest` size and hash, its `signature` address, its `files` equal to the manifest's `parts`
+   in its order (name, size, hash), the rest as below.
+5. `collect` and `check-out` of `catalogue_release.py`.
+
+The pages entry, every field from the signed manifest or the Release's addresses, except `source` and `title`, which are
+D-272's two strings, written only after the manifest check above:
+
+| Field | From |
+| --- | --- |
+| `id`, `version` | the manifest's: `pages-kfgqpc-1441`, 1 |
+| `kind` | `pages` (the manifest's kind, checked) |
+| `manifest.url`, `signature` | `https://github.com/<repository>/releases/download/pages-kfgqpc-1441-1/pages-kfgqpc-1441-1-manifest.json` and that with `.sig` |
+| `manifest.bytes`, `manifest.sha256` | the size and SHA-256 of the manifest's exact bytes as downloaded |
+| `files[]` | one per manifest `parts` entry, in order: `name` = `file`, `bytes` and `sha256` as the manifest, `url` = the Release asset `pages-kfgqpc-1441-1-<file>` |
+| `source` | `PAGES_SOURCE` in `catalogue3_release.py`: «مجمع الملك فهد» (D-272; the manifest's source name is English) |
+| `title` | `PAGES_TITLE`: «صفحات المصحف برواية حفص، طبعة ١٤٤١هـ» (D-272; a pages manifest has no title and its parts store none) |
+| `changes` | the changelog entry of the manifest's version |
+| `role` | `null` |
+
+`catalogue.json` of a later catalogue-2 (a new tafsir, a changed role) is not picked up by an old catalogue-3: run
+`catalogue-3.sh` again. The pack's full verification (counts, drawings, binding to the text) was `pages-pack.sh`'s before it was
+published; the app checks every part's hash at install and the text binding before it offers page mode.
+
+`CATALOGUE_DRY_RUN_BASE` and `CATALOGUE_DRY_KEYS` (both) point the downloads at a local server and the key check at a
+file of throwaway keys, for the script's own test. `tests/catalogue3_dry_support.py releases <dest> <keys>` writes the
+two synthetic Releases (a signed format 2 catalogue with a recitation, a timing pack and tafsir packs; a signed format 5
+manifest over thirty placeholder parts).
+
+Tests: `tests/test_catalogue3_release.py` (the manifest rules, the entry's fields, build and verify in process:
+catalogue-2 carried over, the result read under the format-3 rules by `tests/format3_parser.py`, a mirror of
+`lib/data/models/catalogue_json.dart`, a manifest hash, size, part list, order or address that disagrees refused) and
+`tests/test_catalogue3_script.py` (the whole script on the synthetic Releases: exactly the two files, same bytes
+twice, catalogue-2's entries unchanged, the pages entry's fields, a bad or foreign signature on catalogue-2, the
+manifest or the report, a missing Release or part, a part that `SHA256SUMS` or the manifest does not match, a signed
+manifest with another part list or hash, the work folder removed and `OUT` emptied on every refusal). All synthetic:
+no real page, no Quran text.
+
 ## Zaydi tafsir packs (B0.7, TF-04, TF-05, D-224 (4), D-225, D-226)
 
 The six linked books of the Zaydi Library were built as tafsir packs (format 2) on the owner's machine, where the
