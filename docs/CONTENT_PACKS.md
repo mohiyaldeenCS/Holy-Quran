@@ -1112,8 +1112,13 @@ here: the spike passed them through Python floats, which keeps the value but not
 written form and does not carry over to another language). Limits (decided here; every
 page measured is within them): an absolute path coordinate, and `re`'s `w` and `h`, lie
 in the signed 32-bit range; `digits` lies in -2^62..2^62-1, so that its zigzag fits the
-uvarint bound below; `places` is 0 to 9 (S2a met at most 7). A number outside them
-stops the build and is refused by the reader.
+uvarint bound below; `places` is 0 to 9 (S2a met at most 7); a `DI`'s width and height
+lie below 2^31; a relative coordinate of the shared table, the difference of two 32-bit
+ones, lies within -(2^32 - 1)..2^32 - 1, whether or not a `REF` uses it. A record holds
+at most 1,048,576 (2^20) operators after `REF` expansion, and so does a page's joined
+list (D-270: a real page has about 25,000); the reader counts them as it expands each
+`REF` and as it joins each run, and refuses before it would pass the limit, not after.
+A number or count outside them stops the build and is refused by the reader.
 
 **Integers on disk.** `uvarint`: unsigned LEB128, seven bits per byte, least
 significant group first, the high bit set on every byte but the last; at most 9 bytes,
@@ -1221,7 +1226,10 @@ format, one stream, one block, no stream padding), LZMA2 with preset 9 extreme a
 check CRC32, as `export.py` wrote them for S2c (the raw LZMA2 stream S2b measured is
 not used: `XZDecoder` reads the container). The reader verifies the check and refuses
 a container of more than one stream or block, with stream padding, or with bytes after
-it (decided here). `page.drawing` is the five records in order, each
+it (decided here). The block's filter chain is exactly one LZMA2 filter, with no BCJ
+(x86 included, which `package:archive` would otherwise decode) or delta filter before
+it; its dictionary is at most 64 MiB (preset 9's); a container holds at most 64 MiB of
+data, as its index records it (D-270). `page.drawing` is the five records in order, each
 `uvarint(length) ‖ xz container`, with nothing after the fifth (decided here: one row
 and one hash per page; the spike wrote five files).
 
@@ -1249,7 +1257,7 @@ data from a real page (decided here). Each vector is `<name>.dump` (the expected
 dump), `<name>.record` (the raw record), `<name>.record.xz` (its container) and, when
 it uses one, `<name>.table`; refusal vectors are `<name>.bad` with a line in
 `README.md` saying why they must fail, at least one for each refusal of "Verification
-by the app" step 6 (D-269). `vectors.json` gives each good record and page its `fills`:
+by the app" step 6 (D-269, D-270). `vectors.json` gives each good record and page its `fills`:
 the fill kind, `ink` or `white`, of each `f`, `f*` and `DI` in order ("Colours, images
 and graphics state"), and two good records cover a Separation's `scn 0` (white) and
 `scn 1` (ink) before a fill and a `DI`. Between them
@@ -1475,12 +1483,14 @@ pack as `<id>/<version>.pages-report.json`.
    `ayah_line` and `ayah_mark` lies on those pages, each ayah with one mark on its
    `line_end`, each `drawing_sha256` 64 lowercase hex digits.
 6. Each decode (off the UI isolate) refuses exactly the following, no more and no
-   less (D-269: `hqpath_decode.py` and the Dart reader refuse the same set, and each
-   item has a `.bad` vector in `testing/packs/pages_vectors/`):
+   less (D-269, D-270: `hqpath_decode.py` and the Dart reader refuse the same set, and
+   each item has a `.bad` vector in `testing/packs/pages_vectors/`):
    - xz: a container whose stream header is not that of a CRC32 check or fails its
      CRC32; of more than one stream or block; with stream padding or bytes after it;
      whose index or block does not fit or whose index fails its CRC32; whose data
-     fails its check or is truncated;
+     fails its check or is truncated; whose filter chain is not exactly one LZMA2
+     filter (a BCJ filter, x86 included, or a delta filter); whose LZMA2 dictionary is
+     over 64 MiB; whose data, as its index records it, is over 64 MiB;
    - varints: a uvarint over 9 bytes or not in its shortest form (`80 00`) (which also
      keeps a decimal's `digits` within -2^62..2^62-1);
    - streams: a page drawing, record or table stream that is truncated or does not
@@ -1490,18 +1500,26 @@ pack as `<id>/<version>.pages-report.json`.
      index out of range; a record listing a name no operator uses;
    - operators: a code outside the allowed set, and in the table any code but
      `l c v y h`; a table entry with fewer than 8 coordinate numbers; a `REF` index
-     out of range;
+     out of range; a record of more than 2^20 operators after `REF` expansion, refused
+     before the expansion that would pass the limit;
    - operands: a path coordinate, a `REF`'s expansion included, or `re`'s `w` or `h`
-     outside the signed 32-bit range; a decimal with more than 9 places; an `scn`
+     outside the signed 32-bit range; a relative coordinate of the shared table of
+     2^32 or more in magnitude, used by a `REF` or not; a decimal with more than 9 places; an `scn`
      whose stored count is not 1; an `EX` whose stored count is not 0; a `BDC` whose
      first operand is not `/OC`; a `BDC` or `LY` layer above 3;
-   - images: a `DI` of width or height 0, bits per component or mask flag other than
+   - images: a `DI` of width or height 0 or of 2^31 or more, bits per component or mask flag other than
      1, a `Decode` count `n` other than 0 or 2, or data of other than ceil(width / 8)
      × height bytes;
    - the page: a `BDC` or `EMC` in the scaffold; an `LY` that does not take one whole
      run (from its `BDC` to its `EMC`, nothing nested) of its own layer; a layer record
-     holding operators no `LY` takes; in the joined list, a `Q` or `EX` when nothing is
-     saved (`q` and `BX` save, `Q` and `EX` restore one save each).
+     holding operators no `LY` takes; a joined list of more than 2^20 operators, refused
+     before the run that would pass the limit is joined; in the joined list, a `Q` or
+     `EX` when nothing is saved (`q` and `BX` save, `Q` and `EX` restore one save each);
+     an `f`, `f*` or `DI` painted with no fill kind ("Colours, images and graphics
+     state"): after a `cs` with no `scn` since, or after a `k` whose first three values
+     are not all 0 or whose fourth is neither 0 nor 1, a `g` neither 0 nor 1, or an
+     `scn` neither 0 nor 1 (a decimal is 0 when its `digits` are 0 and 1 when they are
+     10^`places`).
 
 A failure in 5 or 6 shows the integrity alert and no page of that part is drawn for
 the session; the other parts still draw. A failure in 1 to 4 makes the pack unusable.

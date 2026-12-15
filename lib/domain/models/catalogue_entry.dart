@@ -1,3 +1,4 @@
+import 'held_parts.dart';
 import 'install_job.dart';
 import 'pack_manifest.dart';
 import 'recitation.dart';
@@ -91,6 +92,23 @@ final class CatalogueEntry {
 
   /// The size shown before a download: the sum of [files].
   int get bytes => files.values.fold(0, (sum, file) => sum + file.bytes);
+
+  /// What is still to fetch to install this entry when [installed] holds the
+  /// manifests of the versions on the device, the active one first and then
+  /// the one kept for a rollback: for a `pages` pack an update reuses a part
+  /// whose SHA-256 and size one of them lists, as the installer does through
+  /// [HeldParts] (docs/CONTENT_PACKS.md, "Install, update and rollback"), so
+  /// those parts are not counted; any other pack is fetched whole.
+  int bytesToFetch(Iterable<PackManifest> installed) {
+    if (kind != PackKind.pages) return bytes;
+    final held = HeldParts();
+    for (final manifest in installed) {
+      if (manifest.id == id) held.add('', manifest);
+    }
+    return files.values
+        .where((file) => held.find(file.sha256, file.bytes) == null)
+        .fold(0, (sum, file) => sum + file.bytes);
+  }
 
   /// Every URL the entry names.
   Iterable<Uri> get urls => [

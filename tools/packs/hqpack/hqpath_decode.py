@@ -6,8 +6,11 @@ Every rule the format gives a reader is enforced: one xz stream of one block wit
 check and nothing before or after it; shortest uvarints of at most 9 bytes; names in
 strictly ascending bytewise order, each one used; streams that end exactly where the next
 begins; only the allowed operator codes (`l c v y h` in the table); indexes, counts and
-numbers within their limits; image data of exactly its rows; no `Q` or `EX` on a page with
-nothing to restore. Messages name the rule, never the data.
+numbers within their limits; image data of exactly its rows; one LZMA2 filter with a dictionary
+of at most 64 MiB and at most 64 MiB of data per container; at most 2^20 operators in a record
+after `REF` expansion and in a page's joined list, counted while they are made; no `Q` or `EX`
+on a page with nothing to restore, and no `f`, `f*` or `DI` painted with no fill kind (D-270).
+Messages name the rule, never the data.
 """
 
 from __future__ import annotations
@@ -31,6 +34,11 @@ _INT32 = (-(2**31), 2**31 - 1)
 _DIGITS = (-(2**62), 2**62 - 1)
 _MAX_PLACES = 9
 _LAYERS = 4
+_TABLE_COORDINATE = 2**32
+MAX_OPERATORS = 2**20
+_MAX_DATA = 64 << 20
+_LZMA2 = 0x21
+_MAX_DICTIONARY = 28  # LZMA2's dictionary byte for 64 MiB, preset 9's
 _XZ_MAGIC = b"\xfd7zXZ\x00"
 _XZ_FLAGS = b"\x00\x01"
 
@@ -97,14 +105,35 @@ def unxz(container: bytes) -> bytes:
         raise PackError("an xz index fails its CRC32")
     if 12 + unpadded + (-unpadded % 4) != index_start:
         raise PackError("an xz block does not fill the space before the index")
+    if size > _MAX_DATA:
+        raise PackError("an xz container holds more than 64 MiB of data")
+    _check_filters(container, index_start)
     decompressor = lzma.LZMADecompressor(format=lzma.FORMAT_XZ)
     try:
-        data = decompressor.decompress(container)
+        data = decompressor.decompress(container, max_length=size + 1)
     except lzma.LZMAError:
         raise PackError("an xz container is damaged or fails its check") from None
     if not decompressor.eof or decompressor.unused_data or len(data) != size:
         raise PackError("an xz container is more than one stream or is truncated")
     return data
+
+
+def _check_filters(container, index_start):
+    """The block's filter chain is one LZMA2 filter whose dictionary is at most 64 MiB: no BCJ or delta filter."""
+    header_end = 12 + (container[12] + 1) * 4 - 4
+    if container[12] == 0 or header_end + 4 > index_start:
+        raise PackError("an xz block header does not fit")
+    header = _Reader(container, 13, header_end, "an xz block header")
+    flags = header.byte()
+    if flags & 0x03:
+        raise PackError("an xz block's filter chain is not exactly one LZMA2 filter")
+    for present in (0x40, 0x80):
+        if flags & present:
+            header.u()
+    if header.u() != _LZMA2 or header.u() != 1:
+        raise PackError("an xz block's filter chain is not exactly one LZMA2 filter")
+    if header.byte() > _MAX_DICTIONARY:
+        raise PackError("an xz block's LZMA2 dictionary is over 64 MiB")
 
 
 def _crc(data):
@@ -130,6 +159,8 @@ def decode_table(data: bytes) -> list:
             values = []
             for _ in range(_PAIRS.get(op, 0)):
                 px, py = px + coords.s(), py + coords.s()
+                if abs(px) >= _TABLE_COORDINATE or abs(py) >= _TABLE_COORDINATE:
+                    raise PackError("a shared-subpath table holds a relative coordinate outside 33 bits")
                 values += [px, py]
             entry.append((op.encode("ascii"), tuple(values)))
         if sum(len(values) for _, values in entry) < 8:
@@ -235,6 +266,8 @@ class _Record:
             args = (_layer(misc.u()), misc.u())
         else:
             args = ()
+        if len(self.out) >= MAX_OPERATORS:
+            raise PackError("a record holds more than 2^20 operators after REF expansion")
         self.out.append((op.encode("ascii"), args))
 
     def reference(self):
@@ -242,6 +275,8 @@ class _Record:
         if index >= len(self.table):
             raise PackError("a record's table index is out of range")
         x0, y0 = self.pair()
+        if len(self.out) + 1 + len(self.table[index]) > MAX_OPERATORS:
+            raise PackError("a record holds more than 2^20 operators after REF expansion")
         self.out.append((b"m", (x0, y0)))
         for op, relative in self.table[index]:
             absolute = tuple(_int32(v + (y0 if k & 1 else x0)) for k, v in enumerate(relative))
@@ -252,6 +287,8 @@ class _Record:
     def image(self):
         name = self.name()
         width, height, bits, mask, n = (self.misc.u() for _ in range(5))
+        if width > _INT32[1] or height > _INT32[1]:
+            raise PackError("a record's image width or height is outside the signed 32-bit range")
         if width < 1 or height < 1 or bits != 1 or mask != 1 or n not in (0, 2):
             raise PackError("a record's image is not a 1-bit image mask")
         decode = self.decimals(n)
@@ -289,16 +326,48 @@ def decode_page(blob: bytes, table) -> list:
 
 
 def check_page(records):
-    """The four layer records join the scaffold, and every Q and EX of the joined list restores a save."""
+    """The four layer records join the scaffold, every Q and EX of the joined list restores a save, and every
+    f, f* and DI paints with a fill kind (docs/CONTENT_PACKS.md, "Colours, images and graphics state")."""
     check_layers(records)
-    saves = 0
-    for op, _ in joined(records):
+    kind, saved = _INK, []
+    for op, args in joined(records):
         if op in (b"q", b"BX"):
-            saves += 1
+            saved.append(kind)
         elif op in (b"Q", b"EX"):
-            if not saves:
+            if not saved:
                 raise PackError("a page restores with Q or EX when nothing is saved")
-            saves -= 1
+            kind = saved.pop()
+        elif op in _SETS_FILL:
+            kind = _SETS_FILL[op](args)
+        elif op in (b"f", b"f*", b"DI") and kind is None:
+            raise PackError("a page paints an f, f* or DI with no fill kind")
+
+
+_INK, _WHITE = "ink", "white"
+
+
+def _zero(decimal):
+    return decimal[0] == 0
+
+
+def _one(decimal):
+    return decimal[0] == 10 ** decimal[1]
+
+
+def _tint(decimal, at_zero, at_one):
+    return at_zero if _zero(decimal) else at_one if _one(decimal) else None
+
+
+def _cmyk(args):
+    return _tint(args[3], _WHITE, _INK) if all(_zero(d) for d in args[:3]) else None
+
+
+_SETS_FILL = {
+    b"k": _cmyk,
+    b"g": lambda args: _tint(args[0], _INK, _WHITE),
+    b"scn": lambda args: _tint(args[0], _WHITE, _INK),
+    b"cs": lambda args: None,
+}
 
 
 def check_layers(records):
@@ -321,8 +390,11 @@ def check_layers(records):
 def joined(records) -> list:
     out, taken = [], [0] * _LAYERS
     for event in records[0]:
+        count = event[1][1] if event[0] == b"LY" else 1
+        if len(out) + count > MAX_OPERATORS:
+            raise PackError("a page's joined operator list holds more than 2^20 operators")
         if event[0] == b"LY":
-            layer, count = event[1]
+            layer = event[1][0]
             out += records[layer + 1][taken[layer]:taken[layer] + count]
             taken[layer] += count
         else:

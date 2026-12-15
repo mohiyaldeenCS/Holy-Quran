@@ -77,6 +77,42 @@ final class InstalledPacksStore {
     await _remove(File('${stagingPath(id, version)}/$name'));
   }
 
+  /// Copies the file at [source], which must not be inside staging, to [name]
+  /// in the staging directory of [id] and [version]: written under a
+  /// temporary name and renamed, so that staging never holds half of it under
+  /// the real one. Used to reuse a file an installed version already has.
+  Future<void> copyIntoStaging(
+    String id,
+    int version,
+    String name,
+    String source,
+  ) async {
+    _checkId(id);
+    final target = '${stagingPath(id, version)}/$name';
+    final temp = File('$target.copy');
+    await _remove(temp);
+    try {
+      await File(source).copy(temp.path);
+      await temp.rename(target);
+    } on FileSystemException {
+      await _remove(temp);
+      rethrow;
+    }
+  }
+
+  /// The size in bytes of every file of the installed [version] of [id];
+  /// 0 when it is not there.
+  Future<int> versionBytes(String id, int version) async {
+    _checkId(id);
+    final directory = Directory(versionPath(id, version));
+    if (!await directory.exists()) return 0;
+    var total = 0;
+    await for (final entity in directory.list(recursive: true)) {
+      if (entity is File) total += await entity.length();
+    }
+    return total;
+  }
+
   /// The packs that have an `active.json`, by id.
   Future<List<StoredPack>> readAll() async {
     final found = <StoredPack>[];

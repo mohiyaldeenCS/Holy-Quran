@@ -74,9 +74,9 @@ void main() {
       }
     });
 
-    test('a format 5 manifest', () {
+    test('a format 6 manifest', () {
       expect(
-        _parse(changed((m) => m['format_version'] = 5)),
+        _parse(changed((m) => m['format_version'] = 6)),
         isA<Failure<PackManifest>>().having(
           (f) => f.error,
           'error',

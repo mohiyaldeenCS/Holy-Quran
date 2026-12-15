@@ -23,7 +23,7 @@ PackManifest _timing({
     id: recitationId,
     version: recitationVersion,
   ),
-  textPack: TimingTextRef(id: textId, surahSha256: syntheticDigests(textSeed)),
+  textPack: TextPackRef(id: textId, surahSha256: syntheticDigests(textSeed)),
   counts: const TimingCounts(ayat: 1, segments: 1),
   reviews: const [],
 );
@@ -159,7 +159,7 @@ void main() {
           sources: [syntheticSource(SourceRole.timing)],
           files: const [syntheticFile],
           recitationPack: const TimingRecitationRef(id: 'rec', version: 1),
-          textPack: TimingTextRef(id: 'text', surahSha256: syntheticDigests()),
+          textPack: TextPackRef(id: 'text', surahSha256: syntheticDigests()),
           counts: const RecitationCounts(files: 1),
           reviews: const [],
         ),

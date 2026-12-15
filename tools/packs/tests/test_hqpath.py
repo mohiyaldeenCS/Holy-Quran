@@ -1,13 +1,14 @@
 """The hqpath 1 encoder and the independent reader: integers, records, the shared table, layer runs,
 xz containers, page blobs and the round trip of a synthetic page."""
 
+import lzma
 import unittest
 
 from hqpack import hqpath, hqpath_decode
 from hqpack.errors import PackError
 from hqpack.pages_edition import EDITION
 from hqpack.pdf_pages import read_page
-from tests import pdf_factory as f
+from tests import pages_vectors, pdf_factory as f
 from tests.pages_vectors import R1_EVENTS, R3, TABLE_T, _shape
 
 
@@ -149,6 +150,104 @@ class RoundTripTest(unittest.TestCase):
         self.assertEqual(decoded, records)
         self.assertEqual(hqpath_decode.joined(decoded), events)
         self.assertEqual([hqpath.encode_record(r, index) for r in decoded], raws)
+
+
+class LimitsTest(unittest.TestCase):
+    """D-270: the refusals the Dart reader made and the verifier did not, and the operator limit."""
+
+    LIMIT = hqpath_decode.MAX_OPERATORS
+    N, BDC, EMC = (b"n", ()), (b"BDC", (b"/OC", b"/MC0", 0)), (b"EMC", ())
+
+    def refuses(self, reason, read, *args):
+        with self.assertRaises(PackError) as caught:
+            read(*args)
+        self.assertIn(reason, str(caught.exception))
+
+    def test_a_record_holds_at_most_two_to_the_20_operators(self):
+        def plain(count):
+            return b"\x00" + uvarint(count) * 2 + b"\x00" + b"\x24" * count
+
+        self.assertEqual(self.LIMIT, 1048576)
+        self.assertEqual(len(hqpath_decode.decode_record(plain(self.LIMIT), [])), self.LIMIT)
+        self.refuses("more than 2^20 operators after REF expansion", hqpath_decode.decode_record, plain(self.LIMIT + 1), [])
+
+    def test_a_ref_is_refused_before_it_expands_past_the_limit(self):
+        table = hqpath_decode.decode_table(TABLE_T)
+
+        def with_ref(count):
+            ops = b"\x24" * count + b"\x33"
+            return b"\x00" + uvarint(len(ops)) * 2 + b"\x02" + ops + b"\x00\x00" + b"\x00"
+
+        self.assertEqual(len(hqpath_decode.decode_record(with_ref(self.LIMIT - 4), table)), self.LIMIT)
+        self.refuses("after REF expansion", hqpath_decode.decode_record, with_ref(self.LIMIT - 3), table)
+
+    def test_a_joined_list_holds_at_most_two_to_the_20_operators(self):
+        half = self.LIMIT // 2
+
+        def records(in_scaffold):
+            return [[(b"LY", (0, half + 2))] + [self.N] * in_scaffold, [self.BDC] + [self.N] * half + [self.EMC], [], [], []]
+
+        self.assertEqual(len(hqpath_decode.joined(records(half - 2))), self.LIMIT)
+        self.refuses("joined operator list holds more than 2^20", hqpath_decode.check_page, records(half - 1))
+
+    def test_every_fill_has_a_kind(self):
+        f, cs = (b"f", ()), (b"cs", (b"/CS0",))
+        accepted = [
+            [f],
+            [cs, (b"scn", ((1, 0),)), f],
+            [cs, (b"scn", ((0, 0),)), (b"DI", ())],
+            [(b"k", ((0, 0), (0, 2), (0, 0), (10, 1))), f],
+            [(b"g", ((100, 2),)), (b"f*", ())],
+            [(b"q", ()), cs, (b"Q", ()), f],
+        ]
+        refused = [
+            [cs, f],
+            [cs, (b"scn", ((5, 1),)), (b"DI", ())],
+            [(b"k", ((0, 0), (0, 0), (0, 0), (5, 1))), f],
+            [(b"k", ((1, 0), (0, 0), (0, 0), (1, 0))), f],
+            [(b"g", ((1, 1),)), (b"f*", ())],
+            [(b"q", ()), (b"g", ((0, 0),)), (b"Q", ()), cs, f],
+        ]
+        for scaffold in accepted:
+            with self.subTest(accepted=scaffold):
+                hqpath_decode.check_page([scaffold, [], [], [], []])
+        for scaffold in refused:
+            with self.subTest(refused=scaffold):
+                self.refuses("no fill kind", hqpath_decode.check_page, [scaffold, [], [], [], []])
+
+    def test_a_table_coordinate_lies_within_33_bits(self):
+        def table(x):
+            return hqpath.encode_table([((b"l", (x, 0)),) * 4])
+
+        for x in (2**32 - 1, -(2**32 - 1)):
+            self.assertEqual(hqpath_decode.decode_table(table(x))[0][0], (b"l", (x, 0)))
+        for x in (2**32, -(2**32)):
+            with self.subTest(x=x):
+                self.refuses("relative coordinate outside 33 bits", hqpath_decode.decode_table, table(x))
+
+    def test_an_image_dimension_lies_within_32_bits(self):
+        for width, height in ((2**31, 1), (8, 2**31)):
+            raw = hqpath.encode_record([(b"DI", (b"/Im0", width, height, 1, 1, (), b""))], {})
+            with self.subTest(width=width, height=height):
+                self.refuses("width or height is outside the signed 32-bit range", hqpath_decode.decode_record, raw, [])
+
+    def test_a_container_is_one_lzma2_filter_of_at_most_64_mib(self):
+        xz = hqpath.xz_container(R3)
+        self.assertEqual(xz[12:17], b"\x02\x00\x21\x01\x1c")
+        self.assertEqual(hqpath_decode.unxz(xz), R3)
+        self.assertEqual(lzma.decompress(pages_vectors._dictionary_byte(xz, 29)), R3)
+        self.refuses("dictionary is over 64 MiB", hqpath_decode.unxz, pages_vectors._dictionary_byte(xz, 29))
+        for chain in ([{"id": lzma.FILTER_X86}], [{"id": lzma.FILTER_DELTA, "dist": 1}], [{"id": lzma.FILTER_ARM}]):
+            container = pages_vectors._xz_with(R3, chain + hqpath.XZ_FILTERS)
+            with self.subTest(chain=chain):
+                self.assertEqual(lzma.decompress(container), R3)
+                self.refuses("not exactly one LZMA2 filter", hqpath_decode.unxz, container)
+
+    def test_a_container_holds_at_most_64_mib(self):
+        exact = pages_vectors._xz_with(bytes(64 << 20), [{"id": lzma.FILTER_LZMA2, "preset": 0}])
+        self.assertEqual(len(hqpath_decode.unxz(exact)), 64 << 20)
+        over = pages_vectors._xz_with(bytes((64 << 20) + 1), [{"id": lzma.FILTER_LZMA2, "preset": 0}])
+        self.refuses("more than 64 MiB of data", hqpath_decode.unxz, over)
 
 
 if __name__ == "__main__":
