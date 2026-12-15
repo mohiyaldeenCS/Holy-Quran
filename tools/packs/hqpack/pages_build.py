@@ -26,13 +26,13 @@ from .database import require_sqlite
 from .errors import PackError
 from .known_differences import presentation, read_table
 from .manifest import build_pages_manifest, encode_manifest, source_entry
+from .pack_place import move_into_place, remove_empty_parents
 from .pages_config import read_pages_config
 from .pages_database import write_part
 from .pages_encode import PartJob, boxes_of, encode_part
 from .pages_geometry import PageGeometry
 from .pages_inputs import check_zip, read_base_pack, read_hafs_rows, read_pins
 from .profiles import PROFILES
-from .timing_build import _move_into_place, _remove_empty_parents
 from .verify import verify_pack
 from .verify_pages import verify_pages_pack
 from .verify_pages_manifest import DRAWING, part_file
@@ -121,12 +121,12 @@ def build_pages_pack(config_path, zip_path, pins_path, hafs_path, text_pack, tab
             ("text_pack_manifest_sha256", base.manifest_sha256),
         ]))
         destination.parent.mkdir(parents=True, exist_ok=True)
-        _move_into_place(work, directory, destination, report_bytes, report_path)
+        move_into_place(work, directory, destination, report_bytes, report_path)
         moved = True
     finally:
         shutil.rmtree(str(work), ignore_errors=True)
         if not moved:
-            _remove_empty_parents(destination, out_root, created_root)
+            remove_empty_parents(destination, out_root, created_root)
     return PagesBuildResult(
         destination, report_path, sqlite_version, counts, entries,
         digest.sha256_bytes(manifest_bytes), digest.sha256_bytes(report_bytes),
@@ -135,7 +135,7 @@ def build_pages_pack(config_path, zip_path, pins_path, hafs_path, text_pack, tab
 
 def _encode(zip_path, pins, cuts, jobs):
     jobs_list = [
-        PartJob(n, first, last, str(zip_path), pins.members[first - 1:last], pages_edition.EDITION, pages_edition.ZIP)
+        PartJob(n, first, last, str(zip_path), pins.members[first - 1:last], pages_edition.EDITION)
         for n, (first, last) in enumerate(cuts, 1)
     ]
     if jobs <= 1:

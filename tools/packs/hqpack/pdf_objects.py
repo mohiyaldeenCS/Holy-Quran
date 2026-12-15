@@ -178,8 +178,8 @@ class Document:
     def __init__(self, data: bytes):
         self.data = data
         self._cache = {}
-        if not data.startswith(b"%PDF-1.5"):
-            raise PackError("the file does not begin with %PDF-1.5")
+        if data[:8] != b"%PDF-1.5" or data[8:9] not in (b"\r", b"\n"):
+            raise PackError("the file's header is not %PDF-1.5 on a line of its own")
         tail = data[-1024:]
         found = list(re.finditer(rb"startxref[ \t\r\n\f\x00]+([0-9]+)[ \t\r\n\f\x00]+%%EOF[ \t\r\n\f\x00]*\Z", tail))
         if len(found) != 1:

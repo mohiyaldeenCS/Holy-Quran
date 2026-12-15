@@ -5,6 +5,7 @@ import unittest
 
 from hqpack import hqpath, hqpath_decode
 from hqpack.errors import PackError
+from hqpack.pages_edition import EDITION
 from hqpack.pdf_pages import read_page
 from tests import pdf_factory as f
 from tests.pages_vectors import R1_EVENTS, R3, TABLE_T, _shape
@@ -136,7 +137,7 @@ class RecordTest(unittest.TestCase):
 class RoundTripTest(unittest.TestCase):
     def test_a_synthetic_page_decodes_to_its_operators(self):
         text = f.text_form(range(1, 16), 15)
-        events = read_page(f.page_pdf(text, f.page_stream([(7, 300), (15, 100)], 15)), "page 3")
+        events = read_page(f.page_pdf(text, f.page_stream([(7, 300), (15, 100)], 15)), "page 3", EDITION)
         records = hqpath.split(events)
         table = hqpath.shared_table(records)
         self.assertTrue(table)

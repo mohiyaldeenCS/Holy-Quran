@@ -6,7 +6,8 @@ Every rule the format gives a reader is enforced: one xz stream of one block wit
 check and nothing before or after it; shortest uvarints of at most 9 bytes; names in
 strictly ascending bytewise order, each one used; streams that end exactly where the next
 begins; only the allowed operator codes (`l c v y h` in the table); indexes, counts and
-numbers within their limits. Messages name the rule, never the data.
+numbers within their limits; image data of exactly its rows; no `Q` or `EX` on a page with
+nothing to restore. Messages name the rule, never the data.
 """
 
 from __future__ import annotations
@@ -255,6 +256,8 @@ class _Record:
             raise PackError("a record's image is not a 1-bit image mask")
         decode = self.decimals(n)
         data = self.misc.take(self.misc.u())
+        if len(data) != (width + 7) // 8 * height:
+            raise PackError("a record's image data is not ceil(width / 8) x height bytes")
         return (name, width, height, bits, mask, decode, data)
 
 
@@ -281,8 +284,21 @@ def split_blob(blob: bytes) -> list:
 def decode_page(blob: bytes, table) -> list:
     """The five records of a page, checked as a scaffold and four layer records that join."""
     records = [decode_record(unxz(c), table) for c in split_blob(blob)]
-    check_layers(records)
+    check_page(records)
     return records
+
+
+def check_page(records):
+    """The four layer records join the scaffold, and every Q and EX of the joined list restores a save."""
+    check_layers(records)
+    saves = 0
+    for op, _ in joined(records):
+        if op in (b"q", b"BX"):
+            saves += 1
+        elif op in (b"Q", b"EX"):
+            if not saves:
+                raise PackError("a page restores with Q or EX when nothing is saved")
+            saves -= 1
 
 
 def check_layers(records):

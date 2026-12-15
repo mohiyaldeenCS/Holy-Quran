@@ -13,7 +13,7 @@ All files are raw bytes; `.gitattributes` keeps Git from touching them.
 
 | File | Holds |
 | --- | --- |
-| `vectors.json` | The index below, as JSON: `tables`, `records` and `pages` (`name`, `table`), `bad` (`file`, `as`, `table`, `why`) |
+| `vectors.json` | The index below, as JSON: `tables`, `records` and `pages` (`name`, `table`, `fills`), `bad` (`file`, `as`, `table`, `why`) |
 | `<t>.table` | A shared-subpath table as stored in `part.shared` before xz (`t.table` is the spec's table T) |
 | `<name>.record` | A raw record (before xz) |
 | `<name>.record.xz` | The same record in its xz container (LZMA2 preset 9 extreme, CRC32) |
@@ -22,7 +22,11 @@ All files are raw bytes; `.gitattributes` keeps Git from touching them.
 | `<name>.bad` | Bytes a reader must refuse, read as `as` says |
 
 `table` names the table a record or page is decoded with (`t` is `t.table`), or is `null` for an
-empty table. A `.bad` with `as` `record` is a raw record, `table` a raw table, `xz` an xz container
+empty table. `fills` lists, for each `f`, `f*` and `DI` of the record (of a page: of its joined list) in
+order, the fill kind it paints with, `ink` or `white`, as docs/CONTENT_PACKS.md, "Colours, images and
+graphics state", maps it: PDF's initial fill is ink; `k 0 0 0 1`, `g 0` and `scn 1` set ink; `k 0 0 0 0`,
+`g 1` and `scn 0` set white; `cs` leaves no kind until the next `scn`; `q` and `BX` save it, `Q` and `EX`
+restore it. The app paints ink in `quran-ink` and white in `ground`. A `.bad` with `as` `record` is a raw record, `table` a raw table, `xz` an xz container
 (of record r3), `page` a whole page drawing.
 
 ## Good vectors
@@ -34,11 +38,16 @@ empty table. A `.bad` with `as` `record` is a raw record, `table` a raw table, `
 | `r2` | none | The spec's record R2: `q cm BX gs cs scn m l W n DI EX LY Q`; dump SHA-256 `8d59e473…c318` |
 | `r3` | none | The spec's record R3: an `l` after `re`; dump SHA-256 `8699f67f…2495` |
 | `r4` | none | `g`, `TL`, `v`, `y`; negative coordinates and the signed 32-bit extremes; decimals at the 2^62 limits and 9 places; multi-byte varints |
+| `r5-white` | none | A Separation `cs` then `scn 0` before an `f` and a `DI` (two rows, `Decode [1 0]`): both white; after `Q` the next `f` is ink again |
+| `r6-ink` | none | A Separation `cs` then `scn 1` before an `f*` and a `DI`: both ink |
 | `p1` | `t` | A page: scaffold with two `LY`, an ornaments run, two empty layer records, a text run whose two subpaths are `REF`s |
 
 Between them they use every allowed operator, `REF`, negative coordinates and multi-byte varints.
 
 ## Refusal vectors
+
+Every refusal the decoder makes (docs/CONTENT_PACKS.md, "Verification by the app", step 6) has
+at least one vector here; the Python verifier and the Dart reader refuse exactly this set (D-269).
 
 | File | Read as | Table | Why it must fail |
 | --- | --- | --- | --- |
@@ -63,3 +72,31 @@ Between them they use every allowed operator, `REF`, negative coordinates and mu
 | `xz-two-blocks.bad` | xz | none | one xz stream of two blocks |
 | `xz-padding.bad` | xz | none | stream padding after the stream |
 | `page-trailing.bad` | page | t | a byte after the fifth record of a page drawing |
+| `page-truncated.bad` | page | t | the fifth record's container is one byte short |
+| `record-name-no-slash.bad` | record | none | a name that does not begin with / |
+| `record-name-unused.bad` | record | none | the record lists /A, which no operator uses |
+| `record-bdc-not-oc.bad` | record | none | a BDC whose first operand is /OX, not /OC |
+| `record-layer-limit.bad` | record | none | an LY of layer 4, outside 0 to 3 |
+| `record-scn-count.bad` | record | none | an scn whose operand count is 2, not 1 |
+| `record-ex-operands.bad` | record | none | an EX whose operand count is 1, not 0 |
+| `record-digits-limit.bad` | record | none | a g whose digits are 2^62, beyond the limit: its zigzag 2^63 needs a 10-byte uvarint |
+| `record-ref-coordinate-limit.bad` | record | t | a REF at x = 2^31 - 1000 whose expansion reaches x = 2^31 + 1000, outside the signed 32-bit range |
+| `record-image-width.bad` | record | none | a DI of width 0 |
+| `record-image-height.bad` | record | none | a DI of height 0 |
+| `record-image-bits.bad` | record | none | a DI of 8 bits per component, not 1 |
+| `record-image-mask.bad` | record | none | a DI whose mask flag is 0, not 1 |
+| `record-image-decode.bad` | record | none | a DI whose Decode has 1 number, not 0 or 2 |
+| `record-image-short.bad` | record | none | a DI of width 8 and height 1 with 0 data bytes, not ceil(8 / 8) x 1 = 1 |
+| `record-image-long.bad` | record | none | a DI of width 8 and height 1 with 2 data bytes, not 1 |
+| `table-entry-short.bad` | table | none | an entry of three l, 6 coordinate numbers, fewer than 8 |
+| `xz-crc64.bad` | xz | none | an xz stream whose check is CRC64, not CRC32 |
+| `xz-header-check.bad` | xz | none | the stream header's CRC32 does not match |
+| `xz-index-size.bad` | xz | none | the index gives an uncompressed size one more than the block's data |
+| `xz-backward-size.bad` | xz | none | the footer's backward size is 4 bytes too large: the index does not fit where it says |
+| `xz-index-check.bad` | xz | none | the index's CRC32 does not match |
+| `page-restore-q.bad` | page | none | a Q with nothing saved |
+| `page-restore-ex.bad` | page | none | an EX with nothing saved (the q before it is already restored) |
+| `page-scaffold-marked.bad` | page | none | a BDC and EMC in the scaffold |
+| `page-ly-run.bad` | page | none | an LY that takes 3 operators from a layer record of 2 |
+| `page-ly-layer.bad` | page | none | an LY of layer 1 whose run's BDC names layer 0 |
+| `page-layer-leftover.bad` | page | none | a layer run in the ornaments record that no LY takes |

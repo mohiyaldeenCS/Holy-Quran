@@ -13,7 +13,7 @@ import zipfile
 from array import array
 from dataclasses import dataclass
 
-from . import hqpath, hqpath_decode, pages_edition, pages_geometry, pages_layout
+from . import hqpath, hqpath_decode, pages_geometry, pages_layout
 from .errors import PackError
 from .pages_inputs import read_page_file
 from .pdf_pages import read_page
@@ -27,7 +27,6 @@ class PartJob:
     zip_path: str
     members: list  # the pins of pages first..last
     edition: object
-    zip: object
 
 
 @dataclass(frozen=True)
@@ -51,11 +50,10 @@ class PartResult:
 
 
 def encode_part(job: PartJob) -> PartResult:
-    pages_edition.EDITION, pages_edition.ZIP = job.edition, job.zip
     flattened = {}
     with zipfile.ZipFile(job.zip_path) as archive:
         for page, member in zip(range(job.first, job.last + 1), job.members):
-            events = read_page(read_page_file(archive, member), "page %d" % page)
+            events = read_page(read_page_file(archive, member), "page %d" % page, job.edition)
             records = hqpath.split(events)
             if hqpath.join(records) != events:
                 raise PackError("page %d: the layer records do not join back to the page" % page)
@@ -72,7 +70,7 @@ def encode_part(job: PartJob) -> PartResult:
         decoded = hqpath_decode.decode_page(blob, table)
         if decoded != records:
             raise PackError("page %d: a record does not decode to the flattened source" % page)
-        pages_layout.check_ink(page, geometry)
+        pages_layout.check_ink(page, geometry, job.edition)
         boxes = array("d", (v for box in geometry.text_boxes for v in box))
         results.append(PageResult(
             page, blob, hashlib.sha256(hqpath_decode.page_dump(decoded)).hexdigest(), sum(map(len, raws)),

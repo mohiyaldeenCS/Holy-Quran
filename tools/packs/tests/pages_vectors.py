@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import binascii
 import json
+import lzma
 import sys
 from pathlib import Path
 
@@ -39,6 +40,12 @@ R4_EVENTS = [
     (b"m", (-123456, 2**31 - 1)), (b"v", (1, 2, -(2**31), -4)), (b"y", (100000, -100000, 5, 6)), (b"h", ()),
     (b"f", ()), (b"Q", ()),
 ]
+MASK = (b"/Im0", 8, 2, 1, 1, (ONE, ZERO), b"\xa5\x5a")
+R5_WHITE_EVENTS = [
+    (b"q", ()), (b"cs", (b"/CS0",)), (b"scn", (ZERO,)), (b"re", (0, 0, 1000, 1000)), (b"f", ()), (b"DI", MASK), (b"Q", ()),
+    (b"re", (2000, 0, 1000, 1000)), (b"f", ()),
+]
+R6_INK_EVENTS = [(b"cs", (b"/CS0",)), (b"scn", (ONE,)), (b"re", (0, 0, 1000, 1000)), (b"f*", ()), (b"DI", MASK)]
 PAGE_EVENTS = (
     [(b"q", ()), (b"BDC", (b"/OC", b"/MC0", 0)), (b"re", (0, 0, 382677, 547086)), (b"f", ()), (b"EMC", ())]
     + [(b"BDC", (b"/OC", b"/MC3", 3)), (b"k", (ZERO, ZERO, ZERO, ONE))] + _shape(-5000, 300000)
@@ -51,15 +58,18 @@ def _table():
 
 
 def good():
-    """{name: (events, table name or None)} and {page name: (records, table name)}."""
+    """{name: (events, table name or None, fills)} and {page name: (records, table name, fills)}; `fills` is the
+    fill kind (docs/CONTENT_PACKS.md, "Colours, images and graphics state") at each f, f* and DI in order."""
     records = {
-        "r1": (R1_EVENTS, "t"),
-        "r1-plain": (R1_EVENTS, None),
-        "r2": (hqpath_decode.decode_record(R2, []), None),
-        "r3": (hqpath_decode.decode_record(R3, []), None),
-        "r4": (R4_EVENTS, None),
+        "r1": (R1_EVENTS, "t", ["ink", "ink"]),
+        "r1-plain": (R1_EVENTS, None, ["ink", "ink"]),
+        "r2": (hqpath_decode.decode_record(R2, []), None, ["ink"]),
+        "r3": (hqpath_decode.decode_record(R3, []), None, ["ink"]),
+        "r4": (R4_EVENTS, None, ["ink"]),
+        "r5-white": (R5_WHITE_EVENTS, None, ["white", "white", "ink"]),
+        "r6-ink": (R6_INK_EVENTS, None, ["ink", "ink"]),
     }
-    return records, {"p1": (hqpath.split(PAGE_EVENTS), "t")}
+    return records, {"p1": (hqpath.split(PAGE_EVENTS), "t", ["ink", "ink"])}
 
 
 def _record(events, table):
@@ -112,7 +122,11 @@ def bad():
     gs = _record([(b"gs", (b"/GS0",))], [])
     xz3 = hqpath.xz_container(R3)
     check = len(xz3) - 12 - (int.from_bytes(xz3[-8:-4], "little") + 1) * 4 - 1
-    page = _page_blob(*good()[1]["p1"])
+    page = _page_blob(*good()[1]["p1"][:2])
+    gs_unused = b"\x02\x02/A\x04/GS0\x01\x01\x00\x1d\x01"
+    short_entry = b"\x05\x01\x03\x22\x22\x22" + b"\x02" * 6
+    image = (b"/Im0", 8, 1, 1, 1, ())
+    begin, end = (b"BDC", (b"/OC", b"/MC0", 0)), (b"EMC", ())
     cases = [
         ("record-unknown-code", "record", None, R3[:4] + b"\x34" + R3[5:], "operator code 52, which is no operator"),
         ("record-code-not-allowed", "record", None, R3[:4] + b"\x0e" + R3[5:], "operator code 14 (S), which hqpath 1 does not allow"),
@@ -135,8 +149,57 @@ def bad():
         ("xz-two-blocks", "xz", None, _two_blocks(xz3, hqpath.xz_container(R2)), "one xz stream of two blocks"),
         ("xz-padding", "xz", None, xz3 + b"\x00" * 4, "stream padding after the stream"),
         ("page-trailing", "page", "t", page + b"\x00", "a byte after the fifth record of a page drawing"),
+        ("page-truncated", "page", "t", page[:-1], "the fifth record's container is one byte short"),
+        ("record-name-no-slash", "record", None, _record([(b"gs", (b"GS0",))], []), "a name that does not begin with /"),
+        ("record-name-unused", "record", None, gs_unused, "the record lists /A, which no operator uses"),
+        ("record-bdc-not-oc", "record", None, _record([(b"BDC", (b"/OX", b"/MC0", 3)), end], []), "a BDC whose first operand is /OX, not /OC"),
+        ("record-layer-limit", "record", None, _record([(b"LY", (4, 1))], []), "an LY of layer 4, outside 0 to 3"),
+        ("record-scn-count", "record", None, b"\x00\x01\x01\x00\x2b\x02\x00\x00\x00\x00", "an scn whose operand count is 2, not 1"),
+        ("record-ex-operands", "record", None, b"\x00\x01\x01\x00\x30\x01", "an EX whose operand count is 1, not 0"),
+        ("record-digits-limit", "record", None, b"\x00\x01\x01\x00\x1c\x00" + b"\x80" * 9 + b"\x01",
+         "a g whose digits are 2^62, beyond the limit: its zigzag 2^63 needs a 10-byte uvarint"),
+        ("record-ref-coordinate-limit", "record", "t", _record(_shape(2**31 - 1000, 0), _table()),
+         "a REF at x = 2^31 - 1000 whose expansion reaches x = 2^31 + 1000, outside the signed 32-bit range"),
+        ("record-image-width", "record", None, _record([(b"DI", (b"/Im0", 0, 1, 1, 1, (), b""))], []), "a DI of width 0"),
+        ("record-image-height", "record", None, _record([(b"DI", (b"/Im0", 8, 0, 1, 1, (), b""))], []), "a DI of height 0"),
+        ("record-image-bits", "record", None, _record([(b"DI", (b"/Im0", 8, 1, 8, 1, (), b"\xa5"))], []), "a DI of 8 bits per component, not 1"),
+        ("record-image-mask", "record", None, _record([(b"DI", (b"/Im0", 8, 1, 1, 0, (), b"\xa5"))], []), "a DI whose mask flag is 0, not 1"),
+        ("record-image-decode", "record", None, _record([(b"DI", (b"/Im0", 8, 1, 1, 1, (ONE,), b"\xa5"))], []), "a DI whose Decode has 1 number, not 0 or 2"),
+        ("record-image-short", "record", None, _record([(b"DI", image + (b"",))], []), "a DI of width 8 and height 1 with 0 data bytes, not ceil(8 / 8) x 1 = 1"),
+        ("record-image-long", "record", None, _record([(b"DI", image + (b"\xa5\x00",))], []), "a DI of width 8 and height 1 with 2 data bytes, not 1"),
+        ("table-entry-short", "table", None, short_entry, "an entry of three l, 6 coordinate numbers, fewer than 8"),
+        ("xz-crc64", "xz", None, lzma.compress(R3, format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64), "an xz stream whose check is CRC64, not CRC32"),
+        ("xz-header-check", "xz", None, xz3[:8] + bytes([xz3[8] ^ 0xFF]) + xz3[9:], "the stream header's CRC32 does not match"),
+        ("xz-index-size", "xz", None, _index_size_plus_one(xz3), "the index gives an uncompressed size one more than the block's data"),
+        ("xz-backward-size", "xz", None, _backward_plus_one(xz3), "the footer's backward size is 4 bytes too large: the index does not fit where it says"),
+        ("xz-index-check", "xz", None, xz3[:-13] + bytes([xz3[-13] ^ 0xFF]) + xz3[-12:], "the index's CRC32 does not match"),
+        ("page-restore-q", "page", None, _page_blob([[(b"Q", ())], [], [], [], []], None), "a Q with nothing saved"),
+        ("page-restore-ex", "page", None, _page_blob([[(b"q", ()), (b"Q", ()), (b"EX", ())], [], [], [], []], None),
+         "an EX with nothing saved (the q before it is already restored)"),
+        ("page-scaffold-marked", "page", None, _page_blob([[begin, end], [], [], [], []], None), "a BDC and EMC in the scaffold"),
+        ("page-ly-run", "page", None, _page_blob([[(b"LY", (0, 3))], [begin, end], [], [], []], None),
+         "an LY that takes 3 operators from a layer record of 2"),
+        ("page-ly-layer", "page", None, _page_blob([[(b"LY", (1, 2))], [], [begin, end], [], []], None),
+         "an LY of layer 1 whose run's BDC names layer 0"),
+        ("page-layer-leftover", "page", None, _page_blob([[], [begin, end], [], [], []], None),
+         "a layer run in the ornaments record that no LY takes"),
     ]
     return [("%s.bad" % name, kind, table, why, data) for name, kind, table, data, why in cases]
+
+
+def _index_size_plus_one(container):
+    """The container with its index record's uncompressed size (one byte for record r3) plus one, the index CRC32 made again."""
+    start = len(container) - 12 - (int.from_bytes(container[-8:-4], "little") + 1) * 4
+    index = bytearray(container[start:-16])
+    unpadded, rest = _read_vli(bytes(index[2:]))
+    at = len(index) - len(rest)
+    index[at] += 1
+    return container[:start] + bytes(index) + _crc(bytes(index)) + container[-12:]
+
+
+def _backward_plus_one(container):
+    backward = (int.from_bytes(container[-8:-4], "little") + 1).to_bytes(4, "little")
+    return container[:-12] + _crc(backward + b"\x00\x01") + backward + b"\x00\x01YZ"
 
 
 def _svarint(n):
@@ -145,8 +208,8 @@ def _svarint(n):
     return bytes(out)
 
 
-def _page_blob(records, _table_name):
-    index = {key: i for i, key in enumerate(_table())}
+def _page_blob(records, table_name):
+    index = {key: i for i, key in enumerate(_table())} if table_name else {}
     return hqpath.page_blob([hqpath.xz_container(hqpath.encode_record(r, index)) for r in records])
 
 
@@ -155,16 +218,16 @@ def files() -> dict:
     out = {"t.table": TABLE_T}
     records, pages = good()
     index = {"format": "holyquran-hqpath-vectors", "version": 1, "tables": ["t"], "records": [], "pages": [], "bad": []}
-    for name, (events, table) in records.items():
+    for name, (events, table, fills) in records.items():
         raw = _record(events, _table() if table else [])
         out[name + ".record"] = raw
         out[name + ".record.xz"] = hqpath.xz_container(raw)
         out[name + ".dump"] = hqpath_decode.dump(events)
-        index["records"].append({"name": name, "table": table})
-    for name, (page_records, table) in pages.items():
+        index["records"].append({"name": name, "table": table, "fills": fills})
+    for name, (page_records, table, fills) in pages.items():
         out[name + ".page"] = _page_blob(page_records, table)
         out[name + ".dump"] = hqpath_decode.page_dump(page_records)
-        index["pages"].append({"name": name, "table": table})
+        index["pages"].append({"name": name, "table": table, "fills": fills})
     for file, kind, table, why, data in bad():
         out[file] = data
         index["bad"].append({"file": file, "as": kind, "table": table, "why": why})

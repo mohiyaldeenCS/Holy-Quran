@@ -14,7 +14,7 @@ from array import array
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import hqpath, hqpath_decode, pages_edition, pages_geometry, pages_layout
+from . import hqpath, hqpath_decode, pages_geometry, pages_layout
 from .errors import PackError
 from .verify import header_problems
 
@@ -58,7 +58,6 @@ class PartCheck:
 
 
 def check_part(job: PartJob) -> PartCheck:
-    pages_edition.EDITION = job.edition
     result = PartCheck()
     path = Path(job.path)
     name = path.name
@@ -118,12 +117,12 @@ def _rows(db, job, name, result):
     result.ayah_lines = db.execute("SELECT * FROM ayah_line ORDER BY surah, ayah").fetchall()
     result.marks = db.execute("SELECT * FROM ayah_mark ORDER BY surah, ayah").fetchall()
     try:
-        _drawings(parts[0][3], pages, result)
+        _drawings(parts[0][3], pages, result, job.edition)
     except PackError as error:
         problems.append("%s: %s" % (name, error))
 
 
-def _drawings(shared, pages, result):
+def _drawings(shared, pages, result, edition):
     table_raw = hqpath_decode.unxz(shared)
     table = hqpath_decode.decode_table(table_raw)
     decoded = {}
@@ -132,7 +131,7 @@ def _drawings(shared, pages, result):
             raise PackError("page %d: drawing_sha256 is not 64 lowercase hex digits" % number)
         raws = [hqpath_decode.unxz(c) for c in hqpath_decode.split_blob(blob)]
         records = [hqpath_decode.decode_record(raw, table) for raw in raws]
-        hqpath_decode.check_layers(records)
+        hqpath_decode.check_page(records)
         if hashlib.sha256(hqpath_decode.page_dump(records)).hexdigest() != sha:
             raise PackError("page %d: drawing_sha256 is not the hash of the decoded dump" % number)
         decoded[number] = (raws, records)
@@ -144,7 +143,7 @@ def _drawings(shared, pages, result):
         if [hqpath.encode_record(r, index) for r in records] != raws:
             raise PackError("page %d: a record does not encode again to its stored bytes" % number)
         geometry = pages_geometry.measure(hqpath_decode.joined(records))
-        pages_layout.check_ink(number, geometry)
+        pages_layout.check_ink(number, geometry, edition)
         result.pages[number] = (
             pages_layout.bands(geometry.text_boxes),
             array("d", (v for box in geometry.text_boxes for v in box)),

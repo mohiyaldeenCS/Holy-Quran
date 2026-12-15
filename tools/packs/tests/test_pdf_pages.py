@@ -4,6 +4,7 @@ import unittest
 import zlib
 
 from hqpack.errors import PackError
+from hqpack.pages_edition import EDITION
 from hqpack.pdf_pages import read_page
 from tests import pdf_factory as f
 
@@ -12,7 +13,7 @@ MASK = b"<< /Type /XObject /Subtype /Image /Width 8 /Height 1 /ImageMask true /D
 
 
 def read(**options):
-    return read_page(f.simple_page(options.pop("text", TEXT), **options), "page 1")
+    return read_page(f.simple_page(options.pop("text", TEXT), **options), "page 1", EDITION)
 
 
 class AcceptedTest(unittest.TestCase):
@@ -39,23 +40,23 @@ class AcceptedTest(unittest.TestCase):
         stream = "/OC /MC3 BDC\nq /GS0 gs Q\n/Fm0 Do\nEMC\n"
         for blend in ("Normal", "Darken"):
             data = f.page_pdf(TEXT, stream, gs="/Type /ExtGState /AIS false /BM /%s /SA true /OPM 1" % blend)
-            self.assertEqual(read_page(data, "p")[2], (b"gs", (b"/GS0",)))
+            self.assertEqual(read_page(data, "p", EDITION)[2], (b"gs", (b"/GS0",)))
 
     def test_white_fills_and_a_separation_at_tint_zero_are_accepted(self):
         read(text="0 0 0 0 k 0 0 m 1 1 l h f 1 g 0 0 m 1 1 l h f")
         stream = "/OC /MC3 BDC\n/CS0 cs 0 scn\n/Fm0 Do\nEMC\n"
-        read_page(f.page_pdf("0 0 m 1 1 l h f", stream), "p")
+        read_page(f.page_pdf("0 0 m 1 1 l h f", stream), "p", EDITION)
 
     def test_an_image_mask_becomes_di_with_its_decoded_bytes(self):
         stream = "/OC /MC3 BDC\n/Im0 Do\nEMC\n"
-        events = read_page(f.page_pdf(TEXT, stream, image=(MASK, zlib.compress(b"\xa5"))), "p")
+        events = read_page(f.page_pdf(TEXT, stream, image=(MASK, zlib.compress(b"\xa5"))), "p", EDITION)
         self.assertEqual(events[1], (b"DI", (b"/Im0", 8, 1, 1, 1, ((1, 0), (0, 0)), b"\xa5")))
 
 
 class RefusedTest(unittest.TestCase):
     def assert_refused(self, data, pattern):
         with self.assertRaisesRegex(PackError, pattern):
-            read_page(data, "page 9")
+            read_page(data, "page 9", EDITION)
 
     def refuses_text(self, text, pattern):
         self.assert_refused(f.simple_page(text), pattern)
@@ -63,6 +64,9 @@ class RefusedTest(unittest.TestCase):
     def test_structure(self):
         good = f.simple_page(TEXT)
         self.assert_refused(f.simple_page(TEXT, header=b"%PDF-1.4\n"), "PDF-1.5")
+        self.assert_refused(f.simple_page(TEXT, header=b"%PDF-1.50\n"), "PDF-1.5")
+        self.assert_refused(f.simple_page(TEXT, header=b"%PDF-1.5 \n"), "PDF-1.5")
+        self.assertEqual(read_page(f.simple_page(TEXT, header=b"%PDF-1.5\r%\xe2\xe3\xcf\xd3\r\n"), "p", EDITION), read())
         self.assert_refused(good.replace(b"/Root 1 0 R >>", b"/Root 1 0 R /Prev 9 >>"), "Prev")
         self.assert_refused(good.replace(b"/Root 1 0 R >>", b"/Root 1 0 R /Encrypt 9 >>"), "Encrypt")
         cut = good.rindex(b"startxref")
@@ -152,6 +156,18 @@ class RefusedTest(unittest.TestCase):
         ):
             with self.subTest(head=head):
                 self.assert_refused(f.page_pdf(TEXT, stream, image=(head, zlib.compress(b"\xa5"))), pattern)
+        for decode in (b"[1]", b"[1 0 1]", b"[]"):
+            with self.subTest(decode=decode):
+                head = MASK.replace(b"[1 0]", decode)
+                self.assert_refused(f.page_pdf(TEXT, stream, image=(head, zlib.compress(b"\xa5"))), "Decode")
+
+    def test_an_image_mask_holds_exactly_its_rows(self):
+        stream = "/OC /MC3 BDC\n/Im0 Do\nEMC\n"
+        nine = MASK.replace(b"/Width 8 /Height 1", b"/Width 9 /Height 2")
+        read_page(f.page_pdf(TEXT, stream, image=(nine, zlib.compress(b"\xa5\x80\x5a\x00"))), "p", EDITION)
+        for head, data in ((MASK, b""), (MASK, b"\xa5\x00"), (nine, b"\xa5\x80\x5a"), (nine, b"\xa5\x80\x5a\x00\x00")):
+            with self.subTest(head=head, data=data):
+                self.assert_refused(f.page_pdf(TEXT, stream, image=(head, zlib.compress(data))), "ceil")
 
 
 if __name__ == "__main__":

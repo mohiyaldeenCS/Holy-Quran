@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import re
 
-from . import pages_edition
 from .errors import PackError
 from .pdf_objects import Document, Name, Number, Stream, String, decode, filters, inflate, name_bytes
 
@@ -42,10 +41,10 @@ _GS_FREE = frozenset((b"OP", b"op", b"OPM", b"SA", b"SM", b"FL"))
 _IMAGE_PARAMETERS = frozenset((b"Predictor", b"Colors", b"BitsPerComponent", b"Columns"))
 
 
-def read_page(data: bytes, where: str) -> list:
-    """The page's operator list: [(operator, operands)], see the module docstring."""
+def read_page(data: bytes, where: str, edition) -> list:
+    """The page's operator list: [(operator, operands)], see the module docstring; `edition` gives the MediaBox."""
     try:
-        return _Page(Document(data)).events()
+        return _Page(Document(data), edition).events()
     except PackError as error:
         raise PackError("%s: %s" % (where, error)) from None
     except (RecursionError, IndexError, ValueError, KeyError, TypeError, AttributeError) as error:
@@ -99,8 +98,8 @@ class _State:
 
 
 class _Page:
-    def __init__(self, doc: Document):
-        self.doc = doc
+    def __init__(self, doc: Document, edition):
+        self.doc, self.edition = doc, edition
         self.out = []
         self.in_run = False
         self.off, self.on, self.base_off = set(), set(), False
@@ -124,7 +123,7 @@ class _Page:
 
     def _check_page_box(self):
         box = self.doc.resolve(self.page.get(Name(b"MediaBox")))
-        edition = pages_edition.EDITION
+        edition = self.edition
         values = [self.doc.resolve(v) for v in box] if isinstance(box, list) else []
         if len(values) != 4 or not all(isinstance(v, Number) for v in values):
             raise PackError("the page has no MediaBox of four numbers")
@@ -340,7 +339,7 @@ class _Page:
         if bits is not None and bits.decimal() != (1, 0):
             raise PackError("%s: an image mask is not 1 bit per component" % where)
         width, height = (_positive(d.get(Name(k)), where) for k in (b"Width", b"Height"))
-        decode_array = self._numbers(d[Name(b"Decode")], len(d[Name(b"Decode")]), where, "Decode") if Name(b"Decode") in d else ()
+        decode_array = self._numbers(d[Name(b"Decode")], 2, where, "Decode") if Name(b"Decode") in d else ()
         chain = [self.doc.resolve(f) for f in filters(image)]
         if chain not in ([], [b"FlateDecode"]):
             raise PackError("%s: an image mask has a filter other than FlateDecode" % where)
@@ -352,6 +351,8 @@ class _Page:
             if predictor is not None and predictor.decimal() != (1, 0):
                 raise PackError("%s: an image mask uses a predictor" % where)
         data = inflate(image.raw, image.number) if chain else image.raw
+        if len(data) != (width + 7) // 8 * height:
+            raise PackError("%s: an image mask's data is not ceil(Width / 8) x Height bytes" % where)
         return (width, height, 1, 1, decode_array, data)
 
 

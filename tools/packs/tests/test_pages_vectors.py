@@ -18,7 +18,32 @@ SPEC_RECORDS = {
     "r1": "02042f4d4330032f4f43080811022133331b261a06d00fa01fa09c010087a4018727a01fb81701000300000000000000020000",
     "r1-plain": "02042f4d4330032f4f430e0e2902212322161e2322161e1b261a06d00fa01fa01f0000a01f9f1f00009f1fa09c0100a01f0000"
                 "a01f9f1f00009f1f87a4018727a01fb8170100030000000000000002",
+    "r2": "04042f435330042f466d30042f475330042f496d300e0e0425172f1d182b232212243130320c0000010e0002000000000002010a02"
+          "31010002000000000002000000000000000000c801006402000100020308010101020002000001a500030e",
+    "r3": "0004040c26221e1ad00fa01fef2ec03ee807c801",
 }
+INK = {(b"k", ((0, 0), (0, 0), (0, 0), (1, 0))), (b"g", ((0, 0),)), (b"scn", ((1, 0),))}
+WHITE = {(b"k", ((0, 0),) * 4), (b"g", ((1, 0),)), (b"scn", ((0, 0),))}
+
+
+def fills(events):
+    """The fill kind at each f, f* and DI: the table of docs/CONTENT_PACKS.md, "Colours, images and graphics
+    state", written again here from the spec, apart from the builder's reader."""
+    kind, saved, out = "ink", [], []
+    for event in events:
+        op = event[0]
+        if event in INK or event in WHITE:
+            kind = "ink" if event in INK else "white"
+        elif op == b"cs":
+            kind = None
+        elif op in (b"q", b"BX"):
+            saved.append(kind)
+        elif op in (b"Q", b"EX"):
+            kind = saved.pop()
+        elif op in (b"f", b"f*", b"DI"):
+            out.append(kind)
+    return out
+
 DIRECTORY = pages_vectors.DIRECTORY
 
 
@@ -52,9 +77,16 @@ class VectorsTest(unittest.TestCase):
             self.assertEqual(hqpath_decode.unxz((DIRECTORY / (name + ".record.xz")).read_bytes()), raw)
             events = hqpath_decode.decode_record(raw, table)
             self.assertEqual(hqpath_decode.dump(events), (DIRECTORY / (name + ".dump")).read_bytes(), name)
+            self.assertEqual(fills(events), entry["fills"], name)
         for entry in self.index["pages"]:
             records = hqpath_decode.decode_page((DIRECTORY / (entry["name"] + ".page")).read_bytes(), self.table(entry["table"]))
             self.assertEqual(hqpath_decode.page_dump(records), (DIRECTORY / (entry["name"] + ".dump")).read_bytes())
+            self.assertEqual(fills(hqpath_decode.joined(records)), entry["fills"], entry["name"])
+
+    def test_both_fill_kinds_of_a_separation_are_covered(self):
+        kinds = {entry["name"]: entry["fills"] for entry in self.index["records"]}
+        self.assertEqual(kinds["r5-white"][:2], ["white", "white"])
+        self.assertEqual(kinds["r6-ink"], ["ink", "ink"])
 
     def test_the_vectors_use_every_allowed_operator(self):
         used = set()

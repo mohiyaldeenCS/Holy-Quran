@@ -76,18 +76,20 @@ def measure(events) -> PageGeometry:
             ctm = _multiply(tuple(_value(v) for v in args), ctm)
         elif op == b"q":
             stack.append((ctm, clip))
-        elif op == b"Q":
+        elif op in (b"Q", b"EX"):
+            if not stack:
+                raise PackError("a Q or EX restores when nothing is saved")
             ctm, clip = stack.pop()
         elif op == b"BX":
             stack.append((ctm, clip))
             ctm = _multiply(tuple(_value(v) for v in args[1:7]), ctm)
             box = [_value(v) for v in args[7:11]]
             clip = _cut(_box([(box[0], box[1]), (box[2], box[1]), (box[2], box[3]), (box[0], box[3])], ctm, scaled=False), clip) or _NOTHING
-        elif op == b"EX":
-            ctm, clip = stack.pop()
         elif op == b"BDC":
             layers.append(args[2])
         elif op == b"EMC":
+            if not layers:
+                raise PackError("an EMC ends no layer")
             layers.pop()
         elif op == b"DI":
             square = _box([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], ctm, scaled=False)

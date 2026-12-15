@@ -206,9 +206,8 @@ def base_pages(divisions, ayat):
     return out
 
 
-def check_ink(page, geometry):
+def check_ink(page, geometry, edition):
     """Everything the page paints lies within the MediaBox."""
-    edition = pages_edition.EDITION
     ink = geometry.ink
     if ink is None:
         raise PackError("page %d paints nothing" % page)
