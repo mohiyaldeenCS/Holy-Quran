@@ -154,7 +154,7 @@ Widget _tabReader(
     return _reader(context, null, basePackId);
   }
   final last = context.read<ReadingPositionRepository?>()?.last;
-  return _pageReader(context, address: last);
+  return _pageReader(context, address: last, declineAt: last);
 }
 
 Widget _reader(
@@ -213,7 +213,10 @@ AyahTools _ayahTools(BuildContext context) {
 
 // A page reader without a page or an ayah opens at the first page. With no
 // pages pack it offers the download (`RD-03`, PRD §10.7); declined, the surah
-// reader opens at [declineAt], the ayah the page reader was opened at.
+// reader opens at [declineAt], the ayah the page reader was opened at. The tab
+// root's page reader and the one the redirects open at the last position are
+// told apart from a link by that position: the tab's own reader opens there,
+// so a decline goes to the tab and leaves one reader, as Back leaves it.
 Widget _pageReader(
   BuildContext context, {
   int? page,
@@ -244,16 +247,28 @@ Widget _pageReader(
         viewModel: Provider.of<PageReaderViewModel>(context, listen: false),
         unavailableBuilder: (context) => PagesDownloadPrompt(
           viewModel: context.read<PagesDownloadViewModel?>(),
-          onDecline: () =>
-              unawaited(returnToSurahMode(context, ayah: declineAt)),
+          onDecline: () => unawaited(
+            returnToSurahMode(
+              context,
+              ayah: declineAt,
+              tabReaderAt: _lastPosition(context),
+            ),
+          ),
         ),
         onAddressUnplaced: declineAt == null
             ? null
-            : (ayah) => openSurahReaderAt(context, ayah),
+            : (ayah) => openSurahReaderAt(
+                context,
+                ayah,
+                tabReaderAt: _lastPosition(context),
+              ),
       ),
     ),
   ),
 );
+
+QuranAddress? _lastPosition(BuildContext context) =>
+    context.read<ReadingPositionRepository?>()?.last;
 
 PageReadingPosition? _pagePosition(BuildContext context) {
   final pages = context.read<MushafPageRepository?>();
