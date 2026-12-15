@@ -41,6 +41,43 @@ Map<String, num> summariseFrames(List<FrameSample> frames) {
   };
 }
 
+/// Frames further apart than this are not one burst: nothing was animating
+/// between them.
+const idleGapMicros = 100000;
+
+/// [summariseFrames] for frames that come in bursts with idle time between
+/// them, as the frames of page turns do: the rate is that of the bursts, the
+/// frames drawn over the time they lasted, and the idle gaps are left out of
+/// it. A rate counted from the first frame to the last would fall with every
+/// pause between two turns, which is not a slow frame. The other figures are
+/// those of every frame; `bursts` says how many there were.
+Map<String, num> summariseBursts(
+  List<FrameSample> frames, {
+  int gapMicros = idleGapMicros,
+}) {
+  final summary = summariseFrames(frames);
+  if (summary.isEmpty) return summary;
+  final ordered = [...frames]
+    ..sort((a, b) => a.vsyncMicros.compareTo(b.vsyncMicros));
+  var bursts = 1;
+  var intervals = 0;
+  var activeMicros = 0;
+  for (var i = 1; i < ordered.length; i++) {
+    final gap = ordered[i].vsyncMicros - ordered[i - 1].vsyncMicros;
+    if (gap > gapMicros) {
+      bursts++;
+    } else {
+      intervals++;
+      activeMicros += gap;
+    }
+  }
+  return {
+    ...summary,
+    'framesPerSecond': activeMicros <= 0 ? 0 : intervals / (activeMicros / 1e6),
+    'bursts': bursts,
+  };
+}
+
 /// The smallest value that [fraction] of [values] do not exceed.
 int _nearestRank(List<int> values, double fraction) {
   final sorted = [...values]..sort();
