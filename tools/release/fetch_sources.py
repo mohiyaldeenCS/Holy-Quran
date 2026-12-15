@@ -1,6 +1,11 @@
 """Fetches the pinned release sources and checks them against sources.json.
 
-Standard library only. Run as:  python3 -I tools/release/fetch_sources.py OUT
+Standard library only. Run as:  python3 -I tools/release/fetch_sources.py OUT [--only ID ...]
+
+A `file` source is kept as its pinned name; a `zip` source has its pinned members extracted;
+an `archive` source (KFGQPC's 444 MB zip of page files, D-260) is kept whole as its pinned
+name, every member checked in place by size and SHA-256 and none extracted. An archive is
+fetched only when `--only` names it; `--only` fetches exactly the sources it names.
 
 Nothing downloaded is ever executed, imported or interpreted beyond reading the
 zip directory. Output is written only inside OUT; on any failure OUT is emptied
@@ -125,6 +130,11 @@ def load_sources(path):
             safe_name(source.get("file"), label)
             if "/" in source["file"]:
                 fail(f"{label}: file must be a plain name")
+        elif kind == "archive":
+            safe_name(source.get("file"), label)
+            if "/" in source["file"]:
+                fail(f"{label}: file must be a plain name")
+            _archive_pins(source, label)
         elif kind == "zip":
             members = source.get("members")
             if not isinstance(members, list) or not members:
@@ -144,8 +154,62 @@ def load_sources(path):
                 pin_size(member, mlabel)
                 pin_hash(member, "sha256", mlabel)
         else:
-            fail(f"{label}: kind must be 'file' or 'zip'")
+            fail(f"{label}: kind must be 'file', 'zip' or 'archive'")
     return sources
+
+
+def _archive_pins(source, label):
+    members = source.get("members")
+    if not isinstance(members, list) or not members:
+        fail(f"{label}: members must be a non-empty list")
+    names = set()
+    for member in members:
+        mlabel = f"{label} member {member.get('path')!r}"
+        safe_name(member.get("path"), mlabel)
+        if member["path"].endswith("/") or member["path"] in names or set(member) != {"path", "size", "sha256"}:
+            fail(f"{mlabel}: a directory, a repeated pin or a field other than path, size and sha256")
+        names.add(member["path"])
+        pin_size(member, mlabel)
+        pin_hash(member, "sha256", mlabel)
+
+
+def check_archive(source, archive_path, log):
+    """The zip holds exactly the pinned members, in order, each of its pinned size and SHA-256."""
+    label = source["id"]
+    try:
+        archive = zipfile.ZipFile(archive_path)
+    except zipfile.BadZipFile as error:
+        fail(f"{label}: not a readable zip: {error}")
+    with archive:
+        audit_zip(archive, label)
+        files = [i for i in archive.infolist() if not i.filename.endswith("/")]
+        if [i.filename for i in files] != [m["path"] for m in source["members"]]:
+            fail(f"{label}: the zip's files are not exactly the pinned members in order")
+        for info, member in zip(files, source["members"]):
+            mlabel = f"{label}: {member['path']}"
+            if info.file_size != member["size"]:
+                fail(f"{mlabel}: the zip says {info.file_size} bytes, the pin says {member['size']}")
+            digest = hashlib.sha256()
+            try:
+                with archive.open(info) as src:
+                    while chunk := src.read(CHUNK):
+                        digest.update(chunk)
+            except zipfile.BadZipFile as error:
+                fail(f"{mlabel}: damaged: {error}")
+            if digest.hexdigest() != member["sha256"]:
+                fail(f"{mlabel}: sha256 is {digest.hexdigest()}, the pin says {member['sha256']}")
+        log(f"{label}: {len(files)} members checked in place, none extracted")
+
+
+def select(sources, only=None):
+    """Every source but the archives, or exactly those `only` names."""
+    if only is None:
+        return [s for s in sources if s["kind"] != "archive"]
+    known = {s["id"] for s in sources}
+    for sid in only:
+        if sid not in known:
+            fail(f"--only names {sid!r}, which sources.json does not pin")
+    return [s for s in sources if s["id"] in only]
 
 
 class _HttpsOnly(urllib.request.HTTPRedirectHandler):
@@ -285,6 +349,10 @@ def run(sources, out, fetch=download, log=print):
             if source["kind"] == "zip":
                 extract_members(source, raw, target, log)
                 files = [m["out"] for m in source["members"]]
+            elif source["kind"] == "archive":
+                check_archive(source, raw, log)
+                os.rename(raw, os.path.join(target, source["file"]))
+                files = [source["file"]]
             else:
                 os.rename(raw, os.path.join(target, source["file"]))
                 files = [source["file"]]
@@ -305,20 +373,40 @@ def run(sources, out, fetch=download, log=print):
         raise
 
 
-USAGE = "usage: fetch_sources.py OUT [--sources FILE]"
+USAGE = "usage: fetch_sources.py OUT [--sources FILE] [--only ID ...]"
+
+
+def _arguments(argv):
+    """(out, sources file or None, list of --only ids or None), or None when the usage is wrong."""
+    if not argv or argv[0].startswith("--"):
+        return None
+    rest, pins, only = argv[1:], None, None
+    while rest:
+        if len(rest) < 2 or rest[0] not in ("--sources", "--only"):
+            return None
+        if rest[0] == "--sources":
+            if pins is not None:
+                return None
+            pins = rest[1]
+        else:
+            only = (only or []) + [rest[1]]
+        rest = rest[2:]
+    return argv[0], pins, only
 
 
 def main(argv):
     if argv in (["--help"], ["-h"]):
         print(USAGE)
         return 0
-    if len(argv) not in (1, 3) or (len(argv) == 3 and argv[1] != "--sources"):
+    parsed = _arguments(argv)
+    if parsed is None:
         print(USAGE, file=sys.stderr)
         return 2
+    out, pins, only = parsed
     here = os.path.dirname(os.path.abspath(__file__))
-    pins = argv[2] if len(argv) == 3 else os.path.join(here, "sources.json")
+    pins = pins or os.path.join(here, "sources.json")
     try:
-        run(load_sources(pins), argv[0])
+        run(select(load_sources(pins), only), out)
     except SourceError as error:
         print(f"fetch_sources: STOP: {error}", file=sys.stderr)
         return 1
