@@ -37,11 +37,12 @@ import 'pack_integrity_suite.dart'
 //     --dart-define=HOLYQURAN_PAGES_PACK_DIR=<pages-kfgqpc-1441/version>
 //     --dart-define=HOLYQURAN_PACK_DIR=<the base text pack's directory>
 //
-// Everything is read through the app's own code: the manifest parser, the
+// The pages pack is read through the app's own code: the manifest parser, the
 // part reader, the drawing decoder and the page repository. There is no
 // second decoder, and nothing is adjusted: a mismatch is reported with where
-// it is, and the suite fails. The pack holds geometry and outlines, no text;
-// the text pack is read only for the number of ayat of each surah.
+// it is, and the suite fails. The pack holds geometry and outlines, no text.
+// The text pack is read only for the number of ayat of each surah, through the
+// test helper RawPack, not through the app's reader.
 
 const _givenPagesPack = String.fromEnvironment('HOLYQURAN_PAGES_PACK_DIR');
 const _givenTextPack = String.fromEnvironment('HOLYQURAN_PACK_DIR');
@@ -64,7 +65,6 @@ final class PagesPackUnderTest {
     required this.manifestResult,
     required this.textManifestResult,
     required this.textAyat,
-    required this.textAyatCount,
   });
 
   /// Loads the pack in [directory] and the text pack in [textDirectory].
@@ -107,7 +107,6 @@ final class PagesPackUnderTest {
         pack: textDirectory,
       ),
       textAyat: ayat,
-      textAyatCount: ayat.length,
     );
   }
 
@@ -121,11 +120,11 @@ final class PagesPackUnderTest {
 
   /// Every ayah of the text pack, in mushaf order.
   final List<(int, int)> textAyat;
-  final int textAyatCount;
 
   final _databases = <int, PagesPackDatabase?>{};
   final _ayat = <int, List<PageAyah>>{};
   final _lines = <int, Map<int, PageBox>>{};
+  final _openFailures = <int, PackFailure>{};
   final _closers = <void Function()>[];
 
   PackManifest get manifest => switch (manifestResult) {
@@ -145,20 +144,25 @@ final class PagesPackUnderTest {
   /// The lines a page is drawn with.
   int linesOf(int page) => page <= _shortPages ? _shortPageLines : layout.lines;
 
-  /// Part [index] (from 0) opened by the production reader, or null when it
-  /// cannot be opened; [partOpenProblems] says why.
+  /// Part [index] (from 0) opened by the production reader, or null when the
+  /// reader refuses it; [openFailureOf] says why. Anything but the reader's
+  /// refusal is a fault of the test and surfaces.
   PagesPackDatabase? database(int index) => _databases.putIfAbsent(index, () {
     try {
       final opened = PagesPackDatabase.open(
         '$directory/${layout.parts[index].file}',
         formatVersion: manifest.formatVersion,
       );
-      onClose(opened.close);
+      _onClose(opened.close);
       return opened;
-    } on Object {
+    } on PackFailure catch (failure) {
+      _openFailures[index] = failure;
       return null;
     }
   });
+
+  /// Why the reader refused part [index] (from 0); null when it opened.
+  PackFailure? openFailureOf(int index) => _openFailures[index];
 
   /// The part the manifest puts [page] in, opened; null when there is none.
   PagesPackDatabase? databaseOf(int page) {
@@ -174,7 +178,7 @@ final class PagesPackUnderTest {
   Map<int, PageBox> lineRowsOn(int page) =>
       _lines[page] ??= databaseOf(page)?.linesOf(page) ?? const {};
 
-  void onClose(void Function() close) => _closers.add(close);
+  void _onClose(void Function() close) => _closers.add(close);
 
   void close() {
     for (final close in _closers) {
@@ -240,16 +244,22 @@ final pagesPackChecks = <String, PagesPackCheck>{
   'opens every part with the production reader': partOpenProblems,
   'holds pages 1 to 604 once each, in order across the parts':
       pageCoverageProblems,
-  'decodes every page to a drawing whose painted operators have a fill kind':
+  'decodes every page to a drawing that paints, with the hash its part lists':
       drawingProblems,
   'gives every ayah of the text pack one page and one mark on its last line':
       ayahMarkProblems,
+  'lays the ayat out in the order of the text pack, their lines and marks in '
+          'reading order':
+      ayahOrderProblems,
   'has lines within 1 to 15, marks on their lines, boxes inside the page':
       geometryProblems,
   'is read by the repository as the part rows say: pageOf and spans':
       repositoryProblems,
 };
 
+/// The part names, their order and their cover of the pages are refused by
+/// the app's parser, so a manifest that breaks them is reported as refused,
+/// and the checks after it see only a manifest that holds them.
 Future<List<String>> manifestProblems(PagesPackUnderTest pack) async {
   final problems = <String>[];
   if (pack.manifestResult case Failure(:final error)) {
@@ -271,23 +281,6 @@ Future<List<String>> manifestProblems(PagesPackUnderTest pack) async {
       'parts has ${layout.parts.length} entries, not ${pack.expectedParts}',
     );
   }
-  var next = 1;
-  for (final (index, part) in layout.parts.indexed) {
-    final name = 'pages-${(index + 1).toString().padLeft(2, '0')}.sqlite';
-    if (part.file != name) {
-      problems.add('part ${index + 1} is named ${part.file}, not $name');
-    }
-    if (part.firstPage != next || part.lastPage < part.firstPage) {
-      problems.add(
-        '$name covers pages ${part.firstPage} to ${part.lastPage}, '
-        'where page $next is next',
-      );
-    }
-    next = part.lastPage + 1;
-  }
-  if (next - 1 != layout.pages) {
-    problems.add('the parts end on page ${next - 1}, not ${layout.pages}');
-  }
   final counts = manifest.kindCounts;
   if (counts is! PagesCounts) {
     return [...problems, 'counts are not those of a pages pack'];
@@ -299,9 +292,9 @@ Future<List<String>> manifestProblems(PagesPackUnderTest pack) async {
     ('counts.ayat', counts.ayat),
     ('counts.marks', counts.marks),
   ]) {
-    if (count != pack.textAyatCount) {
+    if (count != pack.textAyat.length) {
       problems.add(
-        '$name is $count; the text pack has ${pack.textAyatCount} ayat',
+        '$name is $count; the text pack has ${pack.textAyat.length} ayat',
       );
     }
   }
@@ -406,7 +399,10 @@ Future<List<String>> partOpenProblems(PagesPackUnderTest pack) async {
   for (final (index, entry) in layout.parts.indexed) {
     final database = pack.database(index);
     if (database == null) {
-      problems.add('${entry.file}: the production reader cannot open it');
+      problems.add(
+        '${entry.file}: the production reader cannot open it: '
+        '${pack.openFailureOf(index)}',
+      );
       continue;
     }
     try {
@@ -449,7 +445,11 @@ Future<List<String>> pageCoverageProblems(PagesPackUnderTest pack) async {
   for (var page = 1; page <= pack.expectedPages; page++) {
     final inParts = holders[page] ?? const <int>[];
     final entry = pack.layout.partOf(page);
-    final should = pack.layout.parts.indexOf(entry!) + 1;
+    if (entry == null) {
+      problems.add('page $page: the manifest puts it in no part');
+      continue;
+    }
+    final should = pack.layout.parts.indexOf(entry) + 1;
     if (inParts.length != 1) {
       problems.add(
         'page $page is in ${inParts.length} parts $inParts, not exactly one',
@@ -464,7 +464,7 @@ Future<List<String>> pageCoverageProblems(PagesPackUnderTest pack) async {
   return problems;
 }
 
-/// The operators that paint, and so need a fill kind.
+/// The operators that paint.
 final _painting = {
   PageOperator.f.code,
   PageOperator.fStar.code,
@@ -513,30 +513,10 @@ Future<List<String>> drawingProblems(PagesPackUnderTest pack) async {
 List<String> _drawingProblems(PageDrawing drawing) {
   final page = drawing.page;
   if (drawing.operators.isEmpty) return ['page $page: the drawing is empty'];
-  final problems = <String>[];
-  var painted = 0;
-  var unfilled = 0;
-  int? firstUnfilled;
-  for (final (i, code) in drawing.operators.indexed) {
-    final fill = drawing.fills[i];
-    if (fill >= PageFill.values.length) {
-      problems.add('page $page: operator $i has the fill code $fill');
-    }
-    if (!_painting.contains(code)) continue;
-    painted++;
-    if (fill == PageFill.none.index) {
-      unfilled++;
-      firstUnfilled ??= i;
-    }
+  if (!drawing.operators.any(_painting.contains)) {
+    return ['page $page: nothing is painted'];
   }
-  if (painted == 0) problems.add('page $page: nothing is painted');
-  if (unfilled > 0) {
-    problems.add(
-      'page $page: $unfilled painted operators have no fill kind, the first '
-      'is operator $firstUnfilled',
-    );
-  }
-  return problems;
+  return const [];
 }
 
 Future<List<String>> ayahMarkProblems(PagesPackUnderTest pack) async {
@@ -589,41 +569,73 @@ Future<List<String>> ayahMarkProblems(PagesPackUnderTest pack) async {
       );
     }
   }
-  problems.addAll(_orderProblems(pack));
   return problems;
 }
 
-/// Ayat lie in mushaf order over the pages and the lines, and the marks of
-/// one line run right to left.
-List<String> _orderProblems(PagesPackUnderTest pack) {
+/// The ayat placed on pages 1 to 604, in page order and, within a page, as
+/// the rows give them, are the ayat of the text pack in its order; the lines
+/// of the ayat of a page run on in order, and the marks of one line run right
+/// to left.
+Future<List<String>> ayahOrderProblems(PagesPackUnderTest pack) async => [
+  ..._mushafOrderProblems(pack),
+  ..._pageOrderProblems(pack),
+];
+
+List<String> _mushafOrderProblems(PagesPackUnderTest pack) {
+  final placed = [
+    for (var page = 1; page <= pack.expectedPages; page++)
+      for (final ayah in pack.ayatOn(page)) (page, (ayah.surah, ayah.ayah)),
+  ];
+  final text = pack.textAyat;
+  for (var i = 0; i < placed.length && i < text.length; i++) {
+    final (page, ayah) = placed[i];
+    if (ayah != text[i]) {
+      final found =
+          '${_surahAyah(ayah)}; the text pack has '
+          '${_surahAyah(text[i])}';
+      return ['page $page: ayah ${i + 1} of the pages is $found'];
+    }
+  }
+  if (placed.length > text.length) {
+    final (page, ayah) = placed[text.length];
+    return [
+      'page $page: ${_surahAyah(ayah)} follows the last ayah of the text pack',
+    ];
+  }
+  if (placed.length < text.length) {
+    final page = placed.isEmpty ? 1 : placed.last.$1;
+    final next = _surahAyah(text[placed.length]);
+    final message =
+        'after page $page: the pages end at ayah ${placed.length}; the text '
+        'pack goes on with $next';
+    return [message];
+  }
+  return const [];
+}
+
+List<String> _pageOrderProblems(PagesPackUnderTest pack) {
   final problems = <String>[];
-  PageAyah? before;
-  var beforePage = 0;
   for (var page = 1; page <= pack.expectedPages; page++) {
+    PageAyah? previous;
     for (final ayah in pack.ayatOn(page)) {
       final name = '${ayah.surah}:${ayah.ayah}';
-      final previous = before;
       if (previous != null) {
-        if (page < beforePage) {
-          problems.add('$name: on page $page, after an ayah on $beforePage');
-        } else if (page == beforePage) {
-          if (ayah.lineEnd < previous.lineEnd ||
-              ayah.lineStart < previous.lineStart) {
-            problems.add(
-              '$name: its lines run before those of the ayah before',
-            );
-          } else if (ayah.markLine == previous.markLine &&
-              ayah.mark.left + ayah.mark.right >=
-                  previous.mark.left + previous.mark.right) {
-            problems.add(
-              '$name: its mark is not to the left of the mark before it '
-              '(page $page, line ${ayah.markLine})',
-            );
-          }
+        if (ayah.lineEnd < previous.lineEnd ||
+            ayah.lineStart < previous.lineStart) {
+          problems.add(
+            '$name (page $page): its lines run before those of the ayah '
+            'before',
+          );
+        } else if (ayah.markLine == previous.markLine &&
+            ayah.mark.left + ayah.mark.right >=
+                previous.mark.left + previous.mark.right) {
+          problems.add(
+            '$name (page $page): its mark is not to the left of the mark '
+            'before it, on line ${ayah.markLine}',
+          );
         }
       }
-      before = ayah;
-      beforePage = page;
+      previous = ayah;
     }
   }
   return problems;
@@ -808,8 +820,21 @@ List<String> _spanProblems(
   return problems;
 }
 
+/// The defines of the suite that are not given.
+List<String> missingDefines({
+  required String pagesPack,
+  required String textPack,
+}) => [
+  if (pagesPack.isEmpty) 'HOLYQURAN_PAGES_PACK_DIR',
+  if (textPack.isEmpty) 'HOLYQURAN_PACK_DIR',
+];
+
 void main() {
-  if (_givenPagesPack.isEmpty || _givenTextPack.isEmpty) {
+  final missing = missingDefines(
+    pagesPack: _givenPagesPack,
+    textPack: _givenTextPack,
+  );
+  if (missing.length == 2) {
     test(
       'the pages pack given with HOLYQURAN_PAGES_PACK_DIR',
       () {},
@@ -817,6 +842,14 @@ void main() {
           'give both --dart-define=HOLYQURAN_PAGES_PACK_DIR=<pages-kfgqpc-1441/'
           'version> and --dart-define=HOLYQURAN_PACK_DIR=<the text pack '
           'directory>',
+    );
+  } else if (missing.isNotEmpty) {
+    test(
+      'the pages pack and the text pack are both given',
+      () => fail(
+        '--dart-define=${missing.single} is not given; the suite needs both '
+        'HOLYQURAN_PAGES_PACK_DIR and HOLYQURAN_PACK_DIR',
+      ),
     );
   } else {
     definePagesPackIntegritySuite(

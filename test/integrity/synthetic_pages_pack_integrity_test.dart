@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import '../../testing/packs/hqpath_flat.dart';
 import '../../testing/packs/synthetic_pack.dart';
 import '../../testing/packs/synthetic_pages_manifest.dart';
 import '../../testing/packs/synthetic_pages_pack.dart';
@@ -70,9 +71,14 @@ void main() {
     return loaded;
   }
 
+  /// A pack with a fault. [only] writes just those parts, for a check that
+  /// reads only them; the others are listed in the manifest and missing.
   Future<PagesPackUnderTest> faulty({
     void Function(int number, Database db)? editPart,
+    void Function(Map<String, Object?> manifest)? edit,
+    List<FlatOp>? Function(int page)? drawingOf,
     Map<String, String>? digests,
+    Set<int>? only,
     bool foreignKeys = true,
   }) async => load(
     await buildSyntheticPagesPack(
@@ -80,13 +86,16 @@ void main() {
       version: built++,
       digests: digests ?? text.surahSha256,
       foreignKeys: foreignKeys,
+      only: only,
+      edit: edit,
+      drawingOf: drawingOf,
       editPart: editPart == null ? null : (n, db) => editPart(n, db),
     ),
   );
 
   test('the synthetic text pack names the ayat of the pages', () async {
     final pack = await load(valid);
-    expect(pack.textAyatCount, 2 * 604);
+    expect(pack.textAyat.length, 2 * 604);
     expect(pack.textAyat.first, (1, 1));
   });
 
@@ -226,9 +235,257 @@ void main() {
     final pack = await load(valid, textDirectory: longer.directory);
 
     expect(await ayahMarkProblems(pack), [contains('1:21: no page')]);
+    expect(await ayahOrderProblems(pack), [
+      allOf(startsWith('page 11:'), contains('has 1:21')),
+    ]);
     expect(await manifestProblems(pack), [
       contains('counts.ayat'),
       contains('counts.marks'),
     ]);
+  });
+
+  test('names the defines that are not given', () {
+    expect(missingDefines(pagesPack: '', textPack: ''), [
+      'HOLYQURAN_PAGES_PACK_DIR',
+      'HOLYQURAN_PACK_DIR',
+    ]);
+    expect(missingDefines(pagesPack: 'a', textPack: ''), [
+      'HOLYQURAN_PACK_DIR',
+    ]);
+    expect(missingDefines(pagesPack: '', textPack: 'b'), [
+      'HOLYQURAN_PAGES_PACK_DIR',
+    ]);
+    expect(missingDefines(pagesPack: 'a', textPack: 'b'), isEmpty);
+  });
+
+  test('finds ayat that two pages swapped, by no other check', () async {
+    final pack = await faulty(
+      foreignKeys: false,
+      editPart: (n, db) {
+        if (n != 1) return;
+        for (final table in ['line', 'ayah_line', 'ayah_mark']) {
+          db
+            ..execute('UPDATE $table SET page = -page WHERE page IN (10, 11)')
+            ..execute('UPDATE $table SET page = 21 + page WHERE page < 0');
+        }
+      },
+    );
+
+    expect(await ayahOrderProblems(pack), [
+      allOf(
+        startsWith('page 10:'),
+        contains('ayah 19 of the pages is 2:1'),
+        contains('has 1:19'),
+      ),
+    ]);
+    for (final MapEntry(:key, :value) in pagesPackChecks.entries) {
+      if (value == ayahOrderProblems) continue;
+      expect(await value(pack), isEmpty, reason: key);
+    }
+  });
+
+  test('finds marks of one line that do not run right to left', () async {
+    final pack = await faulty(
+      editPart: (n, db) {
+        if (n != 2) return;
+        // 3:19 and 3:20 of page 30 both end on line 15, the first mark to the
+        // left of the second.
+        db
+          ..execute(
+            'UPDATE ayah_line SET line_end = 15 WHERE surah = 3 AND ayah = 19',
+          )
+          ..execute(
+            'UPDATE ayah_mark SET line = 15, left = 30000, right = 45000, '
+            'top = (SELECT top FROM ayah_mark WHERE surah = 3 AND ayah = 20), '
+            'bottom = (SELECT bottom FROM ayah_mark '
+            'WHERE surah = 3 AND ayah = 20) WHERE surah = 3 AND ayah = 19',
+          )
+          ..execute(
+            'UPDATE ayah_mark SET left = 220000, right = 235000 '
+            'WHERE surah = 3 AND ayah = 20',
+          );
+      },
+    );
+
+    expect(await ayahOrderProblems(pack), [
+      allOf(
+        contains('3:20 (page 30)'),
+        contains('not to the left'),
+        contains('line 15'),
+      ),
+    ]);
+  });
+
+  test('finds ayat whose lines run backwards on a page', () async {
+    final pack = await faulty(
+      editPart: (n, db) {
+        if (n != 2) return;
+        db
+          ..execute(
+            'UPDATE ayah_line SET line_start = 3 WHERE surah = 4 AND ayah = 9',
+          )
+          ..execute(
+            'UPDATE ayah_line SET line_start = 2 WHERE surah = 4 AND ayah = 10',
+          );
+      },
+    );
+
+    expect(await ayahOrderProblems(pack), [
+      allOf(contains('4:10 (page 35)'), contains('lines run before')),
+    ]);
+  });
+
+  test('finds more lines than the short pages are drawn with', () async {
+    final pack = await faulty(
+      only: {1},
+      editPart: (n, db) {
+        if (n != 1) return;
+        for (final page in [1, 2]) {
+          db.execute(
+            'INSERT INTO line VALUES ($page, 9, 20000, 362000, 300000, 270000)',
+          );
+        }
+      },
+    );
+
+    expect(await geometryProblems(pack), [
+      'page 1: line 9 is outside 1 to 8',
+      'page 2: line 9 is outside 1 to 8',
+    ]);
+  });
+
+  test('finds lines that overlap', () async {
+    final pack = await faulty(
+      only: {2},
+      editPart: (n, db) {
+        if (n == 2) {
+          db.execute(
+            'UPDATE line SET top = 430000 WHERE page = 30 AND line = 5',
+          );
+        }
+      },
+    );
+
+    expect(await geometryProblems(pack), [
+      'page 30 line 5: overlaps line 4 above it',
+    ]);
+  });
+
+  test('finds a mark that is off its line', () async {
+    final pack = await faulty(
+      only: {2},
+      editPart: (n, db) {
+        if (n == 2) {
+          db.execute(
+            'UPDATE ayah_mark SET top = 145000, bottom = 125000 '
+            'WHERE surah = 4 AND ayah = 20',
+          );
+        }
+      },
+    );
+
+    expect(await geometryProblems(pack), [
+      '4:20 (page 40): its mark is not on line 15',
+    ]);
+  });
+
+  test('finds parts that are misnamed or out of order', () async {
+    final misnamed = await faulty(
+      only: {1},
+      edit: (manifest) =>
+          ((manifest['parts']! as List<Object?>)[2]!
+                  as Map<String, Object?>)['file'] =
+              'pages-33.sqlite',
+    );
+    final swapped = await faulty(
+      only: {1},
+      edit: (manifest) {
+        final parts = manifest['parts']! as List<Object?>;
+        final third = parts[2];
+        parts
+          ..[2] = parts[3]
+          ..[3] = third;
+      },
+    );
+
+    for (final pack in [misnamed, swapped]) {
+      expect(await manifestProblems(pack), [
+        allOf(contains('refuses manifest.json'), contains('parts[2]')),
+      ]);
+    }
+  });
+
+  test('finds a manifest of other page and part counts than asked', () async {
+    final pack = await PagesPackUnderTest.load(
+      valid.directory.path,
+      text.directory.path,
+      pages: 603,
+      parts: 29,
+    );
+    addTearDown(pack.close);
+
+    expect(await manifestProblems(pack), [
+      'edition.pages is 604, not 603',
+      'parts has 30 entries, not 29',
+      'counts.pages is 604, not 603',
+    ]);
+  });
+
+  test('finds a page that no part of the manifest holds', () async {
+    final pack = await PagesPackUnderTest.load(
+      valid.directory.path,
+      text.directory.path,
+      pages: 605,
+    );
+    addTearDown(pack.close);
+
+    expect(await pageCoverageProblems(pack), [
+      'page 605: the manifest puts it in no part',
+    ]);
+  });
+
+  test('finds a drawing that is empty and one that paints nothing', () async {
+    final pack = await faulty(
+      only: {1},
+      drawingOf: (page) => switch (page) {
+        3 => const [],
+        4 => const [
+          FlatOp('m', path: [0, 0]),
+          FlatOp('l', path: [1000, 0]),
+          FlatOp('l', path: [1000, 1000]),
+          FlatOp('h'),
+        ],
+        _ => null,
+      },
+    );
+
+    expect(await drawingProblems(pack), [
+      'page 3: the drawing is empty',
+      'page 4: nothing is painted',
+    ]);
+  });
+
+  test('reports why the reader refuses a part', () async {
+    final pack = await faulty(only: {1, 2, 3});
+    File('${pack.directory}/${pagesPartFile(1)}').deleteSync();
+    File('${pack.directory}/${pagesPartFile(2)}').writeAsBytesSync([1, 2, 3]);
+
+    final problems = await partOpenProblems(pack);
+    expect(
+      problems,
+      contains(
+        allOf(startsWith('pages-01.sqlite:'), contains('FileHashMismatch')),
+      ),
+    );
+    expect(
+      problems,
+      contains(
+        allOf(
+          startsWith('pages-02.sqlite:'),
+          contains('UnsupportedPackFormat'),
+        ),
+      ),
+    );
+    expect(pack.openFailureOf(2), isNull);
   });
 }
