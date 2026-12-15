@@ -1,4 +1,4 @@
-# Content packs — formats 1, 2 and 3
+# Content packs — formats 1 to 5
 
 This file defines what a content pack is on disk, so that the app (stream A) and the
 pipeline in `tools/packs/` (stream B) agree without sharing code (D-035, D-064). The
@@ -877,3 +877,596 @@ KFGQPC word count equals the text pack's `word` table, and the text pack and the
 recitation pack verify. A report `holyquran-timing-report` (version 1: input hashes, counts,
 joins applied, dropped ayat and left-out segments by kind; ASCII, no text) is written beside
 the pack as `<id>/<version>.timing-report.json`.
+
+## Format version 5
+
+Written in B0.3 (D-260, D-261 to D-265), for page mode on KFGQPC's 1441H vector
+mushaf. The pipeline writes and verifies it from `tools/packs` (`hqpack/pdf_pages.py`,
+`pages_build.py`, `verify_pages.py`, `pack.py pages`; `tools/release/pages-pack.sh`
+runs them, task P-1). The app reads it with a format-5 manifest parser, a pages pack
+database reader, xz decoding by `package:archive`'s `XZDecoder`, `MushafPageRepository`
+and the domain types `PageDrawing` and `AyahSpan` (task P-2). The encoding is the one
+spike S2 measured on branch `agent/s2c-pages-render` (`docs/spikes/S2-pages.md`, S2a to
+S2c; `spike/pages_probe/flatten.py` and `codec.py`, `spike/pages_render/export.py` and
+`lib/pages_codec.dart`): 52,124,816 bytes of xz containers for the 604 pages and
+459,868 for the 30 part tables, every page decoded back to its operators exactly in
+Python and, by hash, in Dart. Where the spike made a choice it is adopted here; what it
+left open is decided and marked "(decided here)"; what it did not measure is listed
+under "Open points". Nothing in this section is Quran text or page data; every value
+is a placeholder or synthetic.
+
+### Version rules
+
+- Format 5 has one kind, `pages`, and `pages` exists in no other format. A `pages`
+  manifest of another `format_version`, and a manifest of another kind with
+  `format_version` 5, are refused. Formats 1 to 4 are unchanged.
+- A reader that knows formats 1 to 4 only treats a format 5 manifest as unsupported
+  (hidden, not opened), as format 1 already requires.
+- `user_version` of every part file is 5, equal to `format_version`; `application_id`
+  is `HQPK` and every file rule of "Text pack" stands (UTF-8 set first,
+  `journal_mode = DELETE`, `VACUUM` last, `STRICT`, opened read-only and immutable,
+  never edited in place). No part file has a `TEXT` column other than
+  `page.drawing_sha256`.
+- Unknown fields are refused. `files`, `font` and `surah_sha256` at the top level are
+  refused: `parts` takes the place of `files`, the pack draws in no font, and its
+  binding to the text is `text_pack` (decided here: one list of data files, not two
+  that could disagree).
+- One pack: `id` is `pages-kfgqpc-1441` (decided here, after the release tag
+  `pages-kfgqpc-1441-1` that `docs/plans/B03_PAGES.md` names).
+
+### Directory
+
+```
+pages-kfgqpc-1441/<version>/
+  manifest.json
+  manifest.json.sig
+  pages-01.sqlite      part 1
+  ...
+  pages-30.sqlite      part 30
+```
+
+### Manifest
+
+```json
+{
+  "format": "holyquran-pack", "format_version": 5, "id": "pages-kfgqpc-1441", "kind": "pages",
+  "version": 1, "changelog": [], "riwaya": "hafs",
+  "text_pack": {"id": "<text pack id>", "surah_sha256": {"1": "<hex>"}},
+  "edition": {"id": "kfgqpc-madinah-1441", "pages": 604, "lines": 15},
+  "page_size": {"width": 382677, "height": 547086},
+  "drawing": {"encoding": "hqpath", "version": 1, "scale": 1000},
+  "sources": [
+    {"role": "pages", "registry_row": 3, "name": "<name>", "publisher": "<publisher>",
+     "url": "<zip url>", "version": "<source version>", "fetched_on": "YYYY-MM-DD",
+     "file_sha256": "<zip hex>", "trust_grade": "A", "options": null,
+     "licence": {"text": "<text>", "permission_ref": "<reference>", "notice": null,
+                 "allows_export": false}},
+    {"role": "page_lines", "registry_row": 2, "...": "the fields of format 1"}
+  ],
+  "parts": [
+    {"file": "pages-01.sqlite", "first_page": 1, "last_page": 0, "bytes": 0, "sha256": "<hex>"}
+  ],
+  "counts": {"pages": 604, "ayat": 0, "lines": 0, "marks": 0},
+  "reviews": []
+}
+```
+
+- The common keys are those of format 2 (`format`, `format_version`, `id`, `kind`,
+  `version`, `changelog`, `riwaya`, `sources`, `counts`, `reviews`); `riwaya` is
+  `hafs`. `text_pack`, `edition`, `page_size`, `drawing` and `parts` are required.
+- `text_pack` is as in format 4: the base pack's `id` and its `surah_sha256` exactly as
+  that pack's manifest has it, all 114 digests and nothing else. It binds the page and
+  line of each ayah to the text whose page divisions they were checked against. The
+  base pack is a text pack of format 3.
+- `edition` is exactly `{"id": "kfgqpc-madinah-1441", "pages": 604, "lines": 15}`
+  (decided here: an object, because a format 1 `edition` string names the text's
+  edition, 1421H, and this one names the drawing's). `lines` is the lines of a page
+  from page 3 on; pages 1 and 2 have 8 (S2a). Any other value is refused, since one
+  edition exists.
+- `page_size` is the MediaBox of every page, `0 0 382.677 547.086` (D-260, S2a), in
+  thousandths of a point: exactly `{"width": 382677, "height": 547086}`.
+- `drawing` is exactly `{"encoding": "hqpath", "version": 1, "scale": 1000}`:
+  "The drawing" below, path coordinates in 1/1000 pt. The name is the plan's; any
+  other value is refused. A change of encoding (for example D-265's zlib fallback) is
+  a new `drawing.version` and a new version of this section.
+- Two sources, in this order:
+  - `pages`: registry row 3, KFGQPC's `1441-mushaf-hafs-ai.zip`; `url` and
+    `file_sha256` exactly those of D-260 (`https://qurancomplex.gov.sa/files/downloads/1441-mushaf-hafs-ai.zip`,
+    `c2fa8d93a7c4f689b58eb32756e1ae56cd1b7ce4826f63e09723be8b092224fb`); `trust_grade`
+    `A`; `options` null; licence `text` and `permission_ref` from the row-3 entry of
+    `docs/content/RIGHTS_REGISTER.md`; `notice` null, because the zip ships no licence
+    file (S2a: 604 page files and one folder entry); `allows_export` false.
+  - `page_lines`: registry row 2, KFGQPC's `hafsData_v2-0.json`, every field equal to
+    the base pack's row-2 `text` source (the same file, pinned in
+    `tools/release/sources.json`).
+- `parts` lists the thirty part files in order. `file` is `pages-NN.sqlite`, `NN` the
+  part's number in two digits, 01 to 30. Part `n` begins on the first page of juz `n`
+  in `hafsData` (the lowest `page` of the rows whose `jozz` is `n`) and ends on the page
+  before part `n+1` begins; part 30 ends on 604. The parts cover 1 to 604 with no gap
+  or overlap, each `first_page` not above its `last_page`. `bytes` and `sha256` are the
+  size and lowercase hex SHA-256 of the whole file. On the 1441H data S2b cut 1–21,
+  22–41, 42–61, 62–81, 82–101, 102–120, 121–141, 142–161, 162–181, 182–201, 202–221,
+  222–241, 242–261, 262–281, 282–301, 302–321, 322–341, 342–361, 362–381, 382–401,
+  402–421, 422–441, 442–461, 462–481, 482–501, 502–521, 522–541, 542–561, 562–581,
+  582–604; the builder derives the cuts from `hafsData` and the reader takes them from
+  the manifest, never from this list.
+- `counts`: `pages` is 604; `ayat` the rows of `ayah_line`, `lines` the rows of `line`
+  and `marks` the rows of `ayah_mark`, each summed over the thirty parts. `ayat` and
+  `marks` equal the base pack's `counts.ayat`.
+
+### Part files (`pages-NN.sqlite`)
+
+Each part holds only its own pages and the rows that lie on them. Tables in this
+order, with the columns in this order:
+
+```sql
+CREATE TABLE part (
+  number     INTEGER PRIMARY KEY,   -- 1..30, this part's position in `parts`
+  first_page INTEGER NOT NULL,      -- equal to the manifest's entry
+  last_page  INTEGER NOT NULL,
+  shared     BLOB NOT NULL          -- xz container of the part's shared-subpath table
+) STRICT;
+
+CREATE TABLE page (
+  number         INTEGER PRIMARY KEY, -- first_page..last_page, contiguous
+  drawing        BLOB NOT NULL,       -- the page's five records (below)
+  drawing_sha256 TEXT NOT NULL        -- lowercase hex SHA-256 of the page's canonical dump
+) STRICT;
+
+CREATE TABLE line (
+  page   INTEGER NOT NULL REFERENCES page(number),
+  line   INTEGER NOT NULL,          -- 1..15; 1..8 on pages 1 and 2
+  top    INTEGER NOT NULL,          -- thousandths of a point, page space
+  bottom INTEGER NOT NULL,
+  left   INTEGER NOT NULL,
+  right  INTEGER NOT NULL,
+  PRIMARY KEY (page, line)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE ayah_line (
+  surah      INTEGER NOT NULL,
+  ayah       INTEGER NOT NULL,
+  page       INTEGER NOT NULL REFERENCES page(number),
+  line_start INTEGER NOT NULL,      -- hafsData, unchanged
+  line_end   INTEGER NOT NULL,
+  PRIMARY KEY (surah, ayah)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE ayah_mark (
+  surah  INTEGER NOT NULL,
+  ayah   INTEGER NOT NULL,
+  page   INTEGER NOT NULL REFERENCES page(number),
+  line   INTEGER NOT NULL,          -- equal to the ayah's line_end
+  left   INTEGER NOT NULL,          -- the end-of-ayah rosette's box, page space
+  right  INTEGER NOT NULL,
+  top    INTEGER NOT NULL,
+  bottom INTEGER NOT NULL,
+  PRIMARY KEY (surah, ayah),
+  FOREIGN KEY (surah, ayah) REFERENCES ayah_line(surah, ayah)
+) STRICT, WITHOUT ROWID;
+```
+
+- `part` has exactly one row (decided here: it identifies a file on its own and holds
+  the per-part table D-264 (2) requires, so a part decodes alone). There is no other
+  `meta` table.
+- `ayah_line` has one row per ayah whose `hafsData` page lies in the part; `hafsData`
+  ends every page on an ayah end (S2a), so an ayah lies on one page. `ayah_mark` has one
+  row per ayah of `ayah_line`. `line` has one row per line of a page that some ayah of
+  that page covers (`line_start`..`line_end`); a line no ayah covers (a surah header or
+  basmala line) has no row (decided here: nothing is highlighted there).
+- Geometry is in thousandths of a point in the page's PDF space: origin at the
+  bottom-left corner of the MediaBox, y upwards, the space the drawing starts in
+  (decided here, so that one transform places the drawing and the geometry). So
+  `top > bottom` and `right > left`, all within `0..page_size`.
+
+### The drawing (`hqpath` 1)
+
+**What is encoded.** Each page file is read as S2b's `flatten.py` reads it. The page's
+content streams, joined by a line feed, are tokenised; every operator is listed where
+it is painted. A `Do` of a form becomes `BX` (the form's resource name, its `Matrix`,
+identity when absent, and its `BBox`), then the form's own operators (with its own
+resources), then `EX`. A `Do` of an image becomes `DI` (name, width, height,
+bits per component, mask flag, `Decode` array, the image's decoded bytes). The list is
+then cut into five records, in this order: 0 the scaffold, 1 ornaments, 2 header,
+3 marks, 4 text. A layer run is the operators from a top-level `BDC /OC /<name>` to its
+`EMC`, both included; it goes to the record of its layer, and the scaffold holds
+`LY <layer> <count>` in its place, where `<layer>` is 0 to 3 (ornaments, header, marks,
+text) and `<count>` the run's operator count. Everything outside a run is in the
+scaffold. The layer is the optional-content group's `Name` through S2a's table, and
+any other name stops the build:
+
+| Layer | Names |
+| --- | --- |
+| 0 ornaments | `Ornaments`, `Ornament`, `  Ornaments` (two leading spaces) |
+| 1 header | `Header & Marks & Page No.` |
+| 2 marks | `Aya No.` |
+| 3 text | `Quran Text`, `QuranText`, `Layer 1` |
+
+`BDC`'s operands are stored as the names `/OC` and `/<property>` and the layer number.
+Marked content outside a run, or nested inside one, stops the build (decided here; S2a
+met neither). The joined list is rebuilt by walking the scaffold and, at each `LY`,
+taking the next `<count>` operators of that layer's record; every operator of the four
+layer records is taken exactly once.
+
+**Numbers.** A path operand (of `m l c v y re`) is an integer in thousandths of a
+point: the token's value times 1000, exact; a token finer than 0.001 stops the build
+(S2a: none is). Every other number is a decimal `(digits, places)`: the token's digits
+with the point removed, as a signed integer, and the count of digits after the point
+(`-0.25` is `(-25, 2)`, `.5` is `(5, 1)`, `1` is `(1, 0)`, `1.0` is `(10, 1)`; a negative
+zero is stored as zero, as in the spike). Numbers in the form and image dictionaries
+(`Matrix`, `BBox`, `Decode`) are decimals of the token as written in the PDF (decided
+here: the spike passed them through Python floats, which keeps the value but not the
+written form and does not carry over to another language). Limits (decided here; every
+page measured is within them): an absolute path coordinate lies in the signed 32-bit
+range; `digits` in the signed 64-bit range; `places` 0 to 9 (S2a met at most 7). A
+number outside them stops the build and is refused by the reader.
+
+**Integers on disk.** `uvarint`: unsigned LEB128, seven bits per byte, least
+significant group first, the high bit set on every byte but the last; at most 9 bytes
+and below 2^63 (decided here). The builder writes the shortest form; the verifier
+re-encodes and requires the same bytes. `svarint`: zigzag, `n ≥ 0 → 2n`,
+`n < 0 → -2n - 1`, then `uvarint`. There is no fixed-width integer and so no
+endianness. A decimal is written `uvarint(places) ‖ svarint(digits)`.
+
+**Operator codes.** One byte per operator, the index in the spike's list (the PDF
+operators sorted bytewise, then five of the encoding's own):
+
+| Code | Op | Code | Op | Code | Op | Code | Op |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | `B` | 13 | `RG` | 26 | `f` | 39 | `rg` |
+| 1 | `B*` | 14 | `S` | 27 | `f*` | 40 | `ri` |
+| 2 | `BDC` | 15 | `SC` | 28 | `g` | 41 | `s` |
+| 3 | `BMC` | 16 | `SCN` | 29 | `gs` | 42 | `sc` |
+| 4 | `CS` | 17 | `TL` | 30 | `h` | 43 | `scn` |
+| 5 | `Do` | 18 | `W` | 31 | `i` | 44 | `v` |
+| 6 | `EMC` | 19 | `W*` | 32 | `j` | 45 | `w` |
+| 7 | `F` | 20 | `b` | 33 | `k` | 46 | `y` |
+| 8 | `G` | 21 | `b*` | 34 | `l` | 47 | `BX` |
+| 9 | `J` | 22 | `c` | 35 | `m` | 48 | `EX` |
+| 10 | `K` | 23 | `cm` | 36 | `n` | 49 | `DI` |
+| 11 | `M` | 24 | `cs` | 37 | `q` | 50 | `LY` |
+| 12 | `Q` | 25 | `d` | 38 | `re` | 51 | `REF` |
+
+Allowed in `hqpath` 1 are only the operators S2a met, plus the encoding's five:
+`BDC EMC q Q cm gs cs scn k g TL m l c v y h re f f* W n BX EX DI LY REF`. Every other
+code, 52 and above included, is refused by the decoder, and the builder stops on any
+other operator (decided here, following the plan's rule that the reader refuses what
+the spike did not list; `W*` was not met). `LY` occurs only in the scaffold, `BDC`
+only as the first operator of a layer run.
+
+**A record.**
+
+```
+uvarint(name_count)
+  name_count × (uvarint(length) ‖ name bytes)   the names the record uses, sorted bytewise, no repeats
+uvarint(op_count)
+uvarint(ops_length)                           equal to op_count
+uvarint(coords_length)
+ops    (ops_length bytes)                     one code per operator, REF counting as one
+coords (coords_length bytes)                  path coordinates
+misc   (the rest of the record)               every other operand
+```
+
+A name is the operand token as written, with its leading `/` (`/OC`, `/MC0`, `/GS0`).
+The record lists exactly the names its operators use (decided here). Each stream is read
+in order and must end exactly where the next begins, and `misc` where the record ends
+(decided here: the spike did not check it). Coordinates are delta-coded against one
+base `(px, py)` per record, starting at `(0, 0)`: each `x` is written as
+`svarint(x - px)` and becomes `px`, each `y` as `svarint(y - py)` and becomes `py`. The
+base is the last pair written or expanded, not PDF's current point (after `h` it does
+not move back).
+
+| Op | In `coords` | In `misc` |
+| --- | --- | --- |
+| `m`, `l` | 1 pair | — |
+| `c` | 3 pairs, each moving the base | — |
+| `v`, `y` | 2 pairs | — |
+| `re` | `x y` as a pair, then `svarint(w) svarint(h)` (not deltas) | — |
+| `h f f* W n q Q EMC` | — | — |
+| `EX` | — | `uvarint(0)`, an operand count (the spike stores it; adopted) |
+| `cm` | — | 6 decimals |
+| `k` | — | 4 decimals |
+| `g`, `TL` | — | 1 decimal |
+| `scn` | — | `uvarint(count)`, then that many decimals; the count is 1 |
+| `gs`, `cs` | — | `uvarint(name index)` |
+| `BDC` | — | `uvarint(name index of /OC) uvarint(name index of /<property>) uvarint(layer)` |
+| `BX` | — | `uvarint(name index)`, then 10 decimals: `Matrix` a b c d e f, `BBox` llx lly urx ury |
+| `DI` | — | `uvarint(name index)`, `uvarint` width, height, bits per component, mask flag, `uvarint(n)` and `n` decimals of `Decode`, `uvarint(length)` and the bytes |
+| `LY` | — | `uvarint(layer) uvarint(count)` |
+| `REF` | the subpath's start point, 1 pair | `uvarint(table index)` |
+
+**Shared subpaths.** A subpath is an `m` and the longest run of `l c v y h` after it;
+its key is those operators with their coordinates relative to the `m`'s point (x from
+x, y from y). The part table holds every key with at least 8 coordinate numbers after
+the `m` that occurs at least twice in all five records of all the part's pages, in
+order of count, highest first, ties in order of first occurrence (pages in order, each
+page's records 0 to 4 in order, operators in order). The table is built from the part's
+own pages only. Every occurrence of a key in the table is written as `REF`; nothing is
+optional. Decoding `REF` gives `m x0 y0`, then the entry's operators with each
+coordinate plus `x0` or `y0`; the base becomes the last pair expanded. The table on disk:
+
+```
+uvarint(ops_length)
+ops:    uvarint(entry_count), then per entry uvarint(op_count) and op_count codes (l c v y h only)
+coords: per entry, its relative coordinates delta-coded from (0, 0), the base reset for each entry
+```
+
+All of this is the spike's `codec.py` (`subpath_key`, `shared_table`, `encode_table`,
+`encode_record` with `split=True`), adopted. A table with no entry is
+`uvarint(1) ‖ uvarint(0)`.
+
+**Compression.** `part.shared` and each record are one xz container (`.xz` file
+format, one stream, one block, no stream padding), LZMA2 with preset 9 extreme and
+check CRC32, as `export.py` wrote them for S2c (the raw LZMA2 stream S2b measured is
+not used: `XZDecoder` reads the container). The reader verifies the check. `page.drawing`
+is the five records in order, each `uvarint(length) ‖ xz container`, with nothing after
+the fifth (decided here: one row and one hash per page; the spike wrote five files).
+
+**Canonical dump and `drawing_sha256`.** The dump of a record is one ASCII line per
+operator: the operator's name, one space, its operands joined by one space, a line
+feed (an operator with no operand ends `op \n`). A path operand is the integer in
+decimal; a decimal is `<digits>e<places>` (`-25e2`); a name or the image bytes are `/`
+and the bytes in lowercase hex (`/2f4f43` for `/OC`); `Decode` is `[` the decimals
+joined by `,` `]`; `BDC`'s layer, `LY`'s two values and `DI`'s four integers are
+decimal. `REF` never appears: its expansion does. Counts stored in `misc` (`EX`, `scn`)
+are not printed. The dump of a page is, for `K` 0 to 4, `#record K\n` and the dump of
+record `K`. `drawing_sha256` is the SHA-256 of the page's dump: the spike's
+`dump_sha256`, adopted (decided here as the column's meaning: it checks the decoder,
+since the file hash already checks the stored bytes). The builder's verifier and the
+app's integrity suite decode every page and compare it; the app does not compute it
+when drawing.
+
+**Round trip.** Decoding a record must give back the flattened operator list exactly:
+the same operators in the same order with the same operands. The builder decodes every
+record it writes, compares, and stops on any difference; no number is rounded and no
+path simplified, merged, split, re-ordered, flattened or dropped.
+
+**Test vectors.** `testing/packs/pages_vectors/` holds synthetic records only, never
+data from a real page (decided here). Each vector is `<name>.dump` (the expected
+dump), `<name>.record` (the raw record), `<name>.record.xz` (its container) and, when
+it uses one, `<name>.table`; refusal vectors are `<name>.bad` with a line in
+`README.md` saying why they must fail (unknown code, a code outside the allowed set,
+trailing bytes in a stream, a truncated stream, a name or table index out of range, a
+non-shortest varint, a bad xz check). Between them the vectors use every allowed
+operator, `REF`, negative coordinates and multi-byte varints. P-1 writes the directory
+with the builder's encoder and checks it; the Dart tests decode every vector and compare
+the dump byte for byte. Both sides first check these two, computed with the spike's
+`codec.py` and `export.py`:
+
+- Table T: `05010322161ea01f0000a01f9f1f00009f1f` (one entry: `l 2000 0`,
+  `c 2000 2000 0 2000 0 0`, `h`).
+- Record R1 with table T, 51 bytes:
+  `02042f4d4330032f4f43080811022133331b261a06d00fa01fa09c010087a4018727a01fb81701000300000000000000020000`.
+  Its dump (SHA-256 `7cfbb611b97ee1d8fd4df856d083fe9206b070e74d3ce4f64d4f077616adeefe`):
+
+  ```
+  BDC /2f4f43 /2f4d4330 3
+  k 0e0 0e0 0e0 1e0
+  m 1000 2000
+  l 3000 2000
+  c 3000 4000 1000 4000 1000 2000
+  h 
+  m 11000 2000
+  l 13000 2000
+  c 13000 4000 11000 4000 11000 2000
+  h 
+  f* 
+  re 500 -500 2000 1500
+  f 
+  EMC 
+  ```
+
+  The same list encoded with no table:
+  `02042f4d4330032f4f430e0e2902212322161e2322161e1b261a06d00fa01fa01f0000a01f9f1f00009f1fa09c0100a01f0000a01f9f1f00009f1f87a4018727a01fb8170100030000000000000002`.
+- Record R2, no `REF`, 96 bytes:
+  `04042f435330042f466d30042f475330042f496d300e0e0425172f1d182b232212243130320c0000010e0002000000000002010a0231010002000000000002000000000000000000c801006402000100020308010101020002000001a500030e`.
+  Its dump (SHA-256 `8d59e473c73e7e6d88ffb4caa27f1c79b81dbcec020f157b9f2f96788a61c318`):
+
+  ```
+  q 
+  cm 1e0 0e0 0e0 1e0 5e1 -25e2
+  BX /2f466d30 1e0 0e0 0e0 1e0 0e0 0e0 0e0 0e0 100e0 50e0
+  gs /2f475330
+  cs /2f435330
+  scn 1e0
+  m 0 0
+  l -1 7
+  W 
+  n 
+  DI /2f496d30 8 1 1 1 [1e0,0e0] /a5
+  EX 
+  LY 3 14
+  Q 
+  ```
+
+Each dump line above ends with a line feed; the lines of operators with no operand
+end in a space before it. P-1 owns the directory; until it lands, P-2's tests carry
+these vectors as hex.
+
+### Colours, images and graphics state
+
+The builder interprets the graphics state as it flattens (colour space and fill
+colour, saved and restored by `q`/`Q` and around forms) and checks, at every `f`, `f*`
+and `DI`, that the fill is one of (decided here; S2a met these and no other painted
+fill):
+
+| Fill set by | Kind |
+| --- | --- |
+| `k 0 0 0 1`, `g 0`, or none yet on the page (PDF's initial black) | ink |
+| `cs` naming a `Separation` colour space, then `scn 1` | ink (S2a: "Light Green" in the ornaments; "All" on page 7) |
+| `k 0 0 0 0`, `g 1` | white (S2a: one path each on pages 50 and 77) |
+
+Any other painted fill, colour space, pattern, shading, or a stroke stops the build
+(D-263: a gradient, image or transparency stops it). An image may only be an image
+mask: `ImageMask` true, 1 bit per component, no `SMask`, `Mask` or colour space,
+`FlateDecode` without a predictor or no filter; it is drawn with the current fill
+(S2a: page 7's 8 draws, 0.01 pt square). Any other image stops the build. A `gs`
+resource may hold only `Type`, `CA` and `ca` equal to 1, `BM` `/Normal` or
+`/Compatible`, `SMask` `/None`, and `OP`, `op`, `OPM`, `SA`, `SM`, `FL`, which change
+nothing on a screen; any other key or value stops the build (decided here; S2a did
+not list the keys, see "Open points"). Optional content: all four layers are drawn,
+and the builder stops if the document's default configuration turns a used layer off
+(decided here; not reported by S2a).
+
+### How the app paints
+
+- Decoding runs off the UI isolate. The part's table is decoded once per part per
+  session and kept with the part. `PageDrawing` is the decoded, joined operator list
+  as flat typed arrays (operator codes, coordinates, other operands, names and image
+  bytes); the UI isolate turns it into paths and records a picture, as S2c measured.
+- The list is painted in order with PDF's model for these operators: `m l c v y h re`
+  build the current path in the current matrix; `f` fills it nonzero, `f*` even-odd;
+  `W` makes the current path, nonzero, a clip that the next painting operator (`n`;
+  S2a counts them as pairs) applies after painting; `q`/`Q` save and restore matrix, clip
+  and fill; `cm` concatenates (`a b c d e f` as PDF orders them); `BX` saves,
+  concatenates its `Matrix` and clips to its `BBox`, `EX` restores; `DI` paints the
+  mask over the unit square of the current matrix where the sample, read through
+  `Decode` (`[0 1]` when empty), is 0. `gs`, `cs`, `TL`, `BDC`, `EMC` and `LY` draw
+  nothing; `k`, `g` and `scn` set the fill kind of the table above. Coordinates are
+  `value / 1000` points, decimals `digits / 10^places`; the page is placed by one
+  transform from page space (y up, `page_size`) to the view, which with the zoom
+  (RD-07) is the only transform applied outside the drawing's own operators.
+- Colour (D-263): an ink fill is the theme's `quran-ink`, a white fill the theme's
+  `ground`, in all four themes. Shapes, fill rules and order never change; only the
+  paint colour does. KFGQPC's own colours are never painted.
+- Nothing outside the decoder transforms, simplifies, merges, splits, re-orders or
+  drops a path or an operator, and the drawing is never drawn in part.
+- Ayah highlight and selection (D-262) use `AyahSpan`: for an ayah with
+  `ayah_line (page, s, e)` and mark `M`, and `P` the mark of the ayah before it when
+  that mark is on the same page, one rectangle per line `L` from `s` to `e`, with the
+  `top` and `bottom` of `L`'s `line` row, `right` equal to `P.left` when `L = s` and
+  `P.line = s`, else the line's `right`, and `left` equal to `M.left` when `L = e`,
+  else the line's `left`. The highlight is painted under the drawing; padding, corners
+  and colour are the identity's. A tap acts on the ayah whose span holds the point.
+
+### Lines and marks (how the builder measures them)
+
+Measuring reads geometry; it changes neither the drawing nor `hafsData`, and nothing is
+fitted to make a check pass (`docs/plans/B03_PAGES.md`). Boxes are computed in IEEE
+double from the stored values, matrices applied, Bézier control points included, as
+S2a's `content.py`; a stored box edge is the value times 1000, `left` and `bottom`
+rounded down, `right` and `top` up (decided here: the box holds the shape).
+
+- **Line grid** (S2a's `lines.py` and `probe.py`, adopted). A band is a run of 0.25 pt
+  rows whose summed text-layer subpath width is at least 0.4 of the page's densest row,
+  runs less than 3 pt apart joined. For pages 3 to 604 the 15 line centres are, line by
+  line, the median band centre over the pages with exactly 15 bands; pages 1 and 2 use
+  their own 8-line grid (`own_grid`). Line `k`'s `top` and `bottom` are the midpoints to
+  the centres of lines `k-1` and `k+1`, and for the first and last line the centre plus
+  or minus half the gap to its neighbour, in thousandths rounded half to even, so the
+  lines of a page touch and do not overlap (decided here: S2a found bands missing or
+  split on some pages, so a line's extent comes from the grid, not its band).
+- **Line width** (decided here; S2a did not measure it): `left` and `right` are the
+  extremes of the text-layer subpath boxes and the rosettes whose vertical centre lies
+  in `[bottom, top)`.
+- **Marks** (S2a's third detector, adopted: it matched all 604 pages). A rosette is a
+  painted path of the ornaments layer (the subpaths of one fill) whose box is at least
+  10 pt and less than 25 pt in both width and height. Its line is the one whose
+  `[bottom, top)` holds the box's vertical centre, which must lie within a quarter of
+  the median gap between the page grid's line centres from that line's centre. A page's rosettes, ordered by line, then right
+  to left by horizontal centre, are matched in order to the page's `hafsData` rows by
+  `id`.
+
+### Verification by the builder
+
+`pack.py pages` builds and checks; `pack.py verify <pack> --text-pack <dir>
+--hafs-data <file>` (and `pack.py sign` with the same options) runs the independent
+verifier `verify_pages.py`, which decodes the pack itself and measures again. Any
+mismatch stops the build and writes no pack:
+
+- The zip's size and SHA-256 equal D-260's and the pins of `tools/release/sources.json`
+  (the zip and its 604 members); the members are `001___Hafs39__DM.ai` to
+  `604___Hafs39__DM.ai` in order; `hafsData`'s SHA-256 equals its pin; the text pack
+  verifies, and `text_pack` equals its manifest.
+- Each file is one page with MediaBox `0 0 382.677 547.086`; only the operators,
+  layers, fills, images and graphics states above occur.
+- Pages 1 to 604 in order, each in exactly one part, the parts cut as above.
+- Every record decodes to the flattened source exactly, its re-encoding gives the same
+  bytes, and `drawing_sha256` is the hash of its dump.
+- D-261, per page: the rosettes match in number and order the ayat `hafsData` ends on
+  the page; each rosette's line is its ayah's `line_end` (`ayah_mark.line`); each ayah
+  spans `line_start`..`line_end`, every line of it having a `line` row; `ayah_line`
+  equals `hafsData`'s page, `line_start` and `line_end`, unchanged; `ayah_line.page`
+  equals the page the base pack gives the ayah (the last `page` division whose first
+  ayah is at or before it); every ayah of the base pack is placed exactly once.
+- Lines lie in 1 to 15 (1 to 8 on pages 1 and 2), line `k+1` below line `k`, with
+  `top > bottom` and `right > left`; every box of `line` and `ayah_mark` lies within
+  `page_size`; the painted ink of every page lies within the MediaBox; every rectangle
+  of every ayah span is not empty.
+- `counts`, `parts[].bytes` and `parts[].sha256` match the files; two builds give the
+  same bytes.
+
+Bands that disagree with `hafsData` (S2a: 17 pages split a line; page 1 line 8 falls
+below the threshold) are listed in the build report, not a stop, since the grid and the
+marks carry the checks (decided here). The report `holyquran-pages-report` (input
+hashes, counts, part sizes, the band list; ASCII, no drawing data) is written beside the
+pack as `<id>/<version>.pages-report.json`.
+
+### Verification by the app
+
+1. Signature and strict parse of the manifest, as for every kind (steps 1 and 2).
+2. `parts` has 30 entries, `pages-01.sqlite` to `pages-30.sqlite` in order, the first
+   beginning on 1, each beginning on the page after the one before ends, the last
+   ending on `counts.pages` = `edition.pages` = 604.
+3. At install, each part's size, then SHA-256.
+4. The pack is used only with the active base pack whose `id` and 114 digests equal
+   `text_pack`; otherwise page mode does not offer it, as a timing pack that does not
+   bind (`docs/PACK_CATALOGUE.md`).
+5. The first time a part is opened in a session: its SHA-256 against the manifest
+   (D-264 (3)); then open read-only and immutable; header, `application_id`,
+   `user_version` 5 and the exact schema (step 4); `part` holds one row equal to its
+   entry; `page` holds exactly `first_page`..`last_page`; every row of `line`,
+   `ayah_line` and `ayah_mark` lies on those pages, each ayah with one mark on its
+   `line_end`, each `drawing_sha256` 64 lowercase hex digits.
+6. Each decode (off the UI isolate) verifies the xz checks and refuses any code,
+   index, length or limit outside this section.
+
+A failure in 5 or 6 shows the integrity alert and no page of that part is drawn for
+the session; the other parts still draw. A failure in 1 to 4 makes the pack unusable.
+
+### Install, update and rollback (D-264 (1))
+
+- The pack is installed whole: page mode uses it only when all thirty parts are
+  installed and verified (PRD §10.7: downloaded on first use of page mode). No part is
+  offered alone.
+- Before the download the size is shown: the sum of `parts[].bytes` still to fetch.
+  Parts are fetched in order, 01 to 30. A part is whole when its size and SHA-256
+  match; whole parts are kept across an interruption, and a resumed install fetches
+  only the rest. A part that fails its hash is fetched again, alone (OF-05); a part cut
+  off mid-file is fetched again from its start (decided here: parts are under 2 MB).
+- The Wi-Fi-only setting governs the pages pack (D-248: it is not one of the small
+  packs that follow their recitation).
+- Activation is atomic: the new version becomes active after its last part verifies;
+  until then the version before stays active. The version before is kept as the
+  rollback copy, and OF-03's storage summary counts it.
+- An update reuses an installed part whose SHA-256 equals a new entry's: it is copied
+  locally, checked again, and not fetched. The size shown counts only what is fetched.
+
+### Text safety
+
+The pages carry no text: the 1441H files hold outlines only, with no font and no text
+object (D-260, S2a). The pack stores no character of the Quran text, no search form, no
+word or glyph data, and derives none: no recognition, no word position, no cutting of
+the drawing into words or lines. The drawing is shown whole, as KFGQPC drew it, and
+never exported, shared or copied as an image (`allows_export` false); copying, sharing
+and search in page mode act on the ayah through the base text pack, by address. Lines
+and marks are geometry checked against `hafsData` and the base pack, never text.
+
+### Open points
+
+- The keys of the pages' `ExtGState` dictionaries were not reported by S2 (the spike
+  stored `gs` names only). The rule above may stop the build; then the lead decides.
+- The default visibility of the optional-content groups was not reported; the build
+  stops if a used layer is off.
+- Whether all painted ink lies within the MediaBox was not reported; the build stops on
+  a page where it does not.
+- The horizontal line extents and the line grid's top and bottom were not measured by
+  S2a; the 20-page highlight check (pending human check, B0.3) covers them.
+- S2c measured decoding on a server CPU only; NF-02 frame times, memory and the
+  UI-isolate build cost on the reference devices wait for the device harness. D-265's
+  zlib fallback would be `drawing.version` 2.
+- The licence `text` and `permission_ref` of the `pages` source come from the rights
+  register's row-3 entry; if it is not complete, P-1 stops (a pack is built only for an
+  item whose rights record is complete).
+- `docs/PACK_CATALOGUE.md` does not yet list kind `pages`; P-2 adds it with the
+  installer.
