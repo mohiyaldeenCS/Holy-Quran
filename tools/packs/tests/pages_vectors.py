@@ -116,6 +116,38 @@ def _crc(data):
     return (binascii.crc32(data) & 0xFFFFFFFF).to_bytes(4, "little")
 
 
+def _xz_with(data, filters):
+    return lzma.compress(data, format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC32, filters=filters)
+
+
+def _dictionary_byte(container, value):
+    """The container with its LZMA2 dictionary byte set to `value` and the block header's CRC32 made again (the
+    LZMA2 data does not hold the dictionary size, so the container stays whole)."""
+    end = 12 + (container[12] + 1) * 4 - 4
+    header = bytearray(container[12:end])
+    assert header[2:4] == b"\x21\x01", "one LZMA2 filter with no size fields"
+    header[4] = value
+    return container[:12] + bytes(header) + _crc(bytes(header)) + container[end + 4:]
+
+
+def _ref_record(refs, layer=None, extra=b""):
+    """A raw record of `refs` REFs to table T's one entry (each expands to 4 operators), all at (0, 0) so that
+    every delta is 0, inside a run of `layer` when one is given, then the bare operator codes `extra`."""
+    head, ops, misc = bytearray(), bytearray(b"\x33" * refs), bytearray(b"\x00" * refs)
+    names = [] if layer is None else [b"/MC0", b"/OC"]
+    if layer is not None:
+        ops = bytearray([hqpath.CODE[b"BDC"]]) + ops + bytearray([hqpath.CODE[b"EMC"]])
+        misc = bytearray([1, 0, layer]) + misc
+    ops += extra
+    hqpath.uvarint(head, len(names))
+    for name in names:
+        hqpath.uvarint(head, len(name))
+        head += name
+    for value in (len(ops), len(ops), 2 * refs):
+        hqpath.uvarint(head, value)
+    return bytes(head + ops + b"\x00" * (2 * refs) + misc)
+
+
 def bad():
     """[(file name, decoded as, table or None, why)] and their bytes."""
     r1 = _record(R1_EVENTS, _table())
@@ -127,6 +159,10 @@ def bad():
     short_entry = b"\x05\x01\x03\x22\x22\x22" + b"\x02" * 6
     image = (b"/Im0", 8, 1, 1, 1, ())
     begin, end = (b"BDC", (b"/OC", b"/MC0", 0)), (b"EMC", ())
+    f, half, cs = (b"f", ()), (5, 1), (b"cs", (b"/CS0",))
+    lzma2 = hqpath.XZ_FILTERS
+    n = bytes([hqpath.CODE[b"n"]])
+    quarter = hqpath_decode.MAX_OPERATORS // 4
     cases = [
         ("record-unknown-code", "record", None, R3[:4] + b"\x34" + R3[5:], "operator code 52, which is no operator"),
         ("record-code-not-allowed", "record", None, R3[:4] + b"\x0e" + R3[5:], "operator code 14 (S), which hqpath 1 does not allow"),
@@ -183,6 +219,39 @@ def bad():
          "an LY of layer 1 whose run's BDC names layer 0"),
         ("page-layer-leftover", "page", None, _page_blob([[], [begin, end], [], [], []], None),
          "a layer run in the ornaments record that no LY takes"),
+        ("page-fill-cs", "page", None, _page_blob([[cs, (b"re", (0, 0, 1000, 1000)), f], [], [], [], []], None),
+         "an f after a cs with no scn: a fill with no fill kind"),
+        ("page-fill-scn-tint", "page", None, _page_blob([[cs, (b"scn", (half,)), (b"DI", MASK)], [], [], [], []], None),
+         "a DI after scn 0.5, a tint other than 0 or 1: a fill with no fill kind"),
+        ("page-fill-k-tint", "page", None, _page_blob([[(b"k", (ZERO, ZERO, ZERO, half)), (b"re", (0, 0, 1000, 1000)), f],
+                                                        [], [], [], []], None),
+         "an f after k 0 0 0 0.5, a tint other than 0 or 1: a fill with no fill kind"),
+        ("page-fill-k-colour", "page", None, _page_blob([[(b"k", (ONE, ZERO, ZERO, ONE)), (b"re", (0, 0, 1000, 1000)), f],
+                                                          [], [], [], []], None),
+         "an f after k 1 0 0 1, a cyan other than 0: a fill with no fill kind"),
+        ("page-fill-g-tint", "page", None, _page_blob([[(b"g", (half,)), (b"re", (0, 0, 1000, 1000)), (b"f*", ())],
+                                                        [], [], [], []], None),
+         "an f* after g 0.5, a tint other than 0 or 1: a fill with no fill kind"),
+        ("table-coordinate-limit", "table", None, hqpath.encode_table([((b"l", (2**32, 0)),) + ((b"l", (2**32, 0)),) * 3]),
+         "an entry whose relative x is 2^32, outside 33 bits, though no REF uses it"),
+        ("xz-x86", "xz", None, _xz_with(R3, [{"id": lzma.FILTER_X86}] + lzma2), "an x86 BCJ filter before the LZMA2 filter"),
+        ("xz-delta", "xz", None, _xz_with(R3, [{"id": lzma.FILTER_DELTA, "dist": 1}] + lzma2), "a delta filter before the LZMA2 filter"),
+        ("xz-dictionary", "xz", None, _dictionary_byte(xz3, 29), "an LZMA2 dictionary of 96 MiB, over 64 MiB"),
+        ("xz-data-limit", "xz", None, _xz_with(bytes((64 << 20) + 1), [{"id": lzma.FILTER_LZMA2, "preset": 0}]),
+         "a container of 64 MiB and one byte of data, over 64 MiB"),
+        ("record-image-width-limit", "record", None, _record([(b"DI", (b"/Im0", 2**31, 1, 1, 1, (), b""))], []),
+         "a DI of width 2^31, outside the signed 32-bit range (refused before its data, which would be 2^28 bytes)"),
+        ("record-image-height-limit", "record", None, _record([(b"DI", (b"/Im0", 8, 2**31, 1, 1, (), b""))], []),
+         "a DI of height 2^31, outside the signed 32-bit range (refused before its data, which would be 2^31 bytes)"),
+        ("page-record-operators", "page", "t", hqpath.page_blob(
+            [hqpath.xz_container(_ref_record(quarter, extra=n))] + [hqpath.xz_container(b"\x00" * 4)] * 4),
+         "a scaffold of 2^18 REFs and an n: 2^20 + 1 operators after REF expansion, over the limit of 2^20"),
+        ("page-joined-operators", "page", "t", hqpath.page_blob(
+            [hqpath.xz_container(_record([(b"LY", (0, 4 * (quarter // 2) - 2)), (b"LY", (3, 4 * (quarter // 2) + 2)),
+                                          (b"n", ())], []))]
+            + [hqpath.xz_container(_ref_record(quarter // 2 - 1, 0))] + [hqpath.xz_container(b"\x00" * 4)] * 2
+            + [hqpath.xz_container(_ref_record(quarter // 2, 3))]),
+         "records each within 2^20 operators whose joined list is 2^20 + 1, over the limit"),
     ]
     return [("%s.bad" % name, kind, table, why, data) for name, kind, table, data, why in cases]
 

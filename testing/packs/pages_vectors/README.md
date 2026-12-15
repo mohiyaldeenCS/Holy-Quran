@@ -27,7 +27,8 @@ order, the fill kind it paints with, `ink` or `white`, as docs/CONTENT_PACKS.md,
 graphics state", maps it: PDF's initial fill is ink; `k 0 0 0 1`, `g 0` and `scn 1` set ink; `k 0 0 0 0`,
 `g 1` and `scn 0` set white; `cs` leaves no kind until the next `scn`; `q` and `BX` save it, `Q` and `EX`
 restore it. The app paints ink in `quran-ink` and white in `ground`. A `.bad` with `as` `record` is a raw record, `table` a raw table, `xz` an xz container
-(of record r3), `page` a whole page drawing.
+(of record r3, but for `xz-data-limit.bad`), `page` a whole page drawing. The two operator-limit vectors
+(D-270) are pages, so that their 2^20 operators fit in a few hundred bytes of xz.
 
 ## Good vectors
 
@@ -47,7 +48,8 @@ Between them they use every allowed operator, `REF`, negative coordinates and mu
 ## Refusal vectors
 
 Every refusal the decoder makes (docs/CONTENT_PACKS.md, "Verification by the app", step 6) has
-at least one vector here; the Python verifier and the Dart reader refuse exactly this set (D-269).
+at least one vector here; the Python verifier and the Dart reader refuse exactly this set (D-269,
+D-270).
 
 | File | Read as | Table | Why it must fail |
 | --- | --- | --- | --- |
@@ -100,3 +102,17 @@ at least one vector here; the Python verifier and the Dart reader refuse exactly
 | `page-ly-run.bad` | page | none | an LY that takes 3 operators from a layer record of 2 |
 | `page-ly-layer.bad` | page | none | an LY of layer 1 whose run's BDC names layer 0 |
 | `page-layer-leftover.bad` | page | none | a layer run in the ornaments record that no LY takes |
+| `page-fill-cs.bad` | page | none | an f after a cs with no scn: a fill with no fill kind |
+| `page-fill-scn-tint.bad` | page | none | a DI after scn 0.5, a tint other than 0 or 1: a fill with no fill kind |
+| `page-fill-k-tint.bad` | page | none | an f after k 0 0 0 0.5, a tint other than 0 or 1: a fill with no fill kind |
+| `page-fill-k-colour.bad` | page | none | an f after k 1 0 0 1, a cyan other than 0: a fill with no fill kind |
+| `page-fill-g-tint.bad` | page | none | an f* after g 0.5, a tint other than 0 or 1: a fill with no fill kind |
+| `table-coordinate-limit.bad` | table | none | an entry whose relative x is 2^32, outside 33 bits, though no REF uses it |
+| `xz-x86.bad` | xz | none | an x86 BCJ filter before the LZMA2 filter |
+| `xz-delta.bad` | xz | none | a delta filter before the LZMA2 filter |
+| `xz-dictionary.bad` | xz | none | an LZMA2 dictionary of 96 MiB, over 64 MiB |
+| `xz-data-limit.bad` | xz | none | a container of 64 MiB and one byte of data, over 64 MiB |
+| `record-image-width-limit.bad` | record | none | a DI of width 2^31, outside the signed 32-bit range (refused before its data, which would be 2^28 bytes) |
+| `record-image-height-limit.bad` | record | none | a DI of height 2^31, outside the signed 32-bit range (refused before its data, which would be 2^31 bytes) |
+| `page-record-operators.bad` | page | t | a scaffold of 2^18 REFs and an n: 2^20 + 1 operators after REF expansion, over the limit of 2^20 |
+| `page-joined-operators.bad` | page | t | records each within 2^20 operators whose joined list is 2^20 + 1, over the limit |
