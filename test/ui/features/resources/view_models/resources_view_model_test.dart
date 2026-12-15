@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/domain/models/install_job.dart';
+import 'package:holyquran/domain/models/installed_pack.dart';
 import 'package:holyquran/domain/models/pack_failure.dart';
 import 'package:holyquran/domain/models/pack_integrity.dart';
 import 'package:holyquran/domain/models/pack_manifest.dart';
@@ -320,6 +321,28 @@ void main() {
 
       installs.rollbacks = (id) => Ok(installedTafsir(id, version: 1));
       await model.rollback(downloadedId);
+
+      expect(rowOf(model, downloadedId).alert, isNull);
+    });
+
+    test('from a first rollback ending late is cleared by a second that '
+        'worked', () async {
+      final first = Completer<Result<InstalledPack>>();
+      final second = Completer<Result<InstalledPack>>();
+      final answers = [first, second];
+      installs
+        ..installed = [installedTafsir(downloadedId, previousVersion: 1)]
+        ..rollbacks = (id) => answers.removeAt(0).future;
+      final model = viewModel();
+
+      final a = model.rollback(downloadedId);
+      final b = model.rollback(downloadedId);
+      first.complete(const Failure(NoPreviousVersion(downloadedId)));
+      await a;
+      expect(rowOf(model, downloadedId).alert, PackRowAlert.rollbackFailed);
+
+      second.complete(Ok(installedTafsir(downloadedId, version: 1)));
+      await b;
 
       expect(rowOf(model, downloadedId).alert, isNull);
     });
