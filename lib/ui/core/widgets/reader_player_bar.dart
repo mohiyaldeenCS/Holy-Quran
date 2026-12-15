@@ -47,7 +47,8 @@ final TextStyle _reciterStyle = _titleStyle.copyWith(
 ///
 /// [surah] is the pack's surah name, drawn with [ayah] by [SurahName]. A null
 /// [reciter] is hidden. A button whose callback is null is disabled, as in
-/// `MiniPlayer`.
+/// `MiniPlayer`. The stand-mode button after the others (`SY-05`, D-243 (3))
+/// is drawn only when [onStandMode] is given.
 class ReaderPlayerBar extends StatelessWidget {
   const ReaderPlayerBar({
     required this.surah,
@@ -56,6 +57,7 @@ class ReaderPlayerBar extends StatelessWidget {
     this.reciter,
     this.onPlayPause,
     this.onNext,
+    this.onStandMode,
     super.key,
   });
 
@@ -65,6 +67,7 @@ class ReaderPlayerBar extends StatelessWidget {
   final bool playing;
   final VoidCallback? onPlayPause;
   final VoidCallback? onNext;
+  final VoidCallback? onStandMode;
 
   @override
   Widget build(BuildContext context) {
@@ -120,6 +123,14 @@ class ReaderPlayerBar extends StatelessWidget {
             size: _nextSize,
             iconSize: AppSizes.iconSize,
           ),
+          if (onStandMode != null)
+            PlayerButton(
+              icon: IconName.mushaf,
+              label: l10n.standMode,
+              onPressed: onStandMode,
+              size: _nextSize,
+              iconSize: AppSizes.iconSize,
+            ),
         ],
       ),
     );

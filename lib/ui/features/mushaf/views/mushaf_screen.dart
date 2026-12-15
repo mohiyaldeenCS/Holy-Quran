@@ -136,14 +136,21 @@ class _MushafScreenState extends State<MushafScreen> {
       });
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: ListenableBuilder(
-      listenable: _model,
-      builder: (context, _) => switch (_model.status) {
-        ReaderStatus.loading => const SizedBox.expand(),
-        ReaderStatus.unavailable => _Unavailable(_model.unavailableProblem),
-        ReaderStatus.ready => _Reader(viewModel: _model, active: _active),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _model,
+    // Back leaves stand mode first, then the reader (`SY-05`, D-243 (3)).
+    builder: (context, _) => PopScope(
+      canPop: !_model.standMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _model.setStandMode(false);
       },
+      child: SafeArea(
+        child: switch (_model.status) {
+          ReaderStatus.loading => const SizedBox.expand(),
+          ReaderStatus.unavailable => _Unavailable(_model.unavailableProblem),
+          ReaderStatus.ready => _Reader(viewModel: _model, active: _active),
+        },
+      ),
     ),
   );
 }
@@ -255,6 +262,7 @@ class _PlayerBar extends StatelessWidget {
       playing: follow.playing,
       onPlayPause: follow.playPause,
       onNext: follow.nextAyah,
+      onStandMode: () => viewModel.setStandMode(true),
     );
   }
 }

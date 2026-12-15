@@ -97,6 +97,7 @@ final class MushafViewModel extends ChangeNotifier {
     _positions?.addListener(_onPositions);
     _settings?.addListener(_onSettings);
     this.bookmarks.addListener(notifyListeners);
+    _recitationHeard = follow.heard != null;
     follow.addListener(_onFollow);
     unawaited(this.bookmarks.load());
   }
@@ -155,6 +156,7 @@ final class MushafViewModel extends ChangeNotifier {
   PackText? _positionSurahName;
   bool _distractionFree = false;
   bool _standMode = false;
+  bool _recitationHeard = false;
   QuranAddress? _selected;
   int _textStep;
   int _writes = 0;
@@ -209,6 +211,8 @@ final class MushafViewModel extends ChangeNotifier {
   /// recitation followed on its own, the screen kept on.
   bool get standMode => _standMode;
 
+  /// Enters or leaves stand mode; it ends by itself when the recitation
+  /// stops and when the reader is left (D-243 (3)).
   void setStandMode(bool value) {
     if (value == _standMode) return;
     _standMode = value;
@@ -257,14 +261,18 @@ final class MushafViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// A tap on [target] (PRD §7.4); in stand mode it does nothing, as the
-  /// interface stays hidden (`SY-05`). A tap on a marker selects its ayah; any
+  /// A tap on [target] (PRD §7.4); in stand mode it only leaves stand mode,
+  /// as a tap brings back the hidden interface (`SY-05`, `RD-09`, D-243 (3)).
+  /// A tap on a marker selects its ayah; any
   /// other tap first dismisses a selection. Otherwise a word opens its sheet
   /// where the level shows one and [wordSheet] says it exists, and shows or
   /// hides everything but the text everywhere else. Returns the word whose
   /// sheet to open, if any.
   QuranAddress? tap(GestureTarget target, {required bool wordSheet}) {
-    if (_standMode) return null;
+    if (_standMode) {
+      setStandMode(false);
+      return null;
+    }
     switch (target) {
       case MarkerTarget(:final ayah):
         select(ayah);
@@ -458,7 +466,7 @@ final class MushafViewModel extends ChangeNotifier {
     _leaves++;
     _shown = false;
     _keepAwake.shown(false);
-    _syncStand();
+    setStandMode(false);
     if (!_moved) return;
     _moved = false;
     await _save();
@@ -570,7 +578,18 @@ final class MushafViewModel extends ChangeNotifier {
     _standMode && _shown && _status != ReaderStatus.unavailable,
   );
 
-  void _onFollow() => notifyListeners();
+  // A recitation that stops ends stand mode. Only that change does: stand
+  // mode itself notifies the follower.
+  void _onFollow() {
+    final heard = follow.heard != null;
+    final stopped = _recitationHeard && !heard;
+    _recitationHeard = heard;
+    if (stopped && _standMode) {
+      setStandMode(false);
+    } else {
+      notifyListeners();
+    }
+  }
 
   void _onIntegrity() {
     if (_status != ReaderStatus.unavailable &&
