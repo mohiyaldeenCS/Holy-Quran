@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -304,6 +305,42 @@ void main() {
     });
   });
 
+  group('forms', () {
+    testWidgets('a Q inside a form with no q of its own does not undo the '
+        'form\'s matrix and clip', (tester) async {
+      final at = await _paint(
+        tester,
+        DrawingBuilder()
+          ..bx([1, 0, 0, 1, 20, 20], [0, 0, 30, 30])
+          ..restore()
+          ..re(0, 0, 100, 100)
+          ..fill(ink)
+          ..ex(),
+      );
+
+      expect(at(30, 30), const Color(0xFF112233));
+      expect(at(10, 10), _clear);
+      expect(at(60, 60), _clear);
+    });
+
+    testWidgets('a q left open inside a form is undone at its end', (
+      tester,
+    ) async {
+      final at = await _paint(
+        tester,
+        DrawingBuilder()
+          ..bx([1, 0, 0, 1, 0, 0], [0, 0, 50, 50])
+          ..q()
+          ..cm([2, 0, 0, 2, 0, 0])
+          ..ex()
+          ..re(60, 60, 10, 10)
+          ..fill(ink),
+      );
+
+      expect(at(65, 65), const Color(0xFF112233));
+    });
+  });
+
   group('image masks', () {
     testWidgets('a mask paints where the sample is 0, over the unit square, '
         'its first row on top', (tester) async {
@@ -373,6 +410,47 @@ void main() {
                 ..fill(ink)
                 ..path(PageOperator.m, [1, 2, 3, 4]))
               .build();
+
+      expect(() => interpretPage(drawing), throwsA(isA<PageDrawingRefused>()));
+    });
+
+    test('an EX with no BX is refused', () {
+      final drawing = (DrawingBuilder()..ex()).build();
+
+      expect(() => interpretPage(drawing), throwsA(isA<PageDrawingRefused>()));
+    });
+
+    test('an operator with too few operands is refused, not thrown as a '
+        'range error', () {
+      final drawing = (DrawingBuilder()..op(PageOperator.m)).build();
+
+      expect(() => interpretPage(drawing), throwsA(isA<PageDrawingRefused>()));
+    });
+
+    test('a fill kind outside the three is refused', () {
+      final built =
+          (DrawingBuilder()
+                ..re(0, 0, 10, 10)
+                ..fill(ink))
+              .build();
+      final drawing = PageDrawing(
+        page: 1,
+        operators: built.operators,
+        coordinates: built.coordinates,
+        decimalDigits: built.decimalDigits,
+        decimalPlaces: built.decimalPlaces,
+        arguments: built.arguments,
+        names: built.names,
+        images: built.images,
+        fills: Uint8List.fromList([7, 7]),
+      );
+
+      expect(() => interpretPage(drawing), throwsA(isA<PageDrawingRefused>()));
+    });
+
+    test('a mask with a Decode of one number is refused', () {
+      final drawing = (DrawingBuilder()..mask(['0'], decode: [1], kind: ink))
+          .build();
 
       expect(() => interpretPage(drawing), throwsA(isA<PageDrawingRefused>()));
     });

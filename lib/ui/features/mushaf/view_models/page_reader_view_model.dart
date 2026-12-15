@@ -98,6 +98,7 @@ class PageReaderViewModel extends ChangeNotifier {
   bool _distractionFree = false;
   bool _opened = false;
   bool _disposed = false;
+  int _reads = 0;
   int _generation = 0;
   QuranAddress? _addressToResolve;
 
@@ -200,10 +201,18 @@ class PageReaderViewModel extends ChangeNotifier {
     unawaited(_load(pages));
   }
 
+  // Every notification of the installer, a download's progress included,
+  // comes here: the pages are let go of only when the pack is not the one
+  // that is shown.
   Future<void> _load(MushafPageRepository pages) async {
-    final generation = ++_generation;
+    final ticket = ++_reads;
     final result = await pages.layout();
-    if (_disposed || generation != _generation) return;
+    if (_disposed || ticket != _reads) return;
+    if (result case Ok(:final value)
+        when _status == PageReaderStatus.ready && _sameLayout(_layout, value)) {
+      return;
+    }
+    final generation = ++_generation;
     _content.clear();
     switch (result) {
       case Failure(:final error):
@@ -218,21 +227,36 @@ class PageReaderViewModel extends ChangeNotifier {
         _layout = value;
         _failure = null;
     }
-    await _resolveAddress(pages);
-    if (_disposed || generation != _generation) return;
+    await _resolveAddress(pages, ticket);
+    if (_disposed || ticket != _reads) return;
     _current = _current.clamp(1, pageCount);
     _status = PageReaderStatus.ready;
     notifyListeners();
     _keepReady(generation);
   }
 
-  // The ayah a reader opens at is looked up once; a pack that does not have
-  // it opens at the page asked for, or the first.
-  Future<void> _resolveAddress(MushafPageRepository pages) async {
+  static bool _sameLayout(PagesLayout? before, PagesLayout after) =>
+      before != null &&
+      before.edition == after.edition &&
+      before.pages == after.pages &&
+      before.pageWidth == after.pageWidth &&
+      before.pageHeight == after.pageHeight &&
+      before.parts.length == after.parts.length &&
+      [
+        for (final (index, part) in before.parts.indexed)
+          part.sha256 == after.parts[index].sha256,
+      ].every((same) => same);
+
+  // The ayah a reader opens at is looked up once, by the first read that
+  // goes on to show the pack; a pack that does not have it opens at the page
+  // asked for, or the first.
+  Future<void> _resolveAddress(MushafPageRepository pages, int ticket) async {
     final address = _addressToResolve;
     if (address == null) return;
+    final result = await pages.pageOf(address);
+    if (_disposed || ticket != _reads) return;
     _addressToResolve = null;
-    if (await pages.pageOf(address) case Ok(:final value)) _current = value;
+    if (result case Ok(:final value)) _current = value;
   }
 
   void _keepReady(int generation) {

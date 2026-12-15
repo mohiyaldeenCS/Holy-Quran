@@ -75,7 +75,9 @@ final class PagePictures {
   // A painter still holds the picture in the frame that replaces it.
   static void _disposeAfterFrame(Picture? picture) {
     if (picture == null) return;
-    SchedulerBinding.instance.addPostFrameCallback((_) => picture.dispose());
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) => picture.dispose())
+      ..ensureVisualUpdate();
   }
 }
 

@@ -65,7 +65,8 @@ final class PageDrawingRefused extends FormatException {
 /// shape is given as the drawing states it: nothing is simplified, merged,
 /// split, re-ordered or dropped, and only the fill kind decides the colour.
 ///
-/// An unmatched `Q` does nothing, as in every PDF viewer. Throws
+/// An unmatched `Q` does nothing, as in every PDF viewer, and a form's
+/// operators cannot restore what lies outside it. Throws
 /// [PageDrawingRefused] for an operator outside the format, a painted
 /// operator with no fill kind, or operands that do not add up.
 List<PageCommand> interpretPage(PageDrawing drawing) =>
@@ -84,6 +85,8 @@ final class _Interpreter {
   double _startX = 0;
   double _startY = 0;
   int _depth = 0;
+  // The depth each open form started at: its `Q`s stay inside it.
+  final _floors = <int>[];
 
   int _coordinate = 0;
   int _decimal = 0;
@@ -92,12 +95,16 @@ final class _Interpreter {
 
   List<PageCommand> run() {
     final operators = _drawing.operators;
-    for (var i = 0; i < operators.length; i++) {
-      final operator = PageOperator.byCode(operators[i]);
-      if (operator == null || !PageOperator.allowed.contains(operator)) {
-        throw PageDrawingRefused('operator ${operators[i]} is not drawn');
+    try {
+      for (var i = 0; i < operators.length; i++) {
+        final operator = PageOperator.byCode(operators[i]);
+        if (operator == null || !PageOperator.allowed.contains(operator)) {
+          throw PageDrawingRefused('operator ${operators[i]} is not drawn');
+        }
+        _step(i, operator);
       }
-      _step(i, operator);
+    } on RangeError {
+      throw const PageDrawingRefused('operands are missing');
     }
     if (_coordinate != _drawing.coordinates.length ||
         _decimal != _drawing.decimalDigits.length ||
@@ -148,12 +155,13 @@ final class _Interpreter {
       case PageOperator.q:
         _save();
       case PageOperator.qUpper:
-        if (_depth > 0) _restore();
+        if (_depth > (_floors.lastOrNull ?? 0)) _restore();
       case PageOperator.cm:
         _commands.add(ConcatCommand(_matrix()));
       case PageOperator.bx:
         _argument++;
         _save();
+        _floors.add(_depth);
         _commands.add(ConcatCommand(_matrix()));
         final (left, bottom, right, top) = (
           _decimalValue(),
@@ -163,7 +171,12 @@ final class _Interpreter {
         );
         _commands.add(ClipRectCommand(Rect.fromLTRB(left, bottom, right, top)));
       case PageOperator.ex:
+        if (_floors.isEmpty) throw const PageDrawingRefused('EX has no BX');
+        while (_depth > _floors.last) {
+          _restore();
+        }
         _restore();
+        _floors.removeLast();
       case PageOperator.k:
         _decimal += 4;
       case PageOperator.g || PageOperator.tl || PageOperator.scn:
@@ -301,7 +314,8 @@ final class _Interpreter {
       throw const PageDrawingRefused('an image is not a one-bit mask');
     }
     final stride = (width + 7) ~/ 8;
-    if (image.bytes.length != stride * height || decodeCount > 2) {
+    if (image.bytes.length != stride * height ||
+        (decodeCount != 0 && decodeCount != 2)) {
       throw const PageDrawingRefused('an image mask is not what it says');
     }
     // `Decode` [a b] reads sample s as a + s(b - a); absent, [0 1].

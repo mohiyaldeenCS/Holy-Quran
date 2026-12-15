@@ -10,13 +10,21 @@ import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/utils/result.dart';
 
 /// A pages layout of [pages] pages of the real format's size.
-PagesLayout fakeLayout({int pages = 604}) => PagesLayout(
+PagesLayout fakeLayout({int pages = 604, String digest = 'a'}) => PagesLayout(
   edition: 'synthetic',
   pages: pages,
   lines: 15,
   pageWidth: 382677,
   pageHeight: 547086,
-  parts: const [],
+  parts: [
+    PagesPart(
+      file: 'pages-01.sqlite',
+      firstPage: 1,
+      lastPage: pages,
+      bytes: 1,
+      sha256: digest,
+    ),
+  ],
 );
 
 /// A drawing that paints nothing, for [page].
@@ -47,6 +55,9 @@ final class FakeMushafPageRepository extends ChangeNotifier
   final Map<int, Result<List<AyahSpan>>> spanResults = {};
   final Map<QuranAddress, Result<int>> pages = {};
   final held = <int, Completer<void>>{};
+
+  /// While set, [pageOf] waits for it.
+  Completer<void>? heldPageOf;
   final drawingCalls = <int>[];
   var layoutCalls = 0;
 
@@ -72,8 +83,10 @@ final class FakeMushafPageRepository extends ChangeNotifier
       spanResults[page] ?? const Ok(<AyahSpan>[]);
 
   @override
-  Future<Result<int>> pageOf(QuranAddress address) async =>
-      pages[address] ?? Failure(AddressNotInPack('synthetic', address));
+  Future<Result<int>> pageOf(QuranAddress address) async {
+    await heldPageOf?.future;
+    return pages[address] ?? Failure(AddressNotInPack('synthetic', address));
+  }
 
   void changed() => notifyListeners();
 }

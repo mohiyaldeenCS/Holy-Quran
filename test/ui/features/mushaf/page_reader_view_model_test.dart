@@ -188,6 +188,59 @@ void main() {
       expect(notified, greaterThan(0));
     });
 
+    test('lets a notification that leaves the pack as it was pass: the pages '
+        'stay and nothing is decoded again', () async {
+      final model = await opened(page: 5);
+      final before = model.contentOf(5);
+      pages.drawingCalls.clear();
+      var notified = 0;
+      model.addListener(() => notified++);
+
+      pages.changed();
+      await _settle();
+      await _settle();
+
+      expect(model.status, PageReaderStatus.ready);
+      expect(identical(model.contentOf(5), before), isTrue);
+      expect(model.contentOf(4), isA<PageDrawn>());
+      expect(pages.drawingCalls, isEmpty);
+      expect(notified, 0);
+    });
+
+    test('reads the pages again when the pack is another', () async {
+      final model = await opened(page: 5);
+      final before = model.contentOf(5);
+      pages.drawingCalls.clear();
+
+      pages.layoutResult = Ok(fakeLayout(digest: 'b'));
+      pages.changed();
+      await _settle();
+      await _settle();
+
+      expect(pages.drawingCalls, [5, 6, 4]);
+      expect(identical(model.contentOf(5), before), isFalse);
+      expect(model.contentOf(5), isA<PageDrawn>());
+    });
+
+    test('keeps the ayah it opens at through a notification while the pack '
+        'looks it up', () async {
+      pages.pages[_at(2, 255)] = const Ok(48);
+      pages.heldPageOf = Completer<void>();
+      final model = create(address: _at(2, 255));
+      final opening = model.open();
+      await _settle();
+
+      pages.changed();
+      await _settle();
+      pages.heldPageOf!.complete();
+      await opening;
+      await _settle();
+      await _settle();
+
+      expect(model.status, PageReaderStatus.ready);
+      expect(model.page, 48);
+    });
+
     test('follows the pack being removed', () async {
       final model = await opened();
 
