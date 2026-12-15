@@ -6,6 +6,9 @@ import '../../../domain/models/pack_failure.dart';
 import 'byte_reader.dart';
 
 const _maxOutput = 64 << 20;
+
+/// What preset 9 uses: no pack asks for more.
+const _maxDictionary = 64 << 20;
 const _headerLength = 12;
 const _footerLength = 12;
 const _magic = [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00];
@@ -24,11 +27,8 @@ Uint8List unpackXz(
   final size = _checkStructure(data, pack, what);
   final Uint8List payload;
   try {
-    payload = XZDecoder().decodeBytes(
-      data,
-      verify: true,
-      maxOutputSize: _maxOutput,
-    );
+    payload = XZDecoder(maxDictionarySize: _maxDictionary)
+        .decodeBytes(data, verify: true, maxOutputSize: _maxOutput);
   } on PackFailure {
     rethrow;
   } catch (error) {

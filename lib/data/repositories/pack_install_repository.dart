@@ -664,6 +664,10 @@ final class LocalPackInstallRepository extends ChangeNotifier
               manifest: pack.manifest,
               directory: value.directory,
               previousVersion: value.previous,
+              keptBytes: switch (value.previous) {
+                final previous? => await _store!.versionBytes(id, previous),
+                null => 0,
+              },
             ),
           );
         case Failure(:final error):

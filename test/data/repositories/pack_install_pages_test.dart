@@ -408,7 +408,7 @@ void main() {
       final repository = await started();
       await install(repository, 1);
       final before = repository.installed.single;
-      await install(repository, 2);
+      final result = await install(repository, 2);
 
       final pack = repository.installed.single;
 
@@ -421,6 +421,7 @@ void main() {
       }
       expect(pack.keptBytes, kept);
       expect(pack.keptBytes, greaterThan(0));
+      expect((result as Ok<InstalledPack>).value.keptBytes, kept);
     });
 
     test('reuses a part from the version kept for a rollback', () async {

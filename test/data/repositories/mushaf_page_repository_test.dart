@@ -478,7 +478,22 @@ void main() {
       );
     });
 
-    test('fails when a part it needs is unsound', () async {
+    test('looks through the other parts when one is unsound', () async {
+      final repository = await withChanged(
+        editPart: (n, db) {
+          if (n == 15) db.execute('UPDATE part SET number = 3');
+        },
+      );
+
+      expect(_ok(await repository.pageOf(QuranAddress('hafs', 1, 1))), 1);
+      expect(_ok(await repository.pageOf(QuranAddress('hafs', 29, 1))), 281);
+      expect(_ok(await repository.pageOf(QuranAddress('hafs', 61, 7))), 604);
+      _failure<PackInconsistent>(
+        await repository.pageOf(QuranAddress('hafs', 29, 3)),
+      );
+    });
+
+    test('fails for an ayah that only an unsound part could hold', () async {
       final repository = await withChanged(
         editPart: (n, db) {
           if (n == 15) db.execute('UPDATE part SET number = 3');
@@ -486,8 +501,25 @@ void main() {
       );
 
       _failure<PackInconsistent>(
-        await repository.pageOf(QuranAddress('hafs', 29, 1)),
+        await repository.pageOf(QuranAddress('hafs', 99, 1)),
       );
+    });
+  });
+
+  group('a pack installed again in the same directory', () {
+    test('is checked afresh, as a part that failed is not kept', () async {
+      final file = pack.part(8);
+      final original = await file.readAsBytes();
+      await file.writeAsBytes(Uint8List.fromList(original)..[200] ^= 1);
+      final repository = create();
+      _failure<FileHashMismatch>(await repository.drawing(142));
+
+      await file.writeAsBytes(original);
+      installed = [];
+      changes.notifyListeners();
+      installed = [await _installed(pack)];
+
+      expect(_ok(await repository.drawing(142)).operators, codesOf(142));
     });
   });
 

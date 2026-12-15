@@ -91,8 +91,13 @@ final class InstalledPacksStore {
     final target = '${stagingPath(id, version)}/$name';
     final temp = File('$target.copy');
     await _remove(temp);
-    await File(source).copy(temp.path);
-    await temp.rename(target);
+    try {
+      await File(source).copy(temp.path);
+      await temp.rename(target);
+    } on FileSystemException {
+      await _remove(temp);
+      rethrow;
+    }
   }
 
   /// The size in bytes of every file of the installed [version] of [id];

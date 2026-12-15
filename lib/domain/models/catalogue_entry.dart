@@ -96,7 +96,9 @@ final class CatalogueEntry {
   /// manifests of the versions on the device: for a `pages` pack an update
   /// reuses a part whose SHA-256 an installed manifest already lists
   /// (docs/CONTENT_PACKS.md, "Install, update and rollback"), so those parts
-  /// are not counted; any other pack is fetched whole.
+  /// are not counted; any other pack is fetched whole. The installer also
+  /// reuses parts of the version kept for a rollback, which [installed] does
+  /// not hold, so the size it fetches may be smaller than this.
   int bytesToFetch(Iterable<PackManifest> installed) {
     if (kind != PackKind.pages) return bytes;
     final held = {

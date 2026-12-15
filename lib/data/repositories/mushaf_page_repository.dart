@@ -77,6 +77,7 @@ final class PackMushafPageRepository implements MushafPageRepository {
   final IntegrityReport _report;
 
   final _opened = <String, _OpenPack>{};
+  bool _listening = false;
 
   @override
   void addListener(VoidCallback listener) => _changes.addListener(listener);
@@ -85,8 +86,12 @@ final class PackMushafPageRepository implements MushafPageRepository {
   void removeListener(VoidCallback listener) =>
       _changes.removeListener(listener);
 
+  void _onChange() => _retireGone(_installed());
+
   /// Closes the part files. No call may follow.
   Future<void> close() async {
+    _changes.removeListener(_onChange);
+    _listening = false;
     final packs = [..._opened.values];
     _opened.clear();
     for (final pack in packs) {
@@ -140,10 +145,19 @@ final class PackMushafPageRepository implements MushafPageRepository {
     final wanted = (address.surah, address.ayah);
     var low = 0;
     var high = pack.layout.parts.length - 1;
+    var scanning = false;
+    PackFailure? unsound;
     while (low <= high) {
-      final middle = (low + high) ~/ 2;
+      // A part that fails cannot say which side the ayah is on, so the
+      // parts left are looked through one by one instead.
+      final index = scanning ? low : (low + high) ~/ 2;
       final _OpenPart part;
-      switch (await pack.part(middle)) {
+      switch (await pack.part(index)) {
+        case Failure(error: final PackFailure failure):
+          unsound ??= failure;
+          if (scanning) low++;
+          scanning = true;
+          continue;
         case Failure(:final error):
           return Failure(error);
         case Ok(:final value):
@@ -153,20 +167,28 @@ final class PackMushafPageRepository implements MushafPageRepository {
       try {
         range = part.database.ayahRange() ?? (throw _noAyat(part));
       } on PackFailure catch (failure) {
-        return Failure(pack.fail(middle, failure));
+        unsound ??= pack.fail(index, failure);
+        if (scanning) low++;
+        scanning = true;
+        continue;
       }
-      if (_before(wanted, range.first)) {
-        high = middle - 1;
-      } else if (_before(range.last, wanted)) {
-        low = middle + 1;
-      } else {
+      final inside =
+          !_before(wanted, range.first) && !_before(range.last, wanted);
+      if (inside) {
         return switch (part.database.pageOfAyah(address.surah, address.ayah)) {
           final int page => Ok(page),
           null => missing,
         };
       }
+      if (scanning) {
+        low++;
+      } else if (_before(wanted, range.first)) {
+        high = index - 1;
+      } else {
+        low = index + 1;
+      }
     }
-    return missing;
+    return unsound == null ? missing : Failure(unsound);
   }
 
   static PackFailure _noAyat(_OpenPart part) =>
@@ -215,6 +237,10 @@ final class PackMushafPageRepository implements MushafPageRepository {
       (text) => pagesBind(pages: pack.manifest, text: text),
     )) {
       return const Failure(PagesPackNotBound());
+    }
+    if (!_listening) {
+      _listening = true;
+      _changes.addListener(_onChange);
     }
     final opened = _opened[pack.directory] ??= _OpenPack(
       pack,
@@ -295,14 +321,21 @@ final class _OpenPack {
     final path = '${_pack.directory}/${entry.file}';
     PagesPackDatabase? database;
     try {
-      if (await _files.sha256Of(path) != entry.sha256) {
+      final String? hash;
+      try {
+        hash = await _files.sha256Of(path);
+      } on Exception {
         throw FileHashMismatch(_pack.directory, entry.file);
       }
-      database = PagesPackDatabase.open(
+      if (hash != entry.sha256) {
+        throw FileHashMismatch(_pack.directory, entry.file);
+      }
+      final opened = database = PagesPackDatabase.open(
         path,
         formatVersion: _pack.manifest.formatVersion,
-      )..check(entry, index + 1, layout);
-      final shared = database.part().shared;
+      );
+      opened.check(entry, index + 1, layout);
+      final shared = opened.part().shared;
       final table = switch (await Isolate.run(
         () => _decodeTable(shared, pack: path),
       )) {
@@ -312,7 +345,7 @@ final class _OpenPack {
       if (_integrityOf(id) is IntegrityMissing) {
         _report(id, const IntegrityOk(), _pack.version);
       }
-      return Ok(_OpenPart(path, database, table));
+      return Ok(_OpenPart(path, opened, table));
     } on PackFailure catch (failure) {
       database?.close();
       _report(id, IntegrityFailed(failure), _pack.version);
@@ -337,11 +370,15 @@ final class _OpenPart {
   final SharedTable table;
 }
 
+// The decoders read untrusted bytes: whatever they throw is a refusal of the
+// pack, never an error that crosses the isolate.
 Result<SharedTable> _decodeTable(Uint8List container, {required String pack}) {
   try {
     return Ok(decodeSharedTable(container, pack: pack));
   } on PackFailure catch (failure) {
     return Failure(failure);
+  } on Object catch (error) {
+    return Failure(PackInconsistent(pack, 'shared table not decoded: $error'));
   }
 }
 
@@ -355,5 +392,7 @@ Result<PageDrawing> _decodePage(
     return Ok(decodePageDrawing(blob, table, page: page, pack: pack));
   } on PackFailure catch (failure) {
     return Failure(failure);
+  } on Object catch (error) {
+    return Failure(PackInconsistent(pack, 'page $page not decoded: $error'));
   }
 }
