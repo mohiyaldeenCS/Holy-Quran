@@ -76,7 +76,10 @@ Widget _goTo(BuildContext context, GoRouterState state) => SheetNeeds(
   child: ChangeNotifierProvider(
     create: (context) =>
         GoToViewModel(index: context.read<QuranIndexRepository>()),
-    builder: (context, _) => GoToSheet(viewModel: context.read()),
+    builder: (context, _) => GoToSheet(
+      viewModel: context.read(),
+      readerMode: Routes.goToModeOf(state),
+    ),
   ),
 );
 

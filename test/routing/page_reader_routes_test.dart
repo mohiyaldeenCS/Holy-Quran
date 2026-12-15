@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:holyquran/data/repositories/app_settings_repository.dart';
 import 'package:holyquran/data/repositories/mushaf_page_repository.dart';
 import 'package:holyquran/data/repositories/quran_index_repository.dart';
+import 'package:holyquran/data/repositories/reading_position_repository.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/routing/router.dart';
 import 'package:holyquran/routing/routes.dart';
@@ -22,6 +23,7 @@ import 'package:holyquran/ui/features/mushaf/views/page_reader_screen.dart';
 import 'package:provider/provider.dart';
 
 import '../../testing/fakes/fake_app_settings_repository.dart';
+import '../../testing/fakes/fake_reading_position_repository.dart';
 import '../ui/features/mushaf/page_reader_rig.dart';
 
 // The page reader's routes, over a synthetic pages pack. The made-up pack
@@ -43,6 +45,7 @@ void main() {
     WidgetTester tester,
     String location, {
     bool withPages = true,
+    ReadingPositionRepository? positions,
   }) async {
     tester.view
       ..physicalSize = pageReaderPhone
@@ -68,6 +71,10 @@ void main() {
             value: FakeAppSettingsRepository(),
           ),
           Provider<QuranIndexRepository>.value(value: rig.index),
+          if (positions != null)
+            ChangeNotifierProvider<ReadingPositionRepository>.value(
+              value: positions,
+            ),
           if (pages != null)
             ListenableProvider<MushafPageRepository>.value(value: pages),
         ],
@@ -128,6 +135,21 @@ void main() {
     );
 
     expect(model.page, 3);
+  });
+
+  testWidgets('turning a page saves the first ayah of the page turned to, so '
+      'that the tab reopens there (RD-12)', (tester) async {
+    final positions = FakeReadingPositionRepository();
+    await pumpApp(tester, Routes.mushafPage(1), positions: positions);
+    final model = modelOf(tester);
+    await loaded(tester, model);
+    expect(positions.saved, isEmpty);
+
+    model.turnTo(3);
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+
+    expect(positions.saved, [QuranAddress('hafs', 1, 5)]);
   });
 
   testWidgets('a word address in the canonical form opens its ayah\'s '

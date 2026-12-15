@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:holyquran/domain/models/pack_text.dart';
 import 'package:holyquran/domain/models/quran_position.dart';
+import 'package:holyquran/domain/models/reader_mode.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/route_table.dart';
 import 'package:holyquran/routing/routes.dart';
@@ -19,6 +20,7 @@ import 'package:holyquran/ui/core/widgets/reader_player_bar.dart';
 import 'package:holyquran/ui/core/widgets/small_button.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/mushaf_scroll_view.dart';
+import 'package:holyquran/ui/features/mushaf/views/reader_mode_switch.dart';
 import 'package:holyquran/ui/features/mushaf/views/selected_ayah_toolbar.dart';
 import 'package:provider/provider.dart';
 
@@ -204,6 +206,11 @@ class _Reader extends StatelessWidget {
             // The bar opens «اذهب إلى» (D-140, 11) where that sheet has a
             // route.
             child: _positionBar(context, router, name, position),
+          ),
+        if (chrome)
+          ReaderModeSwitch(
+            mode: ReaderMode.surah,
+            ayah: viewModel.selectedAyah ?? position.address,
           ),
         Expanded(
           child: Stack(

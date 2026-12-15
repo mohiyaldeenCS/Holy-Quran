@@ -68,7 +68,7 @@ final class PageReaderTouch {
             GoRoute(
               path: path,
               builder: (context, state) {
-                opened.add(state.uri.path);
+                opened.add(state.uri.toString());
                 return const SizedBox();
               },
             ),

@@ -1330,6 +1330,12 @@ abstract class AppLocalizations {
   /// **'تعذّر الاتصال'**
   String get connectionFailed;
 
+  /// Title of the alert on the pages-pack prompt of page mode when there is no pack to offer: the catalogue lists no pages pack, the app has no catalogue, or the installed pack does not serve page mode (RD-03). Same voice as connectionFailed. Source: D-278.
+  ///
+  /// In ar, this message translates to:
+  /// **'مصحف الصفحات غير متاح'**
+  String get pagesPackUnavailable;
+
   /// Shown in the player when the recitation has no file on the device and none could be fetched (PlayerError.fileMissing). Same voice as connectionFailed. Source: D-219.
   ///
   /// In ar, this message translates to:
@@ -1953,6 +1959,18 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'وضع السورة'**
   String get displayModeSurah;
+
+  /// The name of page mode, as the PRD writes it (RD-03, section 7.2), approved in D-276; the pair of displayModeSurah in the reader's mode switch (RD-04). The first-run setup offers no page-mode choice (D-276).
+  ///
+  /// In ar, this message translates to:
+  /// **'وضع الصفحة'**
+  String get displayModePage;
+
+  /// The name a screen reader gives the reader's mode switch (RD-04), «وضع العرض», approved in D-276; the same wording as the approved setupStepDisplayMode.
+  ///
+  /// In ar, this message translates to:
+  /// **'وضع العرض'**
+  String get readerModeGroup;
 
   /// Lead, 2026-10-28, D-128 (5)
   ///

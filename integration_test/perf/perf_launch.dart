@@ -12,6 +12,7 @@ import 'package:holyquran/main.dart' as app;
 import 'package:holyquran/ui/core/reader/reader_block.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/mushaf_screen.dart';
+import 'package:holyquran/ui/features/mushaf/views/mushaf_scroll_view.dart';
 import 'package:holyquran/ui/features/start/view_models/app_start_view_model.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
@@ -126,8 +127,9 @@ Rect screenRect(WidgetTester tester) =>
 /// Whether the rectangle of [ayah] in a block of the reader overlaps the
 /// reader's viewport: the ayah is on the screen, not merely built.
 bool ayahInViewport(WidgetTester tester, QuranAddress ayah) {
+  // The mode chips above the text are a scrollable strip of their own.
   final scrollable = find.descendant(
-    of: find.byType(MushafScreen),
+    of: find.byType(MushafScrollView),
     matching: find.byType(Scrollable),
   );
   if (scrollable.evaluate().isEmpty) return false;
