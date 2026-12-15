@@ -25,11 +25,13 @@ class PageGeometry:
 
 
 def measure(events) -> PageGeometry:
-    ctm, clip, clipping = _IDENTITY, None, False
+    ctm, clip, clipping, after_re = _IDENTITY, None, False, None
     stack, layers = [], []
     path, sub = [], None
     text, ornaments, ink = [], [], None
     for op, args in events:
+        if op not in (b"l", b"c", b"v", b"y"):
+            after_re = None
         if op in (b"m", b"l", b"c", b"v", b"y"):
             a, b, c, d, e, f = ctm
             points = [(x / 1000 * a + y / 1000 * c + e, x / 1000 * b + y / 1000 * d + f) for x, y in zip(args[::2], args[1::2])]
@@ -39,6 +41,8 @@ def measure(events) -> PageGeometry:
                 x, y = points[0]
                 sub = [x, y, x, y]
             else:
+                if sub is None and after_re is not None:
+                    sub = list(after_re) * 2
                 if sub is None:
                     raise PackError("a path segment has no current point")
                 for x, y in points:
@@ -49,6 +53,9 @@ def measure(events) -> PageGeometry:
                 path.append(sub)
             sub = None
             path.append(_box(_rectangle(args), ctm))
+            a, b, c, d, e, f = ctm
+            after_re = (args[0] / 1000 * a + args[1] / 1000 * c + e, args[0] / 1000 * b + args[1] / 1000 * d + f)
+            continue
         elif op in (b"f", b"f*", b"n"):
             if sub:
                 path.append(sub)

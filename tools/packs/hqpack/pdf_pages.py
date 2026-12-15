@@ -329,6 +329,8 @@ class _Page:
 
     def _image(self, image, where):
         d = {k: self.doc.resolve(v) for k, v in image.dictionary.items()}
+        if Name(b"OC") in d:
+            raise PackError("%s: an image carries its own optional content" % where)
         if d.get(Name(b"ImageMask")) is not True:
             raise PackError("%s draws an image that is not an image mask" % where)
         for key in (b"SMask", b"Mask", b"ColorSpace"):

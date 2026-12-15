@@ -131,6 +131,8 @@ def decode_table(data: bytes) -> list:
                 px, py = px + coords.s(), py + coords.s()
                 values += [px, py]
             entry.append((op.encode("ascii"), tuple(values)))
+        if sum(len(values) for _, values in entry) < 8:
+            raise PackError("a shared-subpath table holds an entry of fewer than 8 coordinates")
         table.append(tuple(entry))
     ops.done()
     coords.done()
@@ -140,6 +142,8 @@ def decode_table(data: bytes) -> list:
 def decode_record(data: bytes, table) -> list:
     head = _Reader(data, 0, len(data), "a record")
     names = [head.take(head.u()) for _ in range(head.u())]
+    if any(not name.startswith(b"/") for name in names):
+        raise PackError("a record holds a name that does not begin with /")
     if any(a >= b for a, b in zip(names, names[1:])):
         raise PackError("a record's names are not in strictly ascending order")
     count, ops_length, coords_length = head.u(), head.u(), head.u()
@@ -220,6 +224,8 @@ class _Record:
             args = (self.name(),)
         elif op == "BDC":
             args = (self.name(), self.name(), _layer(misc.u()))
+            if args[0] != b"/OC":
+                raise PackError("a record's BDC is not tagged /OC")
         elif op == "BX":
             args = (self.name(),) + self.decimals(10)
         elif op == "DI":

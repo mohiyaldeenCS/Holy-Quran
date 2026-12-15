@@ -152,3 +152,10 @@ class RoundTripTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GeometryTest(unittest.TestCase):
+    def test_a_segment_after_re_starts_at_its_corner(self):
+        from hqpack.pages_geometry import measure
+        ink = measure(hqpath_decode.decode_record(R3, [])).ink
+        self.assertEqual(ink, (-2.0, 2.0, 1.5, 6.0))
