@@ -224,37 +224,61 @@ Widget ayahSemantics(
   double order, {
   bool? selected,
   AyahActivation? activation,
-}) => Semantics(
-  container: true,
-  label: ayah.text.verbatim,
-  textDirection: TextDirection.rtl,
-  sortKey: OrdinalSortKey(order),
-  button: activation != null,
+}) => labelledAyahSemantics(
+  ayah.text,
+  order,
   selected: selected,
-  onTap: activation?.onActivate,
-  child: switch (activation) {
-    null => const SizedBox.expand(),
-    (:final onActivate, :final focusLines) => FocusTraversalOrder(
-      order: NumericFocusOrder(order),
-      child: RevealOnFocus(
-        child: FocusRing.lines(
-          lines: focusLines,
-          behind: true,
-          child: Actions(
-            actions: {
-              ActivateIntent: CallbackAction<ActivateIntent>(
-                onInvoke: (_) => onActivate(),
-              ),
-            },
-            // Not const: each ayah's focus node stays a widget of its own.
-            // ignore: prefer_const_constructors
-            child: Focus(child: SizedBox.expand()),
-          ),
-        ),
-      ),
-    ),
-  },
+  activation: activation,
 );
+
+/// [ayahSemantics] for an ayah whose stored [text] the caller may not have
+/// yet: it is read as the pack gives it, unchanged, and [number], the ayah's
+/// number as it is spoken, after it. Without the text the number is read
+/// alone. [reveal] false leaves out the scroll into view, for an ayah that
+/// lies on a page whose own transform places it and has no scrollable of
+/// its own.
+Widget labelledAyahSemantics(
+  PackText? text,
+  double order, {
+  String? number,
+  bool? selected,
+  AyahActivation? activation,
+  bool reveal = true,
+}) {
+  Widget focusable(AyahActivation activation) => FocusRing.lines(
+    lines: activation.focusLines,
+    behind: true,
+    child: Actions(
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) => activation.onActivate(),
+        ),
+      },
+      // Not const: each ayah's focus node stays a widget of its own.
+      // ignore: prefer_const_constructors
+      child: Focus(child: SizedBox.expand()),
+    ),
+  );
+  return Semantics(
+    container: true,
+    label: text?.verbatim ?? number,
+    value: text == null ? null : number,
+    textDirection: TextDirection.rtl,
+    sortKey: OrdinalSortKey(order),
+    button: activation != null,
+    selected: selected,
+    onTap: activation?.onActivate,
+    child: switch (activation) {
+      null => const SizedBox.expand(),
+      final activation => FocusTraversalOrder(
+        order: NumericFocusOrder(order),
+        child: reveal
+            ? RevealOnFocus(child: focusable(activation))
+            : focusable(activation),
+      ),
+    },
+  );
+}
 
 // Room past the ayah's natural width, so that the one line it is measured on
 // never wraps on a rounding difference.

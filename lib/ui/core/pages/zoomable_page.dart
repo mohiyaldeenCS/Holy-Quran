@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:holyquran/domain/models/ayah_span.dart';
+import 'package:holyquran/ui/core/pages/page_ayah_semantics.dart';
 import 'package:holyquran/ui/core/pages/page_camera.dart';
 import 'package:holyquran/ui/core/pages/page_painter.dart';
 import 'package:holyquran/ui/core/pages/page_selection_painter.dart';
@@ -27,6 +28,7 @@ class ZoomablePage extends StatefulWidget {
     required this.onZoomChanged,
     required this.onTap,
     this.selection = const [],
+    this.ayat = const [],
     super.key,
   });
 
@@ -42,6 +44,10 @@ class ZoomablePage extends StatefulWidget {
 
   /// The selected ayah's rectangles on this page, in the drawing's own units.
   final List<PageBox> selection;
+
+  /// The ayat of the page as a screen reader and a keyboard meet them, in the
+  /// mushaf's order; none for a page beside the one shown.
+  final List<PageAyah> ayat;
 
   @override
   State<ZoomablePage> createState() => _ZoomablePageState();
@@ -109,6 +115,8 @@ class _ZoomablePageState extends State<ZoomablePage> {
         _follow();
         return RawGestureDetector(
           behavior: HitTestBehavior.opaque,
+          // The page's owner gives a screen reader the tap.
+          excludeFromSemantics: true,
           gestures: {
             TapGestureRecognizer:
                 GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
@@ -149,6 +157,8 @@ class _ZoomablePageState extends State<ZoomablePage> {
                   ),
                 ),
               ),
+              if (widget.ayat.isNotEmpty)
+                PageAyahSemantics(camera: _camera, ayat: widget.ayat),
             ],
           ),
         );

@@ -139,8 +139,12 @@ Widget _pageReader(BuildContext context, {int? page, QuranAddress? address}) =>
       create: (context) => PageReaderViewModel(
         pages: context.read<MushafPageRepository?>(),
         index: context.read<QuranIndexRepository?>(),
+        text: context.read<QuranTextRepository?>(),
         page: page ?? 1,
         address: address,
+        bookmarks: context.read<BookmarkRepository?>(),
+        categories: context.read<CategoryRepository?>(),
+        tools: _ayahTools(context),
       ),
       child: Builder(
         builder: (context) => PageReaderScreen(
