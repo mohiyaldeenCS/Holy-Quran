@@ -1,0 +1,435 @@
+import 'dart:async';
+import 'dart:ui';
+
+import 'package:flutter/foundation.dart';
+import 'package:holyquran/data/repositories/bookmark_repository.dart';
+import 'package:holyquran/data/repositories/category_repository.dart';
+import 'package:holyquran/data/repositories/mushaf_page_repository.dart';
+import 'package:holyquran/data/repositories/quran_index_repository.dart';
+import 'package:holyquran/data/repositories/quran_text_repository.dart';
+import 'package:holyquran/domain/models/ayah_span.dart';
+import 'package:holyquran/domain/models/pack_manifest.dart';
+import 'package:holyquran/domain/models/pack_text.dart';
+import 'package:holyquran/domain/models/page_drawing.dart';
+import 'package:holyquran/domain/models/pages_failure.dart';
+import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/ui/core/pages/page_units.dart';
+import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
+import 'package:holyquran/ui/features/mushaf/view_models/reader_bookmarks.dart';
+import 'package:holyquran/utils/result.dart';
+
+/// Where the page reader stands as a whole.
+enum PageReaderStatus {
+  /// The pack's layout is being read.
+  loading,
+
+  /// Pages can be shown: [PageReaderViewModel.page] and the pages around it
+  /// are being or have been decoded.
+  ready,
+
+  /// There is no pages pack to draw from: none is installed, or the one
+  /// installed is not bound to the text in use (D-269), or the build provides
+  /// no pages.
+  unavailable,
+
+  /// The pack's manifest, signature or part sizes failed their checks
+  /// (PRD §9.5): nothing of it is drawn.
+  failed,
+}
+
+/// What the reader has of one page.
+sealed class PageContent {
+  const PageContent();
+}
+
+final class PageLoading extends PageContent {
+  const PageLoading();
+}
+
+/// A decoded page. [spans] says where its ayat lie (D-262) and is null when
+/// the pack's geometry for the page failed its checks; the drawing is then
+/// still shown.
+final class PageDrawn extends PageContent {
+  const PageDrawn(this.drawing, this.spans);
+
+  final PageDrawing drawing;
+  final List<AyahSpan>? spans;
+}
+
+/// A page that cannot be drawn: its part failed a check, or it could not be
+/// decoded. Other pages still draw.
+final class PageFailed extends PageContent {
+  const PageFailed(this.error);
+
+  final Exception error;
+}
+
+/// The position bar's facts for a page (`RD-05`); the reference page number
+/// is the page's own, which the pack's builder checks against the base
+/// pack's divisions.
+typedef PageBarData = ({PackText surah, int juz, int hizb});
+
+/// The page-mode reader (`RD-03`): the current page of the mushaf, 1 to the
+/// pack's page count, with the pages either side kept decoded so that
+/// turning is immediate. Decoding runs off the UI isolate inside the
+/// repository; this only asks, keeps the window of pages and drops the rest.
+///
+/// A pages pack that is missing, unbound, or failed leaves the reader with
+/// nothing to draw, never an error: pack removal and installation are
+/// followed through the repository's notifications.
+class PageReaderViewModel extends ChangeNotifier {
+  /// A reader of [pages] that opens at [page], or at the page of [address]
+  /// when one is given and the pack has it. [index] names the surah of the
+  /// position bar; without it the bar is left out. [text] gives the stored
+  /// text of the shown page's ayat, which a screen reader reads as in surah
+  /// mode; without it they are read by number. [bookmarks] and [categories]
+  /// serve the selected ayah's bookmark, and [tools] says which of its other
+  /// tools can work.
+  PageReaderViewModel({
+    required this._pages,
+    this._index,
+    this._text,
+    int page = 1,
+    this._address,
+    BookmarkRepository? bookmarks,
+    CategoryRepository? categories,
+    this.tools = AyahTools.none,
+  }) : bookmarks = ReaderBookmarks(
+         bookmarks: bookmarks,
+         categories: categories,
+       ),
+       _current = page < 1 ? 1 : page,
+       _status = _pages == null
+           ? PageReaderStatus.unavailable
+           : PageReaderStatus.loading;
+
+  final MushafPageRepository? _pages;
+  final QuranIndexRepository? _index;
+  final QuranTextRepository? _text;
+  final QuranAddress? _address;
+
+  /// The selected ayah's tools that can work.
+  final AyahTools tools;
+
+  /// The bookmarks of the ayat the reader shows.
+  final ReaderBookmarks bookmarks;
+
+  final _content = <int, PageContent>{};
+  final _texts = <QuranAddress, PackText>{};
+  PageReaderStatus _status;
+  PagesLayout? _layout;
+  Exception? _failure;
+  int _current;
+  bool _distractionFree = false;
+  QuranAddress? _selected;
+  bool _opened = false;
+  bool _disposed = false;
+  int _reads = 0;
+  int _generation = 0;
+  QuranAddress? _addressToResolve;
+
+  PageReaderStatus get status => _status;
+
+  /// Why the pack failed, while [status] is [PageReaderStatus.failed].
+  Exception? get failure => _failure;
+
+  /// The page shown, 1 to [pageCount].
+  int get page => _current;
+
+  /// How many pages the pack has; 0 until the layout is read.
+  int get pageCount => _layout?.pages ?? 0;
+
+  /// A page's size in the drawing's own unit, points; null until the layout
+  /// is read.
+  Size? get pageSize => switch (_layout) {
+    final layout? => pageSizeOf(layout),
+    null => null,
+  };
+
+  /// What the reader has of [page]; [PageLoading] for a page it has not
+  /// started on, or has let go of.
+  PageContent contentOf(int page) => _content[page] ?? const PageLoading();
+
+  /// The pages the reader keeps: the one shown and those either side.
+  Set<int> get retained => {
+    for (var page = _current - 1; page <= _current + 1; page++)
+      if (page >= 1 && page <= pageCount) page,
+  };
+
+  /// The position bar of the page shown, from its first ayah; null when the
+  /// page has no ayat measured or no index serves.
+  PageBarData? get bar {
+    final index = _index;
+    final content = _content[_current];
+    final first = switch (content) {
+      PageDrawn(:final spans) => spans?.firstOrNull,
+      _ => null,
+    };
+    if (index == null || first == null) return null;
+    final names = index.surahs;
+    try {
+      final position = index.positionOf(first.address);
+      if (position.surah > names.length) return null;
+      return (
+        surah: names[position.surah - 1].name,
+        juz: position.juz,
+        hizb: position.hizb,
+      );
+    } on ArgumentError {
+      // The pack names an ayah the text in use does not have.
+      return null;
+    }
+  }
+
+  /// Distraction-free mode (`RD-09`): everything but the page is hidden.
+  bool get distractionFree => _distractionFree;
+
+  void setDistractionFree(bool value) {
+    if (value == _distractionFree) return;
+    _distractionFree = value;
+    notifyListeners();
+  }
+
+  void toggleInterface() => setDistractionFree(!_distractionFree);
+
+  /// The ayah a tap chose (D-262), shown on its page until it is cleared.
+  QuranAddress? get selectedAyah => _selected;
+
+  /// The rectangles of the selected ayah on [page], in the drawing's own
+  /// units; empty when no ayah is selected or it has no part on that page.
+  List<PageBox> selectionOn(int page) {
+    final selected = _selected;
+    if (selected == null) return const [];
+    final spans = switch (_content[page]) {
+      PageDrawn(:final spans?) => spans,
+      _ => const <AyahSpan>[],
+    };
+    return [
+      for (final span in spans)
+        if (span.address == selected) ...span.boxes,
+    ];
+  }
+
+  /// The ayah whose rectangles on [page] hold the point ([x], [y]) of the
+  /// drawing's own space; null off every ayah, or while the page's geometry
+  /// is missing.
+  QuranAddress? ayahAt(int page, int x, int y) {
+    if (_content[page] case PageDrawn(:final spans?)) {
+      for (final span in spans) {
+        if (span.contains(x, y)) return span.address;
+      }
+    }
+    return null;
+  }
+
+  /// The stored text of [ayah], for a screen reader, once it is read; null
+  /// before, for an ayah off the page shown, and when no text serves.
+  PackText? textOf(QuranAddress ayah) => _texts[ayah];
+
+  /// A tap on [page] at [point], in the drawing's own units, or off the page
+  /// when it is null. A tap on an ayah selects it (D-262: a word acts on its
+  /// ayah), which shows its toolbar; any other tap first dismisses a
+  /// selection, and otherwise shows or hides everything but the page
+  /// (`RD-09`).
+  void tap(int page, ({int x, int y})? point) {
+    if (_selected != null) {
+      clearSelection();
+      return;
+    }
+    final ayah = point == null ? null : ayahAt(page, point.x, point.y);
+    if (ayah == null) {
+      toggleInterface();
+    } else {
+      select(ayah);
+    }
+  }
+
+  /// Selects [ayah], as a tap on it does, for a screen reader or a keyboard
+  /// to activate it: one that is already selected stays so.
+  void select(QuranAddress ayah) {
+    if (ayah == _selected) return;
+    _selected = ayah;
+    bookmarks.leave();
+    notifyListeners();
+  }
+
+  void clearSelection() {
+    if (_selected == null) return;
+    _deselect();
+    notifyListeners();
+  }
+
+  void _deselect() {
+    _selected = null;
+    bookmarks.leave();
+  }
+
+  /// Reads the pack and starts on the pages around the first one shown.
+  /// Called once, when the screen opens.
+  Future<void> open() async {
+    final pages = _pages;
+    if (pages == null || _opened) return;
+    _opened = true;
+    unawaited(bookmarks.load());
+    _addressToResolve = _address;
+    pages.addListener(_onPackChanged);
+    await _load(pages);
+  }
+
+  /// Shows [page], clamped to the pack's pages, and keeps the pages around
+  /// it decoded.
+  void turnTo(int page) {
+    final last = pageCount;
+    final target = page < 1 ? 1 : (last > 0 && page > last ? last : page);
+    if (target == _current) return;
+    _current = target;
+    _deselect();
+    _texts.clear();
+    if (_status == PageReaderStatus.ready) _keepReady(_generation);
+    _loadTexts(target);
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _pages?.removeListener(_onPackChanged);
+    bookmarks.dispose();
+    super.dispose();
+  }
+
+  void _onPackChanged() {
+    final pages = _pages;
+    if (_disposed || !_opened || pages == null) return;
+    unawaited(_load(pages));
+  }
+
+  // Every notification of the installer, a download's progress included,
+  // comes here: the pages are let go of only when the pack is not the one
+  // that is shown.
+  Future<void> _load(MushafPageRepository pages) async {
+    final ticket = ++_reads;
+    final result = await pages.layout();
+    if (_disposed || ticket != _reads) return;
+    if (result case Ok(:final value)
+        when _status == PageReaderStatus.ready && _sameLayout(_layout, value)) {
+      return;
+    }
+    final generation = ++_generation;
+    _content.clear();
+    _deselect();
+    switch (result) {
+      case Failure(:final error):
+        _layout = null;
+        _failure = error;
+        _status = error is PagesUnavailable
+            ? PageReaderStatus.unavailable
+            : PageReaderStatus.failed;
+        notifyListeners();
+        return;
+      case Ok(:final value):
+        _layout = value;
+        _failure = null;
+    }
+    await _resolveAddress(pages, ticket);
+    if (_disposed || ticket != _reads) return;
+    _current = _current.clamp(1, pageCount);
+    _status = PageReaderStatus.ready;
+    notifyListeners();
+    _keepReady(generation);
+  }
+
+  static bool _sameLayout(PagesLayout? before, PagesLayout after) =>
+      before != null &&
+      before.edition == after.edition &&
+      before.pages == after.pages &&
+      before.pageWidth == after.pageWidth &&
+      before.pageHeight == after.pageHeight &&
+      before.parts.length == after.parts.length &&
+      [
+        for (final (index, part) in before.parts.indexed)
+          part.sha256 == after.parts[index].sha256,
+      ].every((same) => same);
+
+  // The ayah a reader opens at is looked up once, by the first read that
+  // goes on to show the pack; a pack that does not have it opens at the page
+  // asked for, or the first.
+  Future<void> _resolveAddress(MushafPageRepository pages, int ticket) async {
+    final address = _addressToResolve;
+    if (address == null) return;
+    final result = await pages.pageOf(address);
+    if (_disposed || ticket != _reads) return;
+    _addressToResolve = null;
+    if (result case Ok(:final value)) _current = value;
+  }
+
+  void _keepReady(int generation) {
+    final keep = retained;
+    _content.removeWhere((page, _) => !keep.contains(page));
+    unawaited(() async {
+      for (final page in [_current, _current + 1, _current - 1]) {
+        if (_disposed || generation != _generation) return;
+        if (retained.contains(page)) await _fetch(page, generation);
+      }
+    }());
+  }
+
+  Future<void> _fetch(int page, int generation) async {
+    final pages = _pages;
+    if (pages == null || _content.containsKey(page)) return;
+    _content[page] = const PageLoading();
+    final (drawing, spans) = await (
+      pages.drawing(page),
+      pages.spans(page),
+    ).wait;
+    // The page may have been let go of, or the pack changed, meanwhile.
+    if (_disposed ||
+        generation != _generation ||
+        _content[page] is! PageLoading) {
+      return;
+    }
+    switch (drawing) {
+      case Ok(:final value):
+        _content[page] = PageDrawn(value, switch (spans) {
+          Ok(:final value) => value,
+          Failure() => null,
+        });
+      case Failure(:final error) when error is PagesUnavailable:
+        _failure = error;
+        _status = PageReaderStatus.unavailable;
+      case Failure(:final error):
+        _content[page] = PageFailed(error);
+    }
+    if (page == _current) _loadTexts(page);
+    notifyListeners();
+  }
+
+  // The stored text of the ayat of the page shown, which only a screen reader
+  // uses; the drawing needs none of it.
+  void _loadTexts(int page) {
+    final text = _text;
+    final spans = switch (_content[page]) {
+      PageDrawn(:final spans?) => spans,
+      _ => null,
+    };
+    if (text == null || spans == null) return;
+    final wanted = [
+      for (final span in spans)
+        if (!_texts.containsKey(span.address)) span.address,
+    ];
+    unawaited(() async {
+      final results = await Future.wait([
+        for (final address in wanted) text.ayahText(address),
+      ]);
+      if (_disposed || page != _current) return;
+      var added = false;
+      for (final (index, result) in results.indexed) {
+        if (result case Ok(:final value)) {
+          _texts[wanted[index]] = value;
+          added = true;
+        }
+      }
+      if (added) notifyListeners();
+    }());
+  }
+}
