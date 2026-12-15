@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:holyquran/data/repositories/bookmark_repository.dart';
 import 'package:holyquran/data/repositories/category_repository.dart';
 import 'package:holyquran/data/repositories/mushaf_page_repository.dart';
+import 'package:holyquran/data/repositories/player_repository.dart';
 import 'package:holyquran/data/repositories/quran_index_repository.dart';
 import 'package:holyquran/data/repositories/quran_text_repository.dart';
 import 'package:holyquran/domain/models/ayah_span.dart';
@@ -16,6 +17,7 @@ import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/ui/core/pages/page_units.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/reader_bookmarks.dart';
+import 'package:holyquran/ui/features/mushaf/view_models/recitation_follow.dart';
 import 'package:holyquran/utils/result.dart';
 
 /// Where the page reader stands as a whole.
@@ -74,6 +76,15 @@ typedef PageBarData = ({PackText surah, int juz, int hizb});
 /// turning is immediate. Decoding runs off the UI isolate inside the
 /// repository; this only asks, keeps the window of pages and drops the rest.
 ///
+/// It follows the recitation that plays (`SY-01`, `SY-03`, D-262, D-275): the
+/// ayah being recited is shown on its page, and the reader turns to that page
+/// when the recitation reaches it. It opens where it was asked to, as the
+/// surah reader does: when a recitation is already running and the ayah heard
+/// is on that page, it follows from there; otherwise it does not follow, and
+/// «عُد إلى موضع التلاوة» is offered. A page the user turns to by hand stops
+/// the following until [RecitationFollow.resume], which turns back to the
+/// recited ayah.
+///
 /// A pages pack that is missing, unbound, or failed leaves the reader with
 /// nothing to draw, never an error: pack removal and installation are
 /// followed through the repository's notifications.
@@ -84,7 +95,8 @@ class PageReaderViewModel extends ChangeNotifier {
   /// text of the shown page's ayat, which a screen reader reads as in surah
   /// mode; without it they are read by number. [bookmarks] and [categories]
   /// serve the selected ayah's bookmark, and [tools] says which of its other
-  /// tools can work.
+  /// tools can work. [player] is the recitation to follow; without it none
+  /// is.
   PageReaderViewModel({
     required this._pages,
     this._index,
@@ -93,8 +105,10 @@ class PageReaderViewModel extends ChangeNotifier {
     this._address,
     BookmarkRepository? bookmarks,
     CategoryRepository? categories,
+    PlayerRepository? player,
     this.tools = AyahTools.none,
-  }) : bookmarks = ReaderBookmarks(
+  }) : follow = RecitationFollow(player),
+       bookmarks = ReaderBookmarks(
          bookmarks: bookmarks,
          categories: categories,
        ),
@@ -114,6 +128,9 @@ class PageReaderViewModel extends ChangeNotifier {
   /// The bookmarks of the ayat the reader shows.
   final ReaderBookmarks bookmarks;
 
+  /// The recitation the reader follows (`SY-03`).
+  final RecitationFollow follow;
+
   final _content = <int, PageContent>{};
   final _texts = <QuranAddress, PackText>{};
   PageReaderStatus _status;
@@ -127,6 +144,11 @@ class PageReaderViewModel extends ChangeNotifier {
   int _reads = 0;
   int _generation = 0;
   QuranAddress? _addressToResolve;
+  bool _placed = false;
+  FollowRequest? _answered;
+  QuranAddress? _recitedShown;
+  bool _returnShown = false;
+  int _turns = 0;
 
   PageReaderStatus get status => _status;
 
@@ -210,6 +232,28 @@ class PageReaderViewModel extends ChangeNotifier {
     ];
   }
 
+  /// The ayah being recited (`SY-01`), or null when none is.
+  QuranAddress? get recitedAyah => follow.recited;
+
+  /// Whether «عُد إلى موضع التلاوة» is offered: a recitation runs and the
+  /// reader no longer follows it (`SY-03`).
+  bool get showReturn => follow.showReturn;
+
+  /// The rectangles of the ayah being recited on [page], in the drawing's own
+  /// units; empty when none is recited or it has no part on that page.
+  List<PageBox> recitedOn(int page) {
+    final recited = follow.recited;
+    if (recited == null) return const [];
+    final spans = switch (_content[page]) {
+      PageDrawn(:final spans?) => spans,
+      _ => const <AyahSpan>[],
+    };
+    return [
+      for (final span in spans)
+        if (span.address == recited) ...span.boxes,
+    ];
+  }
+
   /// The ayah whose rectangles on [page] hold the point ([x], [y]) of the
   /// drawing's own space; null off every ayah, or while the page's geometry
   /// is missing.
@@ -273,27 +317,68 @@ class PageReaderViewModel extends ChangeNotifier {
     unawaited(bookmarks.load());
     _addressToResolve = _address;
     pages.addListener(_onPackChanged);
+    follow.addListener(_onFollow);
     await _load(pages);
   }
 
   /// Shows [page], clamped to the pack's pages, and keeps the pages around
-  /// it decoded.
+  /// it decoded. It is the user's turn, which stops the recitation being
+  /// followed (`SY-03`); the page the recitation reaches is shown by
+  /// [_showPage].
   void turnTo(int page) {
+    if (_showPage(page)) follow.userScrolled();
+  }
+
+  bool _showPage(int page) {
     final last = pageCount;
     final target = page < 1 ? 1 : (last > 0 && page > last ? last : page);
-    if (target == _current) return;
+    if (target == _current) return false;
     _current = target;
     _deselect();
     _texts.clear();
     if (_status == PageReaderStatus.ready) _keepReady(_generation);
     _loadTexts(target);
     notifyListeners();
+    return true;
+  }
+
+  // The recitation's changes: the page it moved to is shown while it is
+  // followed, and the highlight and the way back follow what it holds.
+  void _onFollow() {
+    if (_disposed) return;
+    final request = follow.request;
+    if (request != null && !identical(request, _answered)) {
+      _answered = request;
+      unawaited(_turnToRecited(request.address));
+    }
+    final recited = follow.recited;
+    final showReturn = follow.showReturn;
+    if (recited != _recitedShown || showReturn != _returnShown) {
+      _recitedShown = recited;
+      _returnShown = showReturn;
+      notifyListeners();
+    }
+  }
+
+  // A request that finds the pack not ready is dropped: when the pack
+  // becomes ready, [_load] sets the reader against the recitation as it is
+  // then (first time or after a reload).
+  Future<void> _turnToRecited(QuranAddress ayah) async {
+    final pages = _pages;
+    if (pages == null || _status != PageReaderStatus.ready) return;
+    final turn = ++_turns;
+    final result = await pages.pageOf(ayah);
+    if (_disposed || turn != _turns || !follow.following) return;
+    if (result case Ok(:final value)) _showPage(value);
   }
 
   @override
   void dispose() {
     _disposed = true;
     _pages?.removeListener(_onPackChanged);
+    follow
+      ..removeListener(_onFollow)
+      ..dispose();
     bookmarks.dispose();
     super.dispose();
   }
@@ -331,12 +416,7 @@ class PageReaderViewModel extends ChangeNotifier {
         _layout = value;
         _failure = null;
     }
-    await _resolveAddress(pages, ticket);
-    if (_disposed || ticket != _reads) return;
-    _current = _current.clamp(1, pageCount);
-    _status = PageReaderStatus.ready;
-    notifyListeners();
-    _keepReady(generation);
+    await _placeAndShow(pages, ticket, generation);
   }
 
   static bool _sameLayout(PagesLayout? before, PagesLayout after) =>
@@ -351,16 +431,57 @@ class PageReaderViewModel extends ChangeNotifier {
           part.sha256 == after.parts[index].sha256,
       ].every((same) => same);
 
-  // The ayah a reader opens at is looked up once, by the first read that
-  // goes on to show the pack; a pack that does not have it opens at the page
-  // asked for, or the first.
-  Future<void> _resolveAddress(MushafPageRepository pages, int ticket) async {
-    final address = _addressToResolve;
-    if (address == null) return;
-    final result = await pages.pageOf(address);
-    if (_disposed || ticket != _reads) return;
-    _addressToResolve = null;
-    if (result case Ok(:final value)) _current = value;
+  // Before the pack is shown, the reader opens on the page it was asked for,
+  // or on that of the ayah it was asked for (D-275); the first read that goes
+  // on to show the pack looks it up, once. A pack that does not have it opens
+  // at the page asked for, or the first.
+  //
+  // Then it is set against the recitation as it is when the pack is ready,
+  // since asks made before are dropped (a first read, and a read after the
+  // pack was removed and installed again). The first time, a recitation
+  // whose ayah is on the page is followed from there and any other is not, as
+  // the surah reader leaves one it did not open on (`SY-03`). Later, a reader
+  // that follows turns to the recited ayah's page; one that does not keeps
+  // its page and the way back, which follow shows on its own. The pack is
+  // shown in the same step, so that no ask falls between.
+  Future<void> _placeAndShow(
+    MushafPageRepository pages,
+    int ticket,
+    int generation,
+  ) async {
+    if (!_placed) {
+      if (_addressToResolve case final address?) {
+        final result = await pages.pageOf(address);
+        if (_disposed || ticket != _reads) return;
+        _addressToResolve = null;
+        if (result case Ok(:final value)) _current = value;
+      }
+    }
+    // The recitation can move while its page is looked up; the last step
+    // runs with no wait after the ayah it was looked up for is still heard.
+    while (true) {
+      final heard = follow.heard;
+      final result = heard == null ? null : await pages.pageOf(heard);
+      if (_disposed || ticket != _reads) return;
+      if (follow.heard != heard) continue;
+      if (result case Ok(:final value)) _alignWith(value);
+      _placed = true;
+      _current = _current.clamp(1, pageCount);
+      _status = PageReaderStatus.ready;
+      notifyListeners();
+      _keepReady(generation);
+      return;
+    }
+  }
+
+  void _alignWith(int recitedPage) {
+    final first = !_placed;
+    if (!follow.following) {
+      if (first && recitedPage == _current) follow.resume();
+    } else if (recitedPage != _current && !(first && follow.stopFollowing())) {
+      _current = recitedPage;
+      _texts.clear();
+    }
   }
 
   void _keepReady(int generation) {

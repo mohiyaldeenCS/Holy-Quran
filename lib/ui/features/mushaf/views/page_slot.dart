@@ -62,6 +62,7 @@ class PageSlot extends StatelessWidget {
             pageSize: size,
             active: active,
             selection: viewModel.selectionOn(page),
+            recited: viewModel.recitedOn(page),
             ayat: active ? _ayat(context, content.spans) : const [],
             onZoomChanged: onZoomChanged,
             onTap: onTap,
