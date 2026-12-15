@@ -1,5 +1,6 @@
 import 'package:holyquran/domain/models/playback_plan.dart';
 import 'package:holyquran/domain/models/playback_range.dart';
+import 'package:holyquran/domain/models/playback_rules.dart';
 import 'package:holyquran/domain/models/playback_segment.dart';
 import 'package:holyquran/domain/models/player_state.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
@@ -66,5 +67,28 @@ extension RecitationStates on FakePlayerRepository {
       playing: true,
       speed: state.speed,
     );
+  }
+
+  /// The plan being played ends with [next] queued behind it, and the player
+  /// hands over to it as the real one does: it announces the stop with the
+  /// queue still full, takes the plan from the queue with the old one still
+  /// held, then starts [next] before it reaches its first segment. [between] runs
+  /// after each step, for a test to let the screen settle.
+  Future<void> handOver(
+    PlaybackPlan next,
+    PlaybackSegment first, {
+    Future<void> Function()? between,
+  }) async {
+    enqueue(next);
+    state = state.copyWith(
+      playing: false,
+      stopReason: () => StopReason.endOfPlan,
+    );
+    await between?.call();
+    state = state.copyWith(queue: const []);
+    await between?.call();
+    state = state.copyWith(plan: next, stopReason: () => null);
+    await between?.call();
+    reach(next, first);
   }
 }

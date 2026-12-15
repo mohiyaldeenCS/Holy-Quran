@@ -556,6 +556,36 @@ void main() {
       });
     });
 
+    test('is handed over in three states the reader follows (SY-05, D-267): '
+        'the stop with the queue full, the queue taken with the plan left '
+        'held, then the next plan', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        final first = _plan(SingleAyah(_a('1:1')));
+        final next = _plan(SingleAyah(_a('3:2')));
+        h.repository.enqueue(next);
+        h.run((p) => p.play(first));
+        final seen = <(bool, bool, int, bool)>[];
+        h.repository.addListener(() {
+          final state = h.state;
+          seen.add((
+            state.stopReason == StopReason.endOfPlan,
+            identical(state.plan, first),
+            state.queue.length,
+            identical(state.plan, next),
+          ));
+        });
+
+        h.playToEnd();
+
+        expect(seen.take(3), [
+          (true, true, 1, false),
+          (true, true, 0, false),
+          (false, false, 0, true),
+        ]);
+      });
+    });
+
     test('is kept when the user or stop-after stops playback', () {
       fakeAsync((async) {
         final h = _Harness(async);

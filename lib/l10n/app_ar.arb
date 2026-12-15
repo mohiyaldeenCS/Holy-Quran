@@ -183,6 +183,10 @@
   "@playerNextAyah": {
     "description": "Spoken name of the player's next-ayah button, as the identity's reference labels it."
   },
+  "standMode": "وضع الحامل",
+  "@standMode": {
+    "description": "Spoken name of the reader player bar's button that enters stand mode, the PRD's own name for it. Source: SY-05, D-162 (3), D-243 (3)."
+  },
   "playerSleepTimer": "مؤقت النوم",
   "@playerSleepTimer": {
     "description": "Spoken name of the player's sleep-timer button, as the identity's reference labels it."
