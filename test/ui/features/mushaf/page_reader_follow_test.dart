@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/domain/models/ayah_span.dart';
+import 'package:holyquran/domain/models/pages_failure.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 import 'package:holyquran/utils/result.dart';
@@ -399,6 +400,189 @@ void main() {
       await model.open();
 
       expect(model.page, 9);
+    });
+  });
+
+  group(
+    'a pack that becomes ready after the recitation moved (SY-03, D-275)',
+    () {
+      Future<void> openWhileLoading({int page = 5}) async {
+        pack.heldLayout = Completer<void>();
+        model = PageReaderViewModel(pages: pack, player: player, page: page)
+          ..addListener(() => notified++);
+        addTearDown(model.dispose);
+        unawaited(model.open());
+        await _settle();
+      }
+
+      Future<void> ready() async {
+        pack.heldLayout!.complete();
+        await _settle();
+      }
+
+      test('a recitation that starts elsewhere while the layout is read is not '
+          'followed, and the way back is offered', () async {
+        await openWhileLoading();
+
+        await reach(3);
+        await ready();
+
+        expect(model.status, PageReaderStatus.ready);
+        expect(model.page, 5);
+        expect(model.follow.following, isFalse);
+        expect(model.showReturn, isTrue);
+
+        await reach(4);
+        expect(model.page, 5);
+      });
+
+      test('a recitation that moves elsewhere while the layout is read is not '
+          'followed', () async {
+        await openWhileLoading();
+        await reach(1);
+
+        await reach(3);
+        await ready();
+
+        expect(model.page, 5);
+        expect(model.showReturn, isTrue);
+      });
+
+      test('a recitation that starts on the page while the layout is read is '
+          'followed from there', () async {
+        await openWhileLoading();
+
+        await reach(2);
+        await ready();
+
+        expect(model.page, 5);
+        expect(model.follow.following, isTrue);
+        expect(model.showReturn, isFalse);
+
+        await reach(3);
+        expect(model.page, 6);
+      });
+
+      test('a basmala before an ayah elsewhere, while the layout is read, is '
+          'not followed to it', () async {
+        pack.pages[ayahAt(2, 1)] = const Ok(9);
+        await openWhileLoading();
+
+        player.reach(plan, basmalaSegment(2));
+        await _settle();
+        await ready();
+        player.reach(plan, ayahSegment(2, 1));
+        await _settle();
+
+        expect(model.page, 5);
+        expect(model.showReturn, isTrue);
+      });
+
+      test('way back goes to the recited page and follows again', () async {
+        await openWhileLoading();
+        await reach(3);
+        await ready();
+
+        model.follow.resume();
+        await _settle();
+
+        expect(model.page, 6);
+        expect(model.showReturn, isFalse);
+      });
+
+      test('a recitation that moves while the page is looked up is the one '
+          'the reader is set against', () async {
+        pack.heldLayout = null;
+        await reach(1);
+        pack.heldPageOf = Completer<void>();
+        model = PageReaderViewModel(pages: pack, player: player, page: 5);
+        addTearDown(model.dispose);
+        unawaited(model.open());
+        await _settle();
+
+        await reach(3);
+        pack.heldPageOf!.complete();
+        await _settle();
+
+        expect(model.status, PageReaderStatus.ready);
+        expect(model.page, 5);
+        expect(model.showReturn, isTrue);
+      });
+    },
+  );
+
+  group('a pack removed and installed again (SY-03, D-275)', () {
+    Future<void> remove() async {
+      pack.layoutResult = const Failure(PagesPackNotInstalled());
+      pack.changed();
+      await _settle();
+    }
+
+    Future<void> install() async {
+      pack.layoutResult = Ok(fakeLayout(digest: 'b'));
+      pack.changed();
+      await _settle();
+    }
+
+    test('a reader that follows turns to the page the recitation reached '
+        'while the pack was missing', () async {
+      await open();
+      await reach(1);
+      await remove();
+      expect(model.status, PageReaderStatus.unavailable);
+
+      await reach(3);
+      await install();
+
+      expect(model.status, PageReaderStatus.ready);
+      expect(model.page, 6);
+      expect(model.follow.following, isTrue);
+      expect(model.showReturn, isFalse);
+
+      await reach(4);
+      expect(model.page, 9);
+    });
+
+    test('a reader that follows stays when the recitation is on its '
+        'page', () async {
+      await open();
+      await reach(1);
+      await remove();
+
+      await reach(2);
+      await install();
+
+      expect(model.page, 5);
+      expect(model.follow.following, isTrue);
+    });
+
+    test('a reader that does not follow keeps its page and the way back, '
+        'and does not resume on the recited page', () async {
+      await open();
+      await reach(1);
+      model.turnTo(4);
+      await remove();
+
+      await reach(3);
+      await install();
+
+      expect(model.page, 4);
+      expect(model.showReturn, isTrue);
+
+      model.turnTo(6);
+      expect(model.showReturn, isTrue);
+    });
+
+    test('turns by the recitation\'s own path, which does not stop '
+        'following', () async {
+      await open();
+      await reach(1);
+      await remove();
+      await reach(3);
+
+      await install();
+
+      expect(model.follow.following, isTrue);
     });
   });
 }

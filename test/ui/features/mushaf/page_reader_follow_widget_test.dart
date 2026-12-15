@@ -198,6 +198,33 @@ void main() {
       });
     }
 
+    for (final reduce in [false, true]) {
+      testWidgets('the recitation\'s turn '
+          '${reduce ? 'fades in place' : 'slides'}, halfway through', (
+        tester,
+      ) async {
+        await open(tester, reduceMotion: reduce);
+        await reach(tester, 1);
+        final slot = find.byWidgetPredicate(
+          (widget) => widget is PageSlot && widget.page == 6,
+        );
+
+        player.reach(plan, ayahSegment(1, 4));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(deckPage(tester), inExclusiveRange(4.0, 5.0));
+        final left = tester.getTopLeft(slot).dx;
+        if (reduce) {
+          expect(left, 0);
+        } else {
+          expect(left, isNot(0));
+        }
+        await tester.pumpAndSettle();
+        expect(deckPage(tester), 5.0);
+      });
+    }
+
     testWidgets('a page turned by hand stops it and offers the way back', (
       tester,
     ) async {

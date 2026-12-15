@@ -12,8 +12,8 @@ import 'package:holyquran/ui/core/theme/theme_context.dart';
 
 /// A recorded page in the box it is given, magnified by pinch and moved by
 /// drag (`RD-07`), fitted for the box's orientation (`RD-10`), with the
-/// rectangles of the recited and the selected ayah behind it and a tap read as a point of
-/// the page's own units.
+/// rectangles of the recited and the selected ayah behind it and a tap read as
+/// a point of the page's own units.
 ///
 /// [onTap] gets that point, or null for a tap off the page; it is the same
 /// reading the painter draws by, magnification included. [onZoomChanged]

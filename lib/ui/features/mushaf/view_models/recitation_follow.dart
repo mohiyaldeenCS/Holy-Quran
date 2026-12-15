@@ -118,6 +118,19 @@ final class RecitationFollow extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The reader was placed away from the recitation that runs, not by a
+  /// scroll: following stops until [resume]. Whether it is stopped now is
+  /// returned; stand mode keeps following, and nothing runs without an ayah
+  /// heard.
+  bool stopFollowing() {
+    if (_stand || _heardNow == null) return false;
+    if (_following) {
+      _following = false;
+      notifyListeners();
+    }
+    return true;
+  }
+
   /// Follows again and scrolls to the ayah being recited.
   void resume() {
     _following = true;

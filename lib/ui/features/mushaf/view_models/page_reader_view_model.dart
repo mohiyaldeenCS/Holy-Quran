@@ -360,8 +360,9 @@ class PageReaderViewModel extends ChangeNotifier {
     }
   }
 
-  // A request that finds the pack not shown yet is dropped: the first
-  // placement reads the recitation when the pack is ready.
+  // A request that finds the pack not ready is dropped: when the pack
+  // becomes ready, [_load] sets the reader against the recitation as it is
+  // then (first time or after a reload).
   Future<void> _turnToRecited(QuranAddress ayah) async {
     final pages = _pages;
     if (pages == null || _status != PageReaderStatus.ready) return;
@@ -415,12 +416,7 @@ class PageReaderViewModel extends ChangeNotifier {
         _layout = value;
         _failure = null;
     }
-    await _resolveAddress(pages, ticket);
-    if (_disposed || ticket != _reads) return;
-    _current = _current.clamp(1, pageCount);
-    _status = PageReaderStatus.ready;
-    notifyListeners();
-    _keepReady(generation);
+    await _placeAndShow(pages, ticket, generation);
   }
 
   static bool _sameLayout(PagesLayout? before, PagesLayout after) =>
@@ -435,27 +431,57 @@ class PageReaderViewModel extends ChangeNotifier {
           part.sha256 == after.parts[index].sha256,
       ].every((same) => same);
 
-  // The reader opens on the page it was asked for, or on that of the ayah it
-  // was asked for (D-275); the first read that goes on to show the pack looks
-  // it up, once. A pack that does not have it opens at the page asked for, or
-  // the first. A recitation running whose ayah is on that page is followed
-  // from there; any other is not, as the surah reader leaves one it did not
-  // open on (`SY-03`).
-  Future<void> _resolveAddress(MushafPageRepository pages, int ticket) async {
-    if (_placed) return;
-    if (_addressToResolve case final address?) {
-      final result = await pages.pageOf(address);
-      if (_disposed || ticket != _reads) return;
-      _addressToResolve = null;
-      if (result case Ok(:final value)) _current = value;
+  // Before the pack is shown, the reader opens on the page it was asked for,
+  // or on that of the ayah it was asked for (D-275); the first read that goes
+  // on to show the pack looks it up, once. A pack that does not have it opens
+  // at the page asked for, or the first.
+  //
+  // Then it is set against the recitation as it is when the pack is ready,
+  // since asks made before are dropped (a first read, and a read after the
+  // pack was removed and installed again). The first time, a recitation
+  // whose ayah is on the page is followed from there and any other is not, as
+  // the surah reader leaves one it did not open on (`SY-03`). Later, a reader
+  // that follows turns to the recited ayah's page; one that does not keeps
+  // its page and the way back, which follow shows on its own. The pack is
+  // shown in the same step, so that no ask falls between.
+  Future<void> _placeAndShow(
+    MushafPageRepository pages,
+    int ticket,
+    int generation,
+  ) async {
+    if (!_placed) {
+      if (_addressToResolve case final address?) {
+        final result = await pages.pageOf(address);
+        if (_disposed || ticket != _reads) return;
+        _addressToResolve = null;
+        if (result case Ok(:final value)) _current = value;
+      }
     }
-    final heard = follow.heard;
-    if (heard != null && !follow.following) {
-      final result = await pages.pageOf(heard);
+    // The recitation can move while its page is looked up; the last step
+    // runs with no wait after the ayah it was looked up for is still heard.
+    while (true) {
+      final heard = follow.heard;
+      final result = heard == null ? null : await pages.pageOf(heard);
       if (_disposed || ticket != _reads) return;
-      if (result case Ok(:final value) when value == _current) follow.resume();
+      if (follow.heard != heard) continue;
+      if (result case Ok(:final value)) _alignWith(value);
+      _placed = true;
+      _current = _current.clamp(1, pageCount);
+      _status = PageReaderStatus.ready;
+      notifyListeners();
+      _keepReady(generation);
+      return;
     }
-    _placed = true;
+  }
+
+  void _alignWith(int recitedPage) {
+    final first = !_placed;
+    if (!follow.following) {
+      if (first && recitedPage == _current) follow.resume();
+    } else if (recitedPage != _current && !(first && follow.stopFollowing())) {
+      _current = recitedPage;
+      _texts.clear();
+    }
   }
 
   void _keepReady(int generation) {
