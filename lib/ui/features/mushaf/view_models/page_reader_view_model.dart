@@ -2,8 +2,11 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
+import 'package:holyquran/data/repositories/bookmark_repository.dart';
+import 'package:holyquran/data/repositories/category_repository.dart';
 import 'package:holyquran/data/repositories/mushaf_page_repository.dart';
 import 'package:holyquran/data/repositories/quran_index_repository.dart';
+import 'package:holyquran/data/repositories/quran_text_repository.dart';
 import 'package:holyquran/domain/models/ayah_span.dart';
 import 'package:holyquran/domain/models/pack_manifest.dart';
 import 'package:holyquran/domain/models/pack_text.dart';
@@ -11,6 +14,8 @@ import 'package:holyquran/domain/models/page_drawing.dart';
 import 'package:holyquran/domain/models/pages_failure.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/ui/core/pages/page_units.dart';
+import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
+import 'package:holyquran/ui/features/mushaf/view_models/reader_bookmarks.dart';
 import 'package:holyquran/utils/result.dart';
 
 /// Where the page reader stands as a whole.
@@ -75,22 +80,42 @@ typedef PageBarData = ({PackText surah, int juz, int hizb});
 class PageReaderViewModel extends ChangeNotifier {
   /// A reader of [pages] that opens at [page], or at the page of [address]
   /// when one is given and the pack has it. [index] names the surah of the
-  /// position bar; without it the bar is left out.
+  /// position bar; without it the bar is left out. [text] gives the stored
+  /// text of the shown page's ayat, which a screen reader reads as in surah
+  /// mode; without it they are read by number. [bookmarks] and [categories]
+  /// serve the selected ayah's bookmark, and [tools] says which of its other
+  /// tools can work.
   PageReaderViewModel({
     required this._pages,
     this._index,
+    this._text,
     int page = 1,
     this._address,
-  }) : _current = page < 1 ? 1 : page,
+    BookmarkRepository? bookmarks,
+    CategoryRepository? categories,
+    this.tools = AyahTools.none,
+  }) : bookmarks = ReaderBookmarks(
+         bookmarks: bookmarks,
+         categories: categories,
+       ),
+       _current = page < 1 ? 1 : page,
        _status = _pages == null
            ? PageReaderStatus.unavailable
            : PageReaderStatus.loading;
 
   final MushafPageRepository? _pages;
   final QuranIndexRepository? _index;
+  final QuranTextRepository? _text;
   final QuranAddress? _address;
 
+  /// The selected ayah's tools that can work.
+  final AyahTools tools;
+
+  /// The bookmarks of the ayat the reader shows.
+  final ReaderBookmarks bookmarks;
+
   final _content = <int, PageContent>{};
+  final _texts = <QuranAddress, PackText>{};
   PageReaderStatus _status;
   PagesLayout? _layout;
   Exception? _failure;
@@ -197,30 +222,46 @@ class PageReaderViewModel extends ChangeNotifier {
     return null;
   }
 
+  /// The stored text of [ayah], for a screen reader, once it is read; null
+  /// before, for an ayah off the page shown, and when no text serves.
+  PackText? textOf(QuranAddress ayah) => _texts[ayah];
+
   /// A tap on [page] at [point], in the drawing's own units, or off the page
-  /// when it is null. A tap on an ayah selects it and returns it, for its
-  /// sheet to open (D-262: a word acts on its ayah); any other tap first
-  /// dismisses a selection, and otherwise shows or hides everything but the
-  /// page (`RD-09`).
-  QuranAddress? tap(int page, ({int x, int y})? point) {
+  /// when it is null. A tap on an ayah selects it (D-262: a word acts on its
+  /// ayah), which shows its toolbar; any other tap first dismisses a
+  /// selection, and otherwise shows or hides everything but the page
+  /// (`RD-09`).
+  void tap(int page, ({int x, int y})? point) {
     if (_selected != null) {
       clearSelection();
-      return null;
+      return;
     }
     final ayah = point == null ? null : ayahAt(page, point.x, point.y);
     if (ayah == null) {
       toggleInterface();
-      return null;
+    } else {
+      select(ayah);
     }
+  }
+
+  /// Selects [ayah], as a tap on it does, for a screen reader or a keyboard
+  /// to activate it: one that is already selected stays so.
+  void select(QuranAddress ayah) {
+    if (ayah == _selected) return;
     _selected = ayah;
+    bookmarks.leave();
     notifyListeners();
-    return ayah;
   }
 
   void clearSelection() {
     if (_selected == null) return;
-    _selected = null;
+    _deselect();
     notifyListeners();
+  }
+
+  void _deselect() {
+    _selected = null;
+    bookmarks.leave();
   }
 
   /// Reads the pack and starts on the pages around the first one shown.
@@ -229,6 +270,7 @@ class PageReaderViewModel extends ChangeNotifier {
     final pages = _pages;
     if (pages == null || _opened) return;
     _opened = true;
+    unawaited(bookmarks.load());
     _addressToResolve = _address;
     pages.addListener(_onPackChanged);
     await _load(pages);
@@ -241,8 +283,10 @@ class PageReaderViewModel extends ChangeNotifier {
     final target = page < 1 ? 1 : (last > 0 && page > last ? last : page);
     if (target == _current) return;
     _current = target;
-    _selected = null;
+    _deselect();
+    _texts.clear();
     if (_status == PageReaderStatus.ready) _keepReady(_generation);
+    _loadTexts(target);
     notifyListeners();
   }
 
@@ -250,6 +294,7 @@ class PageReaderViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _pages?.removeListener(_onPackChanged);
+    bookmarks.dispose();
     super.dispose();
   }
 
@@ -272,7 +317,7 @@ class PageReaderViewModel extends ChangeNotifier {
     }
     final generation = ++_generation;
     _content.clear();
-    _selected = null;
+    _deselect();
     switch (result) {
       case Failure(:final error):
         _layout = null;
@@ -355,6 +400,36 @@ class PageReaderViewModel extends ChangeNotifier {
       case Failure(:final error):
         _content[page] = PageFailed(error);
     }
+    if (page == _current) _loadTexts(page);
     notifyListeners();
+  }
+
+  // The stored text of the ayat of the page shown, which only a screen reader
+  // uses; the drawing needs none of it.
+  void _loadTexts(int page) {
+    final text = _text;
+    final spans = switch (_content[page]) {
+      PageDrawn(:final spans?) => spans,
+      _ => null,
+    };
+    if (text == null || spans == null) return;
+    final wanted = [
+      for (final span in spans)
+        if (!_texts.containsKey(span.address)) span.address,
+    ];
+    unawaited(() async {
+      final results = await Future.wait([
+        for (final address in wanted) text.ayahText(address),
+      ]);
+      if (_disposed || page != _current) return;
+      var added = false;
+      for (final (index, result) in results.indexed) {
+        if (result case Ok(:final value)) {
+          _texts[wanted[index]] = value;
+          added = true;
+        }
+      }
+      if (added) notifyListeners();
+    }());
   }
 }

@@ -52,8 +52,8 @@ FakeMushafPageRepository fakeWithAyat() {
     ..spanResults[5] = spans;
 }
 
-/// The reader in a router, with the ayah sheet as a stub route that records
-/// where it was opened, unless [withSheet] is false.
+/// The reader in a router, with the ayah sheet and «اذهب إلى» as stub routes
+/// that record where they were opened; [withSheet] false leaves out both.
 final class PageReaderTouch {
   PageReaderTouch(this.model, {bool withSheet = true}) {
     router = GoRouter(
@@ -64,13 +64,14 @@ final class PageReaderTouch {
               PageReaderScreen(key: ObjectKey(model), viewModel: model),
         ),
         if (withSheet)
-          GoRoute(
-            path: RoutePaths.ayahSheet,
-            builder: (context, state) {
-              opened.add(state.uri.path);
-              return const SizedBox();
-            },
-          ),
+          for (final path in [RoutePaths.ayahSheet, RoutePaths.goToSheet])
+            GoRoute(
+              path: path,
+              builder: (context, state) {
+                opened.add(state.uri.path);
+                return const SizedBox();
+              },
+            ),
       ],
     );
   }

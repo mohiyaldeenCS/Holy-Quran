@@ -2,16 +2,19 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
+import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/route_table.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/ui/core/metrics/reader_screen_metrics.dart';
 import 'package:holyquran/ui/core/reader/page_mark.dart';
+import 'package:holyquran/ui/core/reader/position_bar_button.dart';
 import 'package:holyquran/ui/core/shell_chrome.dart';
 import 'package:holyquran/ui/core/theme/theme_context.dart';
 import 'package:holyquran/ui/core/widgets/position_bar.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_deck.dart';
 import 'package:holyquran/ui/features/mushaf/views/pages_pack_alert.dart';
+import 'package:holyquran/ui/features/mushaf/views/selected_ayah_toolbar.dart';
 import 'package:provider/provider.dart';
 
 /// The reader in page mode (`RD-03`): the mushaf's page as drawn by the pages
@@ -20,8 +23,10 @@ import 'package:provider/provider.dart';
 /// ground. A tap off the ayat hides everything but the page, and shows it
 /// again (`RD-09`), as in surah mode, and hides the shell's tab bar and mini
 /// player with it. The bar and the page number keep their places while
-/// hidden, so that the page does not move. A tap on an ayah selects it and
-/// opens its sheet (D-262); the selection ends with the sheet.
+/// hidden, so that the page does not move. A tap on an ayah selects it
+/// (D-262) and shows the toolbar the surah reader shows for its selected
+/// ayah; a tap elsewhere ends the selection. The position bar opens «اذهب
+/// إلى» where that sheet has a route, as in surah mode (D-140, 11).
 ///
 /// With no pages pack to draw from it shows nothing; a pack that failed its
 /// checks shows the integrity alert and no page (PRD §9.5).
@@ -89,17 +94,6 @@ class _PageReaderScreenState extends State<PageReaderScreen> {
     ..holdTabBarHidden(this, hide)
     ..holdMiniPlayerHidden(this, hide);
 
-  // The ayah sheet is the surah reader's: where the app has no route for it
-  // the ayah stays selected until the next tap.
-  void _tapped(int page, ({int x, int y})? point) {
-    final ayah = _model.tap(page, point);
-    final router = GoRouter.maybeOf(context);
-    if (ayah == null || router == null) return;
-    final sheet = Routes.ayahSheet(ayah);
-    if (!hasRoute(router, sheet)) return;
-    unawaited(context.push<Object?>(sheet).whenComplete(_model.clearSelection));
-  }
-
   @override
   Widget build(BuildContext context) => ColoredBox(
     color: context.colors.ground,
@@ -110,7 +104,7 @@ class _PageReaderScreenState extends State<PageReaderScreen> {
           PageReaderStatus.loading ||
           PageReaderStatus.unavailable => const SizedBox.expand(),
           PageReaderStatus.failed => const PagesPackAlert(),
-          PageReaderStatus.ready => _Reader(viewModel: _model, onTap: _tapped),
+          PageReaderStatus.ready => _Reader(viewModel: _model),
         },
       ),
     ),
@@ -118,10 +112,27 @@ class _PageReaderScreenState extends State<PageReaderScreen> {
 }
 
 class _Reader extends StatelessWidget {
-  const _Reader({required this.viewModel, required this.onTap});
+  const _Reader({required this.viewModel});
 
   final PageReaderViewModel viewModel;
-  final void Function(int page, ({int x, int y})? point) onTap;
+
+  // The bar opens «اذهب إلى» where that sheet has a route (D-140, 11).
+  Widget _positionBar(BuildContext context, PageBarData bar) {
+    final router = GoRouter.maybeOf(context);
+    final positionBar = PositionBar(
+      surahName: bar.surah,
+      juz: bar.juz,
+      hizb: bar.hizb,
+    );
+    if (router == null || !hasRoute(router, Routes.goToSheet)) {
+      return positionBar;
+    }
+    return PositionBarButton(
+      label: AppLocalizations.of(context).goToTitle,
+      onPressed: () => unawaited(context.push<Object?>(Routes.goToSheet)),
+      child: positionBar,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -138,19 +149,35 @@ class _Reader extends StatelessWidget {
               ? const SizedBox.shrink()
               : Padding(
                   padding: ReaderScreenMetrics.barPadding,
-                  child: PositionBar(
-                    surahName: bar.surah,
-                    juz: bar.juz,
-                    hizb: bar.hizb,
-                  ),
+                  child: _positionBar(context, bar),
                 ),
         ),
         Expanded(
           key: const ValueKey('deck'),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: viewModel.toggleInterface,
-            child: PageDeck(viewModel: viewModel, onTap: onTap),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                // The page node has the action for a screen reader.
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  onTap: viewModel.toggleInterface,
+                  child: PageDeck(viewModel: viewModel, onTap: viewModel.tap),
+                ),
+              ),
+              if (viewModel.selectedAyah case final ayah?)
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Padding(
+                    padding: ReaderScreenMetrics.toolbarPadding,
+                    child: SelectedAyahToolbar(
+                      tools: viewModel.tools,
+                      bookmarks: viewModel.bookmarks,
+                      ayah: ayah,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
         _Kept(

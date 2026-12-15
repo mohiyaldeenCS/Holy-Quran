@@ -460,13 +460,11 @@ void main() {
       return opened();
     }
 
-    test('on an ayah selects it and returns it, leaving the interface '
-        'as it is', () async {
+    test('on an ayah selects it, leaving the interface as it is', () async {
       final model = await withAyat();
 
-      final ayah = model.tap(1, (x: 200, y: 450));
+      model.tap(1, (x: 200, y: 450));
 
-      expect(ayah, _at(1, 1));
       expect(model.selectedAyah, _at(1, 1));
       expect(model.distractionFree, isFalse);
     });
@@ -491,9 +489,9 @@ void main() {
     test('off every ayah, or off the page, toggles the interface', () async {
       final model = await withAyat();
 
-      expect(model.tap(1, (x: 900, y: 900)), isNull);
+      model.tap(1, (x: 900, y: 900));
       expect(model.distractionFree, isTrue);
-      expect(model.tap(1, null), isNull);
+      model.tap(1, null);
       expect(model.distractionFree, isFalse);
       expect(model.selectedAyah, isNull);
     });
@@ -504,7 +502,7 @@ void main() {
         pages.spanResults[1] = Failure(Exception('geometry'));
         final model = await opened();
 
-        expect(model.tap(1, (x: 200, y: 450)), isNull);
+        model.tap(1, (x: 200, y: 450));
         expect(model.distractionFree, isTrue);
         expect(model.ayahAt(2, 200, 450), isNull);
       },
@@ -514,9 +512,23 @@ void main() {
       final model = await withAyat();
       model.tap(1, (x: 200, y: 450));
 
-      expect(model.tap(1, (x: 50, y: 250)), isNull);
+      model.tap(1, (x: 50, y: 250));
 
       expect(model.selectedAyah, isNull);
+      expect(model.distractionFree, isFalse);
+    });
+
+    test('select chooses an ayah as a tap does, and keeps one already '
+        'chosen', () async {
+      final model = await withAyat();
+      var notified = 0;
+      model.addListener(() => notified++);
+
+      model.select(_at(1, 2));
+      model.select(_at(1, 2));
+
+      expect(model.selectedAyah, _at(1, 2));
+      expect(notified, 1);
       expect(model.distractionFree, isFalse);
     });
 

@@ -3,10 +3,10 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/domain/models/ayah_span.dart';
-import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/ui/core/pages/page_selection_painter.dart';
 import 'package:holyquran/ui/core/pages/zoomable_page.dart';
 import 'package:holyquran/ui/core/theme/theme_context.dart';
+import 'package:holyquran/ui/core/widgets/ayah_toolbar.dart';
 import 'package:holyquran/ui/core/widgets/position_bar.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 import 'package:holyquran/utils/result.dart';
@@ -16,9 +16,9 @@ import 'page_reader_rig.dart';
 import 'page_reader_touch_rig.dart';
 
 // A tap on a page of the page reader (D-262): on an ayah's rectangles it
-// selects the ayah and opens its sheet, anywhere else it shows or hides the
-// interface. The selection is drawn from the span behind the page, at every
-// magnification, and ends with the sheet.
+// selects the ayah and shows its toolbar, as in surah mode, anywhere else it
+// shows or hides the interface. The selection is drawn from the span behind
+// the page, at every magnification, and ends with the next tap.
 void main() {
   late Directory root;
   late PagesRig rig;
@@ -37,7 +37,6 @@ void main() {
   Future<void> open(
     WidgetTester tester, {
     FakeMushafPageRepository? pack,
-    bool withSheet = true,
     Size size = pageReaderPhone,
   }) async {
     model = PageReaderViewModel(
@@ -46,7 +45,7 @@ void main() {
       page: 5,
     );
     addTearDown(model.dispose);
-    touch = PageReaderTouch(model, withSheet: withSheet);
+    touch = PageReaderTouch(model);
     await touch.pump(tester, size);
   }
 
@@ -56,6 +55,8 @@ void main() {
     (widget) => widget is CustomPaint && widget.painter is PageSelectionPainter,
     skipOffstage: false,
   );
+
+  Finder toolbar() => find.byType(AyahToolbar);
 
   PageSelectionPainter painter(WidgetTester tester) =>
       tester.widget<CustomPaint>(selection()).painter! as PageSelectionPainter;
@@ -70,14 +71,16 @@ void main() {
   }
 
   group('a tap on an ayah', () {
-    testWidgets('selects it and opens its sheet', (tester) async {
+    testWidgets('selects it and shows its toolbar', (tester) async {
       await open(tester);
+      expect(toolbar(), findsNothing);
 
       await tester.tapAt(middleOf(tester, firstAyahBox));
       await tester.pumpAndSettle();
 
       expect(model.selectedAyah, ayah(1));
-      expect(touch.opened, [Routes.ayahSheet(ayah(1))]);
+      expect(toolbar(), findsOneWidget);
+      expect(touch.opened, isEmpty);
     });
 
     testWidgets('on a line of an ayah of two lines is that ayah\'s, on '
@@ -87,7 +90,7 @@ void main() {
       await tester.tapAt(middleOf(tester, secondAyahBoxes.last));
       await tester.pumpAndSettle();
 
-      expect(touch.opened, [Routes.ayahSheet(ayah(2))]);
+      expect(model.selectedAyah, ayah(2));
     });
 
     testWidgets('does not toggle the interface', (tester) async {
@@ -107,13 +110,13 @@ void main() {
 
       await tester.tapAt(pointOfUnits(tester, box.right - 1, 485000));
       await tester.pumpAndSettle();
-      expect(touch.opened, [Routes.ayahSheet(ayah(1))]);
+      expect(model.selectedAyah, ayah(1));
 
-      touch.router.pop();
+      model.clearSelection();
       await tester.pumpAndSettle();
       await tester.tapAt(pointOfUnits(tester, box.right + 2000, 485000));
       await tester.pumpAndSettle();
-      expect(touch.opened, hasLength(1));
+      expect(model.selectedAyah, isNull);
       expect(model.distractionFree, isTrue);
     });
   });
@@ -242,14 +245,17 @@ void main() {
       expect(after.height, closeTo(at1x.height * zoom, 1e-6));
     });
 
-    testWidgets('ends when the sheet closes', (tester) async {
+    testWidgets('ends with the next tap, which hides the toolbar', (
+      tester,
+    ) async {
       await open(tester);
       await tester.tapAt(middleOf(tester, firstAyahBox));
       await tester.pumpAndSettle();
       expect(painter(tester).boxes, isNotEmpty);
 
-      touch.router.pop();
+      await tester.tapAt(pointOfUnits(tester, 200000, 300000));
       await tester.pumpAndSettle();
+      expect(toolbar(), findsNothing);
 
       expect(model.selectedAyah, isNull);
       expect(painter(tester).boxes, isEmpty);
@@ -266,21 +272,6 @@ void main() {
 
       expect(model.selectedAyah, isNull);
     });
-
-    testWidgets('where the app has no sheet for the ayah stays until the '
-        'next tap, which only clears it', (tester) async {
-      await open(tester, withSheet: false);
-
-      await tester.tapAt(middleOf(tester, firstAyahBox));
-      await tester.pumpAndSettle();
-      expect(model.selectedAyah, ayah(1));
-      expect(painter(tester).boxes, [firstAyahBox]);
-
-      await tester.tapAt(pointOfUnits(tester, 200000, 300000));
-      await tester.pumpAndSettle();
-      expect(model.selectedAyah, isNull);
-      expect(model.distractionFree, isFalse);
-    });
   });
 
   testWidgets('a tap in a magnified page is read through the same '
@@ -295,7 +286,7 @@ void main() {
     await tester.tapAt(beside);
     await tester.pumpAndSettle();
 
-    expect(touch.opened, [Routes.ayahSheet(ayah(3))]);
+    expect(model.selectedAyah, ayah(3));
   });
 
   testWidgets('the same point at 1x is off every ayah', (tester) async {
@@ -304,7 +295,7 @@ void main() {
     await tester.tapAt(middleOf(tester, middleAyahBox) + const Offset(60, 0));
     await tester.pumpAndSettle();
 
-    expect(touch.opened, isEmpty);
+    expect(model.selectedAyah, isNull);
     expect(model.distractionFree, isTrue);
   });
 }
