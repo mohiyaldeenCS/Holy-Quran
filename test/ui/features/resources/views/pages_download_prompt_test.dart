@@ -19,7 +19,6 @@ import 'package:holyquran/ui/features/mushaf/view_models/reader_mode_view_model.
 import 'package:holyquran/ui/features/mushaf/views/page_reader_screen.dart';
 import 'package:holyquran/ui/features/mushaf/views/reader_mode_switch.dart';
 import 'package:holyquran/ui/features/resources/view_models/pages_download_view_model.dart';
-import 'package:holyquran/ui/features/resources/views/pack_row.dart';
 import 'package:holyquran/ui/features/resources/views/pages_download_prompt.dart';
 import 'package:holyquran/utils/result.dart';
 import 'package:provider/provider.dart';
