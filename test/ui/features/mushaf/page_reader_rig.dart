@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:holyquran/data/models/pack_manifest_json.dart';
 import 'package:holyquran/data/repositories/local_pack_repository.dart';
 import 'package:holyquran/data/repositories/mushaf_page_repository.dart';
@@ -147,7 +148,8 @@ Future<void> loaded(WidgetTester tester, PageReaderViewModel model) async {
 }
 
 /// The reader on the phone, in [theme], with the system asking for reduced
-/// motion or not.
+/// motion or not. With a [router] the reader sits under it, as the toolbar's
+/// sheets are found through it.
 Widget pageReaderApp(
   PageReaderViewModel model, {
   ReadingTheme theme = ReadingTheme.paper,
@@ -155,6 +157,7 @@ Widget pageReaderApp(
   bool reduceMotion = false,
   Size size = pageReaderPhone,
   ShellChrome? chrome,
+  GoRouter? router,
 }) => goldenApp(
   theme,
   Builder(
@@ -165,6 +168,9 @@ Widget pageReaderApp(
       );
       if (chrome != null) {
         screen = ChangeNotifierProvider.value(value: chrome, child: screen);
+      }
+      if (router != null) {
+        screen = InheritedGoRouter(goRouter: router, child: screen);
       }
       return MediaQuery(
         data: MediaQuery.of(context).copyWith(
