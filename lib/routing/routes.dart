@@ -49,11 +49,20 @@ abstract final class Routes {
   static const firstUseTafsirSheet = RoutePaths.firstUseTafsirSheet;
 
   static const addressParameter = 'address';
+  static const pageParameter = 'page';
   static const surahParameter = 'surah';
   static const packQuery = 'pack';
 
   /// The reader at [address].
   static String mushafRead(QuranAddress address) => '$mushaf/read/$address';
+
+  /// The reader in page mode (`RD-03`) at [page]; a page past the pack's last
+  /// opens at the last.
+  static String mushafPage(int page) => '$mushaf/page/${_checkedPage(page)}';
+
+  /// The reader in page mode at the page of the ayah at [address].
+  static String mushafPageOf(QuranAddress address) =>
+      '$mushaf/page-of/$address';
 
   static String studyTafsir(QuranAddress address) => '$study/tafsir/$address';
 
@@ -97,7 +106,15 @@ abstract final class Routes {
   /// is not a positive number in ASCII digits with no leading zero.
   static int? surahOf(GoRouterState state) =>
       switch (state.pathParameters[surahParameter]) {
-        final source? when _surah.hasMatch(source) => int.parse(source),
+        final source? when _number.hasMatch(source) => int.parse(source),
+        _ => null,
+      };
+
+  /// The page number in [state]'s location, or null when it has none or it is
+  /// not a positive number in ASCII digits with no leading zero.
+  static int? pageNumberOf(GoRouterState state) =>
+      switch (state.pathParameters[pageParameter]) {
+        final source? when _number.hasMatch(source) => int.parse(source),
         _ => null,
       };
 
@@ -106,11 +123,15 @@ abstract final class Routes {
 
   static const _sheet = '/sheet';
   // At most nine digits, so that the number fits an int on every platform.
-  static final _surah = RegExp(r'^[1-9][0-9]{0,8}$');
+  static final _number = RegExp(r'^[1-9][0-9]{0,8}$');
 
   static int _checkedSurah(int surah) => surah >= 1
       ? surah
       : throw ArgumentError.value(surah, 'surah', 'must be positive');
+
+  static int _checkedPage(int page) => page >= 1
+      ? page
+      : throw ArgumentError.value(page, 'page', 'must be positive');
 }
 
 /// The `path` of each route: relative to its tab's root for a screen in a
@@ -118,6 +139,8 @@ abstract final class Routes {
 abstract final class RoutePaths {
   static const mushafRead = 'read/:${Routes.addressParameter}';
   static const mushafIndex = 'index';
+  static const mushafPage = 'page/:${Routes.pageParameter}';
+  static const mushafPageOf = 'page-of/:${Routes.addressParameter}';
   static const recitations = 'recitations';
   static const search = 'search';
   static const studyTafsir = 'tafsir/:${Routes.addressParameter}';

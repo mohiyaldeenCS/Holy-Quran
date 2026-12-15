@@ -9,6 +9,7 @@ import 'package:holyquran/config/providers/audio_providers.dart';
 import 'package:holyquran/config/providers/catalogue_providers.dart';
 import 'package:holyquran/config/providers/links_providers.dart';
 import 'package:holyquran/config/providers/pack_install_providers.dart';
+import 'package:holyquran/config/providers/pages_providers.dart';
 import 'package:holyquran/config/providers/quran_providers.dart';
 import 'package:holyquran/config/providers/reading_providers.dart';
 import 'package:holyquran/config/providers/search_providers.dart';
@@ -72,6 +73,7 @@ void main() {
       quranProviders,
       packInstallProviders,
       catalogueProviders,
+      pagesProviders,
       userDataProviders,
       audioProviders,
       tafsirProviders,
