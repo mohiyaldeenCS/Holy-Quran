@@ -64,23 +64,44 @@ class ReaderModeSwitch extends StatelessWidget {
 /// Opens the surah reader at [ayah] from the page reader that was opened at
 /// it: in place of the page reader when that was pushed over a caller, so that
 /// Back returns to the caller, and by `go` otherwise.
-void openSurahReaderAt(BuildContext context, QuranAddress ayah) {
+///
+/// [tabReaderAt] is where the tab's own reader opens (the last position). When
+/// the page reader stands as the tab's first screen, [ayah] is that position,
+/// and the tab itself is the surah reader: `go` to it, not to a second reader
+/// at the same ayah over it.
+void openSurahReaderAt(
+  BuildContext context,
+  QuranAddress ayah, {
+  QuranAddress? tabReaderAt,
+}) {
   final router = GoRouter.maybeOf(context);
-  if (router != null) _openSurahReaderAt(router, ayah, pushed: router.canPop());
+  if (router != null) {
+    _openSurahReaderAt(
+      router,
+      ayah,
+      pushed: router.canPop(),
+      tabReaderAt: tabReaderAt,
+    );
+  }
 }
 
 void _openSurahReaderAt(
   GoRouter router,
   QuranAddress ayah, {
   required bool pushed,
+  required QuranAddress? tabReaderAt,
 }) {
-  final location = Routes.mushafRead(ayah);
   if (pushed) {
     unawaited(
-      router.pushReplacement<void>(location, extra: Routes.surahReaderExtra),
+      router.pushReplacement<void>(
+        Routes.mushafRead(ayah),
+        extra: Routes.surahReaderExtra,
+      ),
     );
+  } else if (ayah == tabReaderAt) {
+    router.go(Routes.mushaf, extra: Routes.surahReaderExtra);
   } else {
-    router.go(location, extra: Routes.surahReaderExtra);
+    router.go(Routes.mushafRead(ayah), extra: Routes.surahReaderExtra);
   }
 }
 
@@ -88,11 +109,12 @@ void _openSurahReaderAt(
 /// the surah reader opens, whether or not the choice could be stored.
 ///
 /// With [ayah], the ayah the page reader was opened at, it opens at that ayah
-/// ([openSurahReaderAt]). Without it, the tab's reader opens, at the position
-/// the surah reader kept (`RD-12`).
+/// ([openSurahReaderAt], with [tabReaderAt]). Without it, the tab's reader
+/// opens, at the position the surah reader kept (`RD-12`).
 Future<void> returnToSurahMode(
   BuildContext context, {
   QuranAddress? ayah,
+  QuranAddress? tabReaderAt,
 }) async {
   final router = GoRouter.maybeOf(context);
   final pushed = router?.canPop() ?? false;
@@ -101,6 +123,6 @@ Future<void> returnToSurahMode(
   if (ayah == null) {
     router.go(Routes.mushaf, extra: Routes.surahReaderExtra);
   } else {
-    _openSurahReaderAt(router, ayah, pushed: pushed);
+    _openSurahReaderAt(router, ayah, pushed: pushed, tabReaderAt: tabReaderAt);
   }
 }

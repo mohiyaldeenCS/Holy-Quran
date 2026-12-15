@@ -21,6 +21,7 @@ import 'package:holyquran/routing/routes/more_routes.dart';
 import 'package:holyquran/routing/routes/mushaf_routes.dart';
 import 'package:holyquran/routing/routes/study_routes.dart';
 import 'package:holyquran/ui/core/app.dart';
+import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/mushaf_screen.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_reader_screen.dart';
 import 'package:provider/provider.dart';
@@ -33,6 +34,9 @@ import '../ui/features/mushaf/page_reader_rig.dart';
 final _l10n = lookupAppLocalizations(const Locale('ar'));
 
 QuranAddress _at(int surah, int ayah) => QuranAddress('hafs', surah, ayah);
+
+MushafViewModel _reader(WidgetTester tester) =>
+    tester.widget<MushafScreen>(find.byType(MushafScreen)).viewModel;
 
 // An ayah opened through /mushaf/read/:address in page mode (D-280, RD-04):
 // the page reader opens at it over the caller, and wherever page mode cannot
@@ -57,6 +61,7 @@ void main() {
   Future<GoRouter> pumpApp(
     WidgetTester tester, {
     required bool withPages,
+    QuranAddress? last,
   }) async {
     tester.view
       ..physicalSize = pageReaderPhone
@@ -82,7 +87,7 @@ void main() {
             value: FakeAppSettingsRepository(readerMode: ReaderMode.page),
           ),
           ChangeNotifierProvider<ReadingPositionRepository>.value(
-            value: FakeReadingPositionRepository(last: _at(1, 1)),
+            value: FakeReadingPositionRepository(last: last ?? _at(1, 1)),
           ),
           Provider<QuranTextRepository>.value(value: surahs.text),
           Provider<QuranIndexRepository>.value(value: surahs.index),
@@ -180,8 +185,37 @@ void main() {
       expect(find.byType(MushafScreen), findsOneWidget);
     });
 
-    testWidgets('declined from the tab root, opens the tab\'s reader as '
-        'before', (tester) async {
+    testWidgets('declined from the tab root at the last position, leaves one '
+        'surah reader there and nothing beneath it', (tester) async {
+      final router = await pumpApp(tester, withPages: false, last: _at(2, 5));
+      router.go(Routes.mushaf);
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, Routes.mushafPageOf(_at(2, 5)));
+
+      await decline(tester);
+
+      expect(router.state.uri.path, Routes.mushaf);
+      expect(find.byType(MushafScreen, skipOffstage: false), findsOneWidget);
+      expect(find.byType(PageReaderScreen, skipOffstage: false), findsNothing);
+      await until(tester, () => _reader(tester).position != null);
+      expect(_reader(tester).position?.address, _at(2, 5));
+      expect(router.canPop(), isFalse);
+    });
+
+    testWidgets('declined from the start at the last position, leaves one '
+        'surah reader there', (tester) async {
+      final router = await pumpApp(tester, withPages: false, last: _at(2, 5));
+      router.go(Routes.mushafPageOf(_at(2, 5)));
+      await tester.pumpAndSettle();
+
+      await decline(tester);
+
+      expect(find.byType(MushafScreen, skipOffstage: false), findsOneWidget);
+      expect(router.canPop(), isFalse);
+    });
+
+    testWidgets('declined from the tab root with nothing to return to, opens '
+        'the tab\'s reader', (tester) async {
       final router = await pumpApp(tester, withPages: false);
       router.go(Routes.mushafPage(1));
       await tester.pumpAndSettle();
@@ -191,6 +225,27 @@ void main() {
       expect(router.state.uri.path, Routes.mushaf);
       expect(find.byType(MushafScreen), findsOneWidget);
     });
+  });
+
+  testWidgets('a last position the pages pack has no page for opens one '
+      'surah reader at it from the tab root, not the first page', (
+    tester,
+  ) async {
+    final missing = _at(100, 1);
+    final router = await pumpApp(tester, withPages: true, last: missing);
+
+    router.go(Routes.mushaf);
+    await tester.pumpAndSettle();
+    await until(tester, () => router.state.uri.path == Routes.mushaf);
+    await until(
+      tester,
+      () =>
+          find.byType(MushafScreen, skipOffstage: false).evaluate().isNotEmpty,
+    );
+
+    expect(find.byType(MushafScreen, skipOffstage: false), findsOneWidget);
+    expect(find.byType(PageReaderScreen, skipOffstage: false), findsNothing);
+    expect(router.canPop(), isFalse);
   });
 
   testWidgets('an ayah the pages pack has no page for opens the surah reader '
