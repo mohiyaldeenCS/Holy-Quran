@@ -47,6 +47,13 @@ SHA-1 and SHA-256 of D-222) with two members, `Minshawy_Murattal_128kbps.json` a
 `Abdul_Basit_Mujawwad_128kbps.json`, pinned by size and SHA-256 (bare names inside the zip). The text-pack and
 recitation scripts do not use it, but `text-pack.sh` fetches every pin, so it fetches this zip too.
 
+`kfgqpc-pages-1441` (B0.3, D-260) is KFGQPC's `1441-mushaf-hafs-ai.zip` (443,825,492 bytes,
+the SHA-256 of D-260) of kind `archive`: kept whole as `file`, never extracted, its 604 members
+(`path`, `size`, `sha256`; no `out`) checked in place, in order, with nothing else in the zip but
+its folder. The member hashes were computed from a download matched to D-260 on 2026-12-15. An
+archive is fetched only when named: `fetch_sources.py OUT --only kfgqpc-hafs --only
+kfgqpc-pages-1441` fetches exactly those two; without `--only` every source but the archives.
+
 The tool refuses, naming the pin that failed and exiting non-zero:
 a size or hash (download or member) that differs; a redirect to plain http; a
 zip that cannot be read; anywhere in the zip an absolute path, a `..`, empty or
@@ -614,3 +621,24 @@ verifier refuses, a base text pack that is not the pinned one, a key the app doe
 repository or not empty). `tests/test_catalogue2_script.py` covers the six tafsir Releases in catalogue format 2 (their
 entries, a signature that does not verify, a manifest changed after signing, another book's Release, a missing
 Release, the role, and none fetched or listed while `in_catalogue` is false).
+
+## The pages pack (B0.3, D-260 to D-265)
+
+### `pages-pack.sh OUT`
+
+Builds `pages-kfgqpc-1441` 1 for Release `pages-kfgqpc-1441-1`. Steps: the unit tests of both
+folders, and a stop if the app's pages integrity suite (`test/integrity/pages_pack_integrity_suite.dart`,
+task P-6) is missing; the zip and hafsData fetched with `--only` and every pin checked; the base
+text pack's Release (`base_pack.json`) fetched and its signature checked against
+`lib/config/signing_keys.dart`; `pages_release.py describe`; `pack.py pages --jobs $(nproc)`;
+`pack.py verify`; the integrity suite; `pages_release.py collect` and `check-out`. `OUT` ends up
+holding exactly `pages-kfgqpc-1441-1-manifest.json`, `-pages-01.sqlite` to `-pages-30.sqlite`,
+`-pages-report.json`, `SHA256SUMS` and `to-sign.txt` (the manifest and the report); anything
+else, a zip or a page file among them, is refused. On any failure `OUT` is emptied.
+
+### Tests
+
+`test_pages_release.py` (the description, the release names, the `OUT` allow-list) and
+`test_pages_script.py`, which runs the script with `PAGES_DRY_RUN` and `PAGES_DRY_BASE` on
+`tests/pages_dry_support.py`'s synthetic inputs (four synthetic page files, the synthetic base
+pack's signed Release on 127.0.0.1): no network, no real page.
