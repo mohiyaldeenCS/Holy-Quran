@@ -35,7 +35,11 @@ import '../../../integrity/pack_integrity_suite.dart';
 import '../../core/reader/reader_fixture.dart';
 
 const readerWidth = 360.0;
-const readerHeight = 640.0;
+
+/// The row of the mode switch (RD-04) under the position bar: the chips' 48
+/// and the 8 above them.
+const modeSwitchHeight = 48.0 + 8;
+const readerHeight = 640.0 + modeSwitchHeight;
 
 /// The reader's synthetic pack, open, with the index and integrity the view
 /// model reads. Every text is synthetic (`reader_fixture.dart`); one surah

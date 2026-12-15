@@ -3,13 +3,15 @@ import 'package:flutter/foundation.dart';
 import 'package:holyquran/data/services/daos/settings_dao.dart';
 import 'package:holyquran/data/services/settings_store.dart';
 import 'package:holyquran/data/services/user_tables.dart';
+import 'package:holyquran/domain/models/reader_mode.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
 import 'package:holyquran/domain/models/ui_level.dart';
 import 'package:holyquran/utils/result.dart';
 
 /// The app-wide settings: theme (`RD-08`), interface level (`LV-01`), the
 /// first-run level choice, opening at the last position (`RD-13`), keeping
-/// the screen awake (`RD-16`) and the surah-mode text size (`RD-07`).
+/// the screen awake (`RD-16`), the surah-mode text size (`RD-07`) and the
+/// reader mode last chosen (`RD-04`).
 /// Listeners hear of every stored change.
 abstract class AppSettingsRepository extends ChangeNotifier {
   // RD-13 and RD-16 give no default; these await the owner's answer.
@@ -34,6 +36,10 @@ abstract class AppSettingsRepository extends ChangeNotifier {
   /// ladder of steps.
   double get surahTextScale;
 
+  /// The mode the reader opens in: the one last chosen, surah mode before
+  /// any choice.
+  ReaderMode get readerMode;
+
   Future<Result<void>> setTheme(ReadingTheme theme);
   Future<Result<void>> setFollowSystemDark(bool follow);
   Future<Result<void>> setLevel(UiLevel level);
@@ -41,6 +47,7 @@ abstract class AppSettingsRepository extends ChangeNotifier {
   Future<Result<void>> setOpenAtLastPosition(bool open);
   Future<Result<void>> setKeepScreenAwake(bool keepAwake);
   Future<Result<void>> setSurahTextScale(double scale);
+  Future<Result<void>> setReaderMode(ReaderMode mode);
 }
 
 /// [AppSettingsRepository] over the user database's settings.
@@ -61,6 +68,7 @@ final class LocalAppSettingsRepository extends AppSettingsRepository {
   static const _openAtLastPosition = 'app.openAtLastPosition';
   static const _keepScreenAwake = 'reader.keepScreenAwake';
   static const _surahTextScale = 'reader.surahTextScale';
+  static const _readerMode = 'reader.mode';
 
   @override
   ThemePreference get themePreference {
@@ -95,6 +103,10 @@ final class LocalAppSettingsRepository extends AppSettingsRepository {
       AppSettingsRepository.surahTextScaleDefault;
 
   @override
+  ReaderMode get readerMode =>
+      _store.readEnum(_readerMode, ReaderMode.values) ?? ReaderMode.surah;
+
+  @override
   Future<Result<void>> setTheme(ReadingTheme theme) =>
       _set(() => _store.writeEnum(_theme, theme));
 
@@ -121,6 +133,10 @@ final class LocalAppSettingsRepository extends AppSettingsRepository {
   @override
   Future<Result<void>> setSurahTextScale(double scale) =>
       _set(() => _store.writeDouble(_surahTextScale, scale));
+
+  @override
+  Future<Result<void>> setReaderMode(ReaderMode mode) =>
+      _set(() => _store.writeEnum(_readerMode, mode));
 
   Future<Result<void>> _set(Future<void> Function() write) async {
     try {

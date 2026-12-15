@@ -8,6 +8,7 @@ import 'package:holyquran/data/repositories/app_settings_repository.dart';
 import 'package:holyquran/data/repositories/in_memory_app_settings_repository.dart';
 import 'package:holyquran/data/services/daos/settings_dao.dart';
 import 'package:holyquran/data/services/user_database.dart';
+import 'package:holyquran/domain/models/reader_mode.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
 import 'package:holyquran/domain/models/ui_level.dart';
 import 'package:holyquran/utils/result.dart';
@@ -55,6 +56,7 @@ void main() {
     expect(settings.openAtLastPosition, isFalse);
     expect(settings.keepScreenAwake, isTrue);
     expect(settings.surahTextScale, 1.0);
+    expect(settings.readerMode, ReaderMode.surah);
   });
 
   test('every setter stores its value and notifies once', () async {
@@ -70,10 +72,11 @@ void main() {
       await settings.setOpenAtLastPosition(true),
       await settings.setKeepScreenAwake(false),
       await settings.setSurahTextScale(1.5),
+      await settings.setReaderMode(ReaderMode.page),
     ];
 
     expect(results, everyElement(isA<Ok<void>>()));
-    expect(notified, 7);
+    expect(notified, 8);
     final reloaded = await _repository(SettingsDao(db));
     for (final read in [settings, reloaded]) {
       expect(
@@ -88,6 +91,7 @@ void main() {
       expect(read.openAtLastPosition, isTrue);
       expect(read.keepScreenAwake, isFalse);
       expect(read.surahTextScale, 1.5);
+      expect(read.readerMode, ReaderMode.page);
     }
   });
 

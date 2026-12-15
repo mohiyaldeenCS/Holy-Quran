@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 
 import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/domain/models/reader_mode.dart';
 
 /// The five tabs of the shell, in the tab bar's order.
 enum ShellTab {
@@ -48,10 +49,34 @@ abstract final class Routes {
   static const queueSheet = RoutePaths.queueSheet;
   static const firstUseTafsirSheet = RoutePaths.firstUseTafsirSheet;
 
+  /// Given as the `extra` of a `go` to [mushaf] that must open the surah
+  /// reader whatever mode is remembered: the tab's own location opens in the
+  /// remembered mode (`RD-04`), and the choice may not be stored yet, or may
+  /// fail to be.
+  static const surahReaderExtra = 'surah-reader';
+
   static const addressParameter = 'address';
   static const pageParameter = 'page';
   static const surahParameter = 'surah';
   static const packQuery = 'pack';
+  static const modeQuery = 'mode';
+  static const _pageMode = 'page';
+
+  /// The go-to sheet opened from the reader in [mode]: its result opens the
+  /// reader in the same mode (`RD-04`).
+  static String goToSheetFrom(ReaderMode mode) => switch (mode) {
+    ReaderMode.surah => goToSheet,
+    ReaderMode.page => Uri(
+      path: goToSheet,
+      queryParameters: {modeQuery: _pageMode},
+    ).toString(),
+  };
+
+  /// The reader mode a go-to sheet was opened from, in [state]'s location.
+  static ReaderMode goToModeOf(GoRouterState state) =>
+      state.uri.queryParameters[modeQuery] == _pageMode
+      ? ReaderMode.page
+      : ReaderMode.surah;
 
   /// The reader at [address].
   static String mushafRead(QuranAddress address) => '$mushaf/read/$address';

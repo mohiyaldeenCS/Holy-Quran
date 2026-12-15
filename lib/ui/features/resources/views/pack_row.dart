@@ -75,7 +75,7 @@ class PackRow extends StatelessWidget {
           ResourceRow(
             title: title ?? entry.title,
             status: status,
-            size: megabytes(l10n, entry.bytes),
+            size: megabytes(l10n, row.bytes),
             // CatalogueEntry refuses an empty source or change summary.
             details: [
               entry.source,

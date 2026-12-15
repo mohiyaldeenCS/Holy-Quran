@@ -713,6 +713,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get connectionFailed => 'تعذّر الاتصال';
 
   @override
+  String get pagesPackUnavailable => 'مصحف الصفحات غير متاح';
+
+  @override
   String get playerFileMissing => 'تعذّر العثور على الملف';
 
   @override
@@ -1049,6 +1052,12 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get displayModeSurah => 'وضع السورة';
+
+  @override
+  String get displayModePage => 'وضع الصفحة';
+
+  @override
+  String get readerModeGroup => 'وضع العرض';
 
   @override
   String get reportSend => 'أرسل البلاغ';

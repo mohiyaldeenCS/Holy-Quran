@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/data/repositories/quran_text_repository.dart';
 import 'package:holyquran/domain/models/pack_text.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/domain/models/reader_mode.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/routes.dart';
@@ -109,7 +110,7 @@ void main() {
 
       await tester.tap(find.byType(Pressable).first);
       await tester.pumpAndSettle();
-      expect(touch.opened, [Routes.goToSheet]);
+      expect(touch.opened, [Routes.goToSheetFrom(ReaderMode.page)]);
       semantics.dispose();
     });
 

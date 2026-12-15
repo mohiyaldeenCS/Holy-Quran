@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/data/repositories/app_settings_repository.dart';
 import 'package:holyquran/data/services/daos/settings_dao.dart';
 import 'package:holyquran/data/services/user_database.dart';
+import 'package:holyquran/domain/models/reader_mode.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
 import 'package:holyquran/domain/models/ui_level.dart';
 import 'package:holyquran/ui/features/settings/view_models/settings_view_model.dart';
@@ -117,6 +118,8 @@ final class _FailingFollow extends AppSettingsRepository {
   bool get keepScreenAwake => AppSettingsRepository.keepScreenAwakeDefault;
   @override
   double get surahTextScale => AppSettingsRepository.surahTextScaleDefault;
+  @override
+  ReaderMode get readerMode => ReaderMode.surah;
 
   @override
   Future<Result<void>> setFollowSystemDark(bool follow) async =>
@@ -138,5 +141,8 @@ final class _FailingFollow extends AppSettingsRepository {
       throw UnimplementedError();
   @override
   Future<Result<void>> setSurahTextScale(double scale) =>
+      throw UnimplementedError();
+  @override
+  Future<Result<void>> setReaderMode(ReaderMode mode) =>
       throw UnimplementedError();
 }

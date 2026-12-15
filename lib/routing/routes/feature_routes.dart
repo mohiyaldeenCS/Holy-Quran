@@ -8,6 +8,7 @@ final class FeatureRoutes {
   const FeatureRoutes({
     this.tabRoot,
     this.tabChildren = const {},
+    this.tabAlternates = const {},
     this.sheets = const [],
     this.topLevel = const [],
   });
@@ -18,6 +19,11 @@ final class FeatureRoutes {
   /// Screens stacked over a tab's first screen, with paths relative to it.
   final Map<ShellTab, List<RouteBase>> tabChildren;
 
+  /// Screens of a tab that stand in place of its first screen rather than over
+  /// it, with full paths: Back from one leaves the tab, as from the first
+  /// screen, and the first screen is not built beneath it.
+  final Map<ShellTab, List<GoRoute>> tabAlternates;
+
   /// Sheets any tab may push.
   final List<SheetRoute> sheets;
 
@@ -26,10 +32,14 @@ final class FeatureRoutes {
 }
 
 final class TabRoot {
-  const TabRoot(this.tab, this.builder);
+  const TabRoot(this.tab, this.builder, {this.redirect});
 
   final ShellTab tab;
   final GoRouterWidgetBuilder builder;
+
+  /// Where a location of the tab goes instead, or null to keep it. It is
+  /// asked for every location under the tab, not only for the tab's own.
+  final GoRouterRedirect? redirect;
 }
 
 /// A sheet shown as a modal bottom sheet on the root navigator. It is only

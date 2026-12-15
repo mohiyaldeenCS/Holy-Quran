@@ -15,7 +15,7 @@ import 'package:holyquran/ui/core/widgets/icon_button.dart' as identity;
 import 'package:holyquran/ui/core/widgets/quran_text.dart';
 import 'package:holyquran/ui/core/widgets/search_result.dart';
 import 'package:holyquran/ui/core/widgets/word_sheet.dart';
-import 'package:holyquran/ui/features/mushaf/views/mushaf_screen.dart';
+import 'package:holyquran/ui/features/mushaf/views/mushaf_scroll_view.dart';
 import 'package:holyquran/ui/features/search/views/pinned_controls.dart';
 import 'package:holyquran/ui/features/sheets/views/ayah_sheet_view.dart';
 
@@ -89,7 +89,7 @@ Future<PerfResult> scroll(
       .state<ScrollableState>(
         find
             .descendant(
-              of: find.byType(MushafScreen),
+              of: find.byType(MushafScrollView),
               matching: find.byType(Scrollable),
             )
             .first,
