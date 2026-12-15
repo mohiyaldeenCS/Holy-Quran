@@ -112,6 +112,8 @@ FeatureRoutes mushafRoutesFor(({String id, int version})? basePack) =>
       ],
     );
 
+const _readSegment = 'read';
+
 // Whether the tab's first screen is the page reader: page mode is remembered
 // (`RD-04`) and the going does not ask for the surah reader.
 bool _opensPageReader(BuildContext context, GoRouterState state) =>
@@ -119,15 +121,30 @@ bool _opensPageReader(BuildContext context, GoRouterState state) =>
     context.read<AppSettingsRepository?>()?.readerMode == ReaderMode.page;
 
 // The mushaf tab opens in the mode chosen last (`RD-04`): in page mode, at the
-// page of the last position, unless the going asks for the surah reader. The
-// redirect runs for every location under the tab too; only the tab's own is
-// changed.
+// page of the last position; an ayah address opened in page mode opens the page
+// reader at that ayah (D-280). Neither happens when the going asks for the
+// surah reader. The redirect runs for every location under the tab too; only
+// these two are changed, and a malformed address is left to the router's own
+// handling.
 String? _openInChosenMode(BuildContext context, GoRouterState state) {
-  if (state.uri.path != Routes.mushaf || !_opensPageReader(context, state)) {
+  if (!_opensPageReader(context, state)) return null;
+  if (state.uri.path == Routes.mushaf) {
+    final last = context.read<ReadingPositionRepository?>()?.last;
+    return last == null ? Routes.mushafPage(1) : Routes.mushafPageOf(last);
+  }
+  final address = _readAddressOf(state);
+  return address == null ? null : Routes.mushafPageOf(address);
+}
+
+// The ayah of a `/mushaf/read/:address` location, null for any other.
+QuranAddress? _readAddressOf(GoRouterState state) {
+  final segments = state.uri.pathSegments;
+  if (segments.length != 3 ||
+      '/${segments[0]}' != Routes.mushaf ||
+      segments[1] != _readSegment) {
     return null;
   }
-  final last = context.read<ReadingPositionRepository?>()?.last;
-  return last == null ? Routes.mushafPage(1) : Routes.mushafPageOf(last);
+  return QuranAddress.tryParse(segments[2]);
 }
 
 // The tab's first screen. A redirect does not run when Back reaches it, so a

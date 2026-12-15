@@ -40,7 +40,7 @@ class ReaderModeSwitch extends StatelessWidget {
           ayah == null ? Routes.mushafPage(1) : Routes.mushafPageOf(ayah),
         );
       case ReaderMode.surah when ayah != null:
-        router?.go(Routes.mushafRead(ayah));
+        router?.go(Routes.mushafRead(ayah), extra: Routes.surahReaderExtra);
       case ReaderMode.surah:
         router?.go(Routes.mushaf, extra: Routes.surahReaderExtra);
     }
