@@ -8,6 +8,7 @@ import 'package:holyquran/ui/core/reader/page_mark.dart';
 import 'package:holyquran/ui/core/widgets/position_bar.dart';
 import 'package:holyquran/ui/core/widgets/surah_header.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
+import 'package:holyquran/ui/features/mushaf/views/mushaf_scroll_view.dart';
 
 import 'mushaf_harness.dart';
 
@@ -38,8 +39,13 @@ void main() {
   /// threw while laying it out.
   void expectWithin(WidgetTester tester, Size size, String where) {
     expect(tester.takeException(), isNull, reason: where);
+    // The mode chips are a strip that scrolls sideways, so at a large text
+    // scale its second chip lies past the edge until it is scrolled to.
     final finders = [
-      find.byType(RichText),
+      find.descendant(
+        of: find.byType(MushafScrollView),
+        matching: find.byType(RichText),
+      ),
       find.byType(PositionBar),
       find.byType(SurahHeader),
       find.byType(PageMark),

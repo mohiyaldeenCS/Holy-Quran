@@ -1,0 +1,116 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:holyquran/domain/models/pages_failure.dart';
+import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
+import 'package:holyquran/ui/features/mushaf/view_models/page_reading_position.dart';
+import 'package:holyquran/utils/result.dart';
+
+import '../../../../testing/fakes/fake_reading_position_repository.dart';
+import 'page_reader_fakes.dart';
+
+QuranAddress _at(int surah, int ayah) => QuranAddress('hafs', surah, ayah);
+
+Future<void> _settle() => Future<void>.delayed(Duration.zero);
+
+void main() {
+  late FakeMushafPageRepository pages;
+  late FakeReadingPositionRepository positions;
+  late PageReadingPosition position;
+
+  setUp(() {
+    pages = FakeMushafPageRepository()
+      ..spanResults[5] = Ok([spanOf(_at(2, 10)), spanOf(_at(2, 11))])
+      ..spanResults[6] = Ok([spanOf(_at(2, 11)), spanOf(_at(2, 12))])
+      ..spanResults[7] = const Failure(PagesPackNotInstalled());
+    positions = FakeReadingPositionRepository();
+    position = PageReadingPosition(pages: pages, positions: positions);
+  });
+  tearDown(() {
+    positions.dispose();
+    pages.dispose();
+  });
+
+  test('saves the first ayah of the page turned to', () async {
+    await position.turned(5);
+
+    expect(positions.saved, [_at(2, 10)]);
+    expect(positions.last, _at(2, 10));
+  });
+
+  test('saves the ayah, not the word, when the pack names a word', () async {
+    pages.spanResults[8] = Ok([spanOf(QuranAddress('hafs', 3, 4, 2))]);
+
+    await position.turned(8);
+
+    expect(positions.saved, [_at(3, 4)]);
+  });
+
+  test('leaves the position as it was for a page with no ayat', () async {
+    positions.last = _at(1, 1);
+
+    await position.turned(9);
+    await position.turned(7);
+
+    expect(positions.saved, isEmpty);
+    expect(positions.last, _at(1, 1));
+  });
+
+  test('of several quick turns saves only the last', () async {
+    final first = position.turned(5);
+    await position.turned(6);
+    await first;
+
+    expect(positions.saved, [_at(2, 11)]);
+  });
+
+  group('the page reader', () {
+    late PageReaderViewModel model;
+    var disposed = false;
+
+    Future<void> open(int page) async {
+      disposed = false;
+      model = PageReaderViewModel(pages: pages, page: page, position: position);
+      await model.open();
+      await _settle();
+    }
+
+    tearDown(() {
+      if (!disposed) model.dispose();
+    });
+
+    test('saves nothing for a page it was only opened at', () async {
+      await open(5);
+
+      expect(positions.saved, isEmpty);
+    });
+
+    test('saves the page the user turns to', () async {
+      await open(5);
+
+      model.turnTo(6);
+      await _settle();
+
+      expect(positions.saved, [_at(2, 11)]);
+    });
+
+    test('keeps the save of a turn made as the reader closes', () async {
+      await open(5);
+
+      model.turnTo(6);
+      model.dispose();
+      disposed = true;
+      await _settle();
+
+      expect(positions.saved, [_at(2, 11)]);
+    });
+
+    test('saves nothing for a turn to the page it is on', () async {
+      await open(5);
+
+      model.turnTo(5);
+      await _settle();
+
+      expect(positions.saved, isEmpty);
+    });
+  });
+}

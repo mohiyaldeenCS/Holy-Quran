@@ -47,8 +47,9 @@ final class ResourcesViewModel extends ChangeNotifier {
     unawaited(_readFreeSpace());
   }
 
-  /// Recitation packs have their own section (P1-33).
-  static const _kinds = [PackKind.tafsir, PackKind.text];
+  /// Recitation packs have their own section (P1-33). The order is `OF-01`'s:
+  /// after the recitations come the tafsirs, the page mushaf, the riwayat.
+  static const _kinds = [PackKind.tafsir, PackKind.pages, PackKind.text];
 
   final CatalogueRepository _catalogue;
   final PackInstallRepository _installs;
@@ -169,6 +170,14 @@ final class ResourcesViewModel extends ChangeNotifier {
               .where((pack) => pack.id == resource.entry.id)
               .firstOrNull
               ?.previousVersion,
+          bytesToFetch:
+              resource.state is ResourceAvailable ||
+                  resource.state is ResourceUpdateAvailable
+              ? resource.entry.bytesToFetch([
+                  for (final pack in _installs.installed)
+                    if (pack.id == resource.entry.id) pack.manifest,
+                ])
+              : null,
         ),
   ];
 
@@ -183,7 +192,9 @@ final class ResourcesViewModel extends ChangeNotifier {
       .where((pack) => pack.manifest.kind == kind)
       .fold(0, (sum, pack) => sum + _bytesOf(pack));
 
+  // The copy kept for a rollback takes space too (`OF-03`).
   static int _bytesOf(InstalledPack pack) =>
+      pack.keptBytes +
       pack.manifest.files.fold(0, (sum, file) => sum + file.bytes);
 
   Future<void> _refresh() async {

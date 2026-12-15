@@ -1,4 +1,5 @@
 import 'package:holyquran/data/repositories/app_settings_repository.dart';
+import 'package:holyquran/domain/models/reader_mode.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
 import 'package:holyquran/domain/models/ui_level.dart';
 import 'package:holyquran/utils/result.dart';
@@ -15,6 +16,7 @@ final class FakeAppSettingsRepository extends AppSettingsRepository {
     this.openAtLastPosition = AppSettingsRepository.openAtLastPositionDefault,
     this.keepScreenAwake = AppSettingsRepository.keepScreenAwakeDefault,
     this.surahTextScale = AppSettingsRepository.surahTextScaleDefault,
+    this.readerMode = ReaderMode.surah,
     this.writeDelay,
   });
 
@@ -34,6 +36,8 @@ final class FakeAppSettingsRepository extends AppSettingsRepository {
   bool keepScreenAwake;
   @override
   double surahTextScale;
+  @override
+  ReaderMode readerMode;
 
   @override
   Future<Result<void>> setTheme(ReadingTheme theme) =>
@@ -63,6 +67,10 @@ final class FakeAppSettingsRepository extends AppSettingsRepository {
   @override
   Future<Result<void>> setSurahTextScale(double scale) =>
       _set(() => surahTextScale = scale);
+
+  @override
+  Future<Result<void>> setReaderMode(ReaderMode mode) =>
+      _set(() => readerMode = mode);
 
   Future<Result<void>> _set(void Function() change) async {
     if (writeDelay case final delay?) await Future<void>.delayed(delay);

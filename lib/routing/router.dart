@@ -71,7 +71,7 @@ GoRouter createRouter({List<FeatureRoutes>? features}) {
         ),
         branches: [
           for (final tab in ShellTab.values)
-            StatefulShellBranch(routes: [_tabRoute(tab, all)]),
+            StatefulShellBranch(routes: _tabRoutes(tab, all)),
         ],
       ),
       for (final feature in all)
@@ -104,7 +104,7 @@ bool _isPushed(GoRouter router) =>
       _ => false,
     };
 
-GoRoute _tabRoute(ShellTab tab, List<FeatureRoutes> features) {
+List<GoRoute> _tabRoutes(ShellTab tab, List<FeatureRoutes> features) {
   final roots = [
     for (final feature in features)
       if (feature.tabRoot case final root? when root.tab == tab) root,
@@ -112,11 +112,15 @@ GoRoute _tabRoute(ShellTab tab, List<FeatureRoutes> features) {
   if (roots.length != 1) {
     throw StateError('${tab.name} needs one root, found ${roots.length}');
   }
-  return GoRoute(
-    path: tab.path,
-    builder: roots.single.builder,
-    routes: [for (final feature in features) ...?feature.tabChildren[tab]],
-  );
+  return [
+    GoRoute(
+      path: tab.path,
+      builder: roots.single.builder,
+      redirect: roots.single.redirect,
+      routes: [for (final feature in features) ...?feature.tabChildren[tab]],
+    ),
+    for (final feature in features) ...?feature.tabAlternates[tab],
+  ];
 }
 
 /// A location whose address or surah is malformed is treated as unknown.

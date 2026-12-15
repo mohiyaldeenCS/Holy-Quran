@@ -84,11 +84,11 @@ class PackCategorySection extends StatelessWidget {
 }
 
 /// The category name of `OF-01` that holds packs of [kind]: a text pack is
-/// the text of a riwaya, and a timing pack installs with its recitation. The
-/// resource manager lists no pages pack yet (B0.3, P-4 gives it a row).
+/// the text of a riwaya, a timing pack installs with its recitation, and the
+/// pages pack is the page mushaf (B0.3).
 String categoryTitle(AppLocalizations l10n, PackKind kind) => switch (kind) {
   PackKind.tafsir => l10n.resourceCategoryTafsirs,
   PackKind.text => l10n.resourceCategoryRiwayat,
   PackKind.recitation || PackKind.timing => l10n.resourceCategoryRecitations,
-  PackKind.pages => throw UnsupportedError('A pages pack has no category yet'),
+  PackKind.pages => l10n.resourceCategoryPageMushaf,
 };

@@ -62,8 +62,8 @@ void main() {
         // marker of an ayah moves along its line when the line breaks again.
         if (anywhere
             ? center.dy > 0 && center.dy < readerHeight
-            : center.dy > 90 &&
-                  center.dy < 540 &&
+            : center.dy > 90 + modeSwitchHeight &&
+                  center.dy < 540 + modeSwitchHeight &&
                   center.dx > 50 &&
                   center.dx < 310) {
           markers.add((

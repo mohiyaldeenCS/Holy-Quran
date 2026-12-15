@@ -87,6 +87,27 @@ void main() {
         as PageRecitationPainter;
   }
 
+  // The recited ayah's line on [page] of the deck.
+  PageRecitationLinePainter recitedLine(WidgetTester tester) {
+    final slot = find.byWidgetPredicate(
+      (widget) => widget is PageSlot && widget.page == model.page,
+    );
+    return tester
+            .widget<CustomPaint>(
+              find.descendant(
+                of: slot,
+                matching: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is CustomPaint &&
+                      widget.painter is PageRecitationLinePainter,
+                  skipOffstage: false,
+                ),
+              ),
+            )
+            .painter!
+        as PageRecitationLinePainter;
+  }
+
   double deckPage(WidgetTester tester) =>
       tester.widget<PageView>(find.byType(PageView)).controller!.page!;
 
@@ -114,6 +135,22 @@ void main() {
       await player.stop();
       await tester.pumpAndSettle();
       expect(recited(tester).boxes, isEmpty);
+    });
+
+    testWidgets('has the recitation line on every rectangle of its span, and '
+        'none when nothing is recited (AX-05, D-277)', (tester) async {
+      await open(tester);
+      expect(recitedLine(tester).boxes, isEmpty);
+
+      await reach(tester, 2);
+      expect(recitedLine(tester).boxes, secondAyahBoxes);
+      expect(recitedLine(tester).boxes, recited(tester).boxes);
+      expect(recitedLine(tester).kind, HighlightKind.recitedLine);
+      expect(recitedLine(tester).colors, recited(tester).colors);
+
+      await player.stop();
+      await tester.pumpAndSettle();
+      expect(recitedLine(tester).boxes, isEmpty);
     });
 
     testWidgets('is painted in the surah reader\'s colour, behind the ink', (

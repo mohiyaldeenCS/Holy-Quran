@@ -10,7 +10,24 @@ abstract final class ReaderScreenMetrics {
   /// The position bar's row, `padding: 28px 24px 0` (`Screens.dc.html`, the
   /// surah-mode reader).
   static const EdgeInsetsDirectional barPadding =
-      EdgeInsetsDirectional.fromSTEB(24, 28, 24, 0);
+      EdgeInsetsDirectional.fromSTEB(
+        AppSpacing.space5,
+        28,
+        AppSpacing.space5,
+        0,
+      );
+
+  /// The mode switch's row under the position bar (`RD-04`). The boards draw
+  /// no mode switch: its sides are the bar's (`Screens.dc.html`, the surah-mode
+  /// reader, `padding: 28px 24px 0`) and its gap above is `space-2` (lead's
+  /// choice, D-279).
+  static const EdgeInsetsDirectional modeSwitchPadding =
+      EdgeInsetsDirectional.fromSTEB(
+        AppSpacing.space5,
+        AppSpacing.space2,
+        AppSpacing.space5,
+        0,
+      );
 
   /// The text column's top, `padding: 18px 28px 0` (`Screens.dc.html`, the
   /// surah-mode reader); its sides are [ReaderMetrics.textInset].
