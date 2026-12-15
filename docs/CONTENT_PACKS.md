@@ -1331,6 +1331,7 @@ fill):
 | `k 0 0 0 1`, `g 0`, or none yet on the page (PDF's initial black) | ink |
 | `cs` naming a `Separation` colour space, then `scn 1` | ink (S2a: "Light Green" in the ornaments; "All" on page 7) |
 | `k 0 0 0 0`, `g 1` | white (S2a: one path each on pages 50 and 77) |
+| `cs` naming a `Separation` colour space, then `scn 0` | white (P-1: page 7's eight image masks, in "All" at tint 0, which paints no colorant) |
 
 After a `cs`, painting (`f`, `f*`, `DI`) before the next `scn` stops the build
 (decided here: S2a counts `cs` and `scn` as pairs, 607 on 604 pages, and reports no
@@ -1340,10 +1341,13 @@ image or transparency stops it). An image may only be an image mask: `ImageMask`
 true, 1 bit per component, no `SMask`, `Mask` or colour space, `FlateDecode` without a
 predictor or no filter; it is drawn with the current fill (S2a: page 7's 8 draws,
 0.01 pt square). Any other image stops the build. A `gs`
-resource may hold only `Type`, `CA` and `ca` equal to 1, `BM` `/Normal` or
-`/Compatible`, `SMask` `/None`, and `OP`, `op`, `OPM`, `SA`, `SM`, `FL`, which change
-nothing on a screen; any other key or value stops the build (decided here; S2a did
-not list the keys, see "Open points"). Optional content: all four layers are drawn,
+resource may hold only `Type`, `CA` and `ca` equal to 1, `BM` `/Normal`,
+`/Compatible` or `/Darken`, `SMask` `/None`, `AIS` false, and `OP`, `op`, `OPM`, `SA`, `SM`,
+`FL`, which change nothing on a screen; any other key or value stops the build (decided
+here). `/Darken` is in every 1441H file and set inside the layer runs of every page, but
+no fill is painted while it is in effect (P-1's run on all 604 pages): it is accepted only
+so, and an `f`, `f*` or `DI` while the blend mode is `/Darken` stops the build (decided by
+P-1, since the app paints every shape with the plain fill of its kind). Optional content: all four layers are drawn,
 and the builder stops if the document's default configuration turns a used layer off
 (decided here; not reported by S2a).
 
@@ -1431,8 +1435,10 @@ mismatch stops the build and writes no pack:
   ayah is at or before it); every ayah of the base pack is placed exactly once.
 - Lines lie in 1 to 15 (1 to 8 on pages 1 and 2), line `k+1` below line `k`, with
   `top > bottom` and `right > left`; every box of `line` and `ayah_mark` lies within
-  `page_size`; the painted ink of every page lies within the MediaBox; every rectangle
-  of every ayah span is not empty.
+  `page_size`; the painted ink of every page lies within the MediaBox, each painted box
+  cut to the clip it is painted in (`W n`, `BX`'s `BBox`, saved by `q` and `BX`; P-1: page
+  7's masks sit 0.0002 pt below the MediaBox inside a 0.01 pt clip); every rectangle of
+  every ayah span is not empty.
 - `counts`, `parts[].bytes` and `parts[].sha256` match the files; two builds give the
   same bytes.
 
@@ -1498,12 +1504,10 @@ and marks are geometry checked against `hafsData` and the base pack, never text.
 
 ### Open points
 
-- The keys of the pages' `ExtGState` dictionaries were not reported by S2 (the spike
-  stored `gs` names only). The rule above may stop the build; then the lead decides.
-- The default visibility of the optional-content groups was not reported; the build
-  stops if a used layer is off.
-- Whether all painted ink lies within the MediaBox was not reported; the build stops on
-  a page where it does not.
+- Settled by P-1's run on all 604 pages (2026-12-15): the `ExtGState` keys are `Type`,
+  `CA`, `ca`, `BM` (`/Normal`, `/Darken`), `SMask`, `AIS`, `OP`, `op`, `OPM`, `SA`, allowed as
+  above; no used layer is off by default; with clips applied all painted ink lies within
+  the MediaBox. The build stops if a later file differs.
 - The horizontal line extents and the line grid's top and bottom were not measured by
   S2a; the 20-page highlight check (pending human check, B0.3) covers them.
 - S2c measured decoding on a server CPU only; NF-02 frame times, memory and the

@@ -1,0 +1,163 @@
+{
+  "format": "holyquran-hqpath-vectors",
+  "version": 1,
+  "tables": [
+    "t"
+  ],
+  "records": [
+    {
+      "name": "r1",
+      "table": "t"
+    },
+    {
+      "name": "r1-plain",
+      "table": null
+    },
+    {
+      "name": "r2",
+      "table": null
+    },
+    {
+      "name": "r3",
+      "table": null
+    },
+    {
+      "name": "r4",
+      "table": null
+    }
+  ],
+  "pages": [
+    {
+      "name": "p1",
+      "table": "t"
+    }
+  ],
+  "bad": [
+    {
+      "file": "record-unknown-code.bad",
+      "as": "record",
+      "table": null,
+      "why": "operator code 52, which is no operator"
+    },
+    {
+      "file": "record-code-not-allowed.bad",
+      "as": "record",
+      "table": null,
+      "why": "operator code 14 (S), which hqpath 1 does not allow"
+    },
+    {
+      "file": "record-ops-length.bad",
+      "as": "record",
+      "table": null,
+      "why": "ops_length 5 with op_count 4: a byte after the last operator"
+    },
+    {
+      "file": "record-coords-trailing.bad",
+      "as": "record",
+      "table": null,
+      "why": "coords_length counts one byte no operator reads"
+    },
+    {
+      "file": "record-misc-trailing.bad",
+      "as": "record",
+      "table": null,
+      "why": "a byte after the last operand: the record does not end where its operands end"
+    },
+    {
+      "file": "record-truncated.bad",
+      "as": "record",
+      "table": "t",
+      "why": "the last operand byte is missing"
+    },
+    {
+      "file": "record-name-index.bad",
+      "as": "record",
+      "table": null,
+      "why": "gs names index 9 of a record with one name"
+    },
+    {
+      "file": "record-table-index.bad",
+      "as": "record",
+      "table": "t",
+      "why": "REF names entry 5 of a table with one entry"
+    },
+    {
+      "file": "record-names-unsorted.bad",
+      "as": "record",
+      "table": "t",
+      "why": "names not in ascending bytewise order"
+    },
+    {
+      "file": "record-names-repeated.bad",
+      "as": "record",
+      "table": null,
+      "why": "a name listed twice"
+    },
+    {
+      "file": "record-varint-non-shortest.bad",
+      "as": "record",
+      "table": null,
+      "why": "op_count written 84 00, not in its shortest form"
+    },
+    {
+      "file": "record-varint-too-long.bad",
+      "as": "record",
+      "table": null,
+      "why": "a name count of ten bytes, over the 9-byte limit"
+    },
+    {
+      "file": "record-places-limit.bad",
+      "as": "record",
+      "table": null,
+      "why": "a decimal with 10 places, over the limit of 9"
+    },
+    {
+      "file": "record-coordinate-limit.bad",
+      "as": "record",
+      "table": null,
+      "why": "an m at x = 2^31, outside the signed 32-bit range"
+    },
+    {
+      "file": "table-trailing.bad",
+      "as": "table",
+      "table": null,
+      "why": "a byte after the table's last coordinate"
+    },
+    {
+      "file": "table-code-not-allowed.bad",
+      "as": "table",
+      "table": null,
+      "why": "code 35 (m) in an entry, where only l c v y h may be"
+    },
+    {
+      "file": "xz-bad-check.bad",
+      "as": "xz",
+      "table": null,
+      "why": "the block's CRC32 does not match its data"
+    },
+    {
+      "file": "xz-two-streams.bad",
+      "as": "xz",
+      "table": null,
+      "why": "two xz streams, one after the other"
+    },
+    {
+      "file": "xz-two-blocks.bad",
+      "as": "xz",
+      "table": null,
+      "why": "one xz stream of two blocks"
+    },
+    {
+      "file": "xz-padding.bad",
+      "as": "xz",
+      "table": null,
+      "why": "stream padding after the stream"
+    },
+    {
+      "file": "page-trailing.bad",
+      "as": "page",
+      "table": "t",
+      "why": "a byte after the fifth record of a page drawing"
+    }
+  ]
+}
