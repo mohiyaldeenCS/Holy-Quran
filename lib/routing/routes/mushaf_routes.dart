@@ -28,6 +28,7 @@ import 'package:holyquran/routing/routes/feature_routes.dart';
 import 'package:holyquran/routing/routes/sheet_needs.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
+import 'package:holyquran/ui/features/mushaf/view_models/page_reading_position.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/reader_mode_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/surah_info_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/mushaf_screen.dart';
@@ -189,6 +190,7 @@ Widget _pageReader(BuildContext context, {int? page, QuranAddress? address}) =>
               bookmarks: context.read<BookmarkRepository?>(),
               categories: context.read<CategoryRepository?>(),
               tools: _ayahTools(context),
+              position: _pagePosition(context),
             ),
           ),
           ChangeNotifierProvider<PagesDownloadViewModel?>(
@@ -206,6 +208,13 @@ Widget _pageReader(BuildContext context, {int? page, QuranAddress? address}) =>
         ),
       ),
     );
+
+PageReadingPosition? _pagePosition(BuildContext context) {
+  final pages = context.read<MushafPageRepository?>();
+  final positions = context.read<ReadingPositionRepository?>();
+  if (pages == null || positions == null) return null;
+  return PageReadingPosition(pages: pages, positions: positions);
+}
 
 PagesDownloadViewModel? _pagesDownload(BuildContext context) {
   final catalogue = context.read<CatalogueRepository?>();

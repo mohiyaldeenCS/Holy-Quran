@@ -15,6 +15,7 @@ import 'package:holyquran/domain/models/pages_failure.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/ui/core/pages/page_units.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
+import 'package:holyquran/ui/features/mushaf/view_models/page_reading_position.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/reader_bookmarks.dart';
 import 'package:holyquran/utils/result.dart';
 
@@ -84,7 +85,7 @@ class PageReaderViewModel extends ChangeNotifier {
   /// text of the shown page's ayat, which a screen reader reads as in surah
   /// mode; without it they are read by number. [bookmarks] and [categories]
   /// serve the selected ayah's bookmark, and [tools] says which of its other
-  /// tools can work.
+  /// tools can work. [position] saves the page the user turns to (`RD-12`).
   PageReaderViewModel({
     required this._pages,
     this._index,
@@ -94,6 +95,7 @@ class PageReaderViewModel extends ChangeNotifier {
     BookmarkRepository? bookmarks,
     CategoryRepository? categories,
     this.tools = AyahTools.none,
+    this._position,
   }) : bookmarks = ReaderBookmarks(
          bookmarks: bookmarks,
          categories: categories,
@@ -107,6 +109,7 @@ class PageReaderViewModel extends ChangeNotifier {
   final QuranIndexRepository? _index;
   final QuranTextRepository? _text;
   final QuranAddress? _address;
+  final PageReadingPosition? _position;
 
   /// The selected ayah's tools that can work.
   final AyahTools tools;
@@ -283,6 +286,7 @@ class PageReaderViewModel extends ChangeNotifier {
     final target = page < 1 ? 1 : (last > 0 && page > last ? last : page);
     if (target == _current) return;
     _current = target;
+    unawaited(_position?.turned(target));
     _deselect();
     _texts.clear();
     if (_status == PageReaderStatus.ready) _keepReady(_generation);
