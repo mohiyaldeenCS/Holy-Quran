@@ -92,6 +92,21 @@ final class PageReaderTouch {
   }
 }
 
+/// A router that only knows every sheet the ayah toolbar opens, for a reader
+/// drawn without a screen of its own: the toolbar then has all its buttons.
+GoRouter sheetRoutes() => GoRouter(
+  routes: [
+    GoRoute(path: '/', builder: (context, state) => const SizedBox()),
+    for (final path in [
+      RoutePaths.playOptionsSheet,
+      RoutePaths.copySheet,
+      RoutePaths.shareSheet,
+      RoutePaths.ayahSheet,
+    ])
+      GoRoute(path: path, builder: (context, state) => const SizedBox()),
+  ],
+);
+
 /// Where the point ([x], [y]) of the page's own units is on screen, with the
 /// page fitted at 1x in a box taller than wide, worked out from the box alone:
 /// it is the largest that fits, centred.

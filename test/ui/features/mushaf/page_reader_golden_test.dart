@@ -7,10 +7,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/domain/models/ayah_span.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
+import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 import 'package:holyquran/utils/result.dart';
 
+import '../../../../testing/fakes/fake_bookmark_repository.dart';
+import '../../../../testing/fakes/fake_category_repository.dart';
 import 'page_reader_rig.dart';
+import 'page_reader_touch_rig.dart';
 
 // The page reader on the phone of the reader boards (390 wide), over the
 // synthetic pages pack, in each theme: the made-up page of the pack on the
@@ -18,8 +22,8 @@ import 'page_reader_rig.dart';
 // position bar and above the page number; at 200% system text; and with
 // everything but the page hidden; in landscape (844 by 390), where the page
 // fills the width and is scrolled; and with an ayah selected, its rectangles
-// behind the page. The images are made by the CI task
-// `goldens` (D-056), never by hand.
+// behind the page and the toolbar, with every tool working, over it. The
+// images are made by the CI task `goldens` (D-056), never by hand.
 void main() {
   late Directory root;
   late PagesRig rig;
@@ -48,14 +52,31 @@ void main() {
     addTearDown(tester.view.reset);
     final repository = await tester.runAsync(rig.repository);
     // Page 3 holds the made-up ayat 1:5 and 1:6, so the bar has a surah.
+    // The toolbar of a selected ayah has its real buttons only with the
+    // tools that work, the bookmark stores and the sheets to open.
+    final store = selected ? FakeBookmarkRepository() : null;
+    if (store != null) addTearDown(store.dispose);
     final model = PageReaderViewModel(
       pages: repository,
       index: rig.index,
       page: 3,
+      bookmarks: store,
+      categories: selected ? FakeCategoryRepository() : null,
+      tools: selected
+          ? const AyahTools(play: true, copy: true, share: true)
+          : AyahTools.none,
     );
     addTearDown(model.dispose);
+    final router = selected ? sheetRoutes() : null;
+    if (router != null) addTearDown(router.dispose);
     await tester.pumpWidget(
-      pageReaderApp(model, theme: theme, textScale: textScale, size: size),
+      pageReaderApp(
+        model,
+        theme: theme,
+        textScale: textScale,
+        size: size,
+        router: router,
+      ),
     );
     await loaded(tester, model);
     if (selected) {
