@@ -274,6 +274,12 @@ abstract class AppLocalizations {
   /// **'الآية التالية'**
   String get playerNextAyah;
 
+  /// Spoken name of the reader player bar's button that enters stand mode, the PRD's own name for it. Source: SY-05, D-162 (3), D-243 (3).
+  ///
+  /// In ar, this message translates to:
+  /// **'وضع الحامل'**
+  String get standMode;
+
   /// Spoken name of the player's sleep-timer button, as the identity's reference labels it.
   ///
   /// In ar, this message translates to:

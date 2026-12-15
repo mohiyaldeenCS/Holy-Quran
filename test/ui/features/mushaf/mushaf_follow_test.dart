@@ -355,19 +355,20 @@ void main() {
       expect(marker.dy, inInclusiveRange(0, readerHeight));
     });
 
-    testWidgets('a tap does not bring the interface back, nor change it '
-        'after', (tester) async {
+    testWidgets('a tap leaves it and the interface returns (D-243)', (
+      tester,
+    ) async {
       await pumpReader(tester);
       viewModel.setStandMode(true);
       await tester.pumpAndSettle();
+      expect(viewModel.distractionFree, isTrue);
 
       viewModel.tap(const MarginTarget(), wordSheet: false);
       await tester.pumpAndSettle();
-      expect(viewModel.distractionFree, isTrue);
 
-      viewModel.setStandMode(false);
-      await tester.pumpAndSettle();
+      expect(viewModel.standMode, isFalse);
       expect(viewModel.distractionFree, isFalse);
+      expect(find.byType(PositionBar), findsOneWidget);
     });
 
     testWidgets('a drag does not call off the scroll to the ayah', (

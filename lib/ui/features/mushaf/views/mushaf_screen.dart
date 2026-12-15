@@ -31,7 +31,9 @@ import 'package:provider/provider.dart';
 /// The reader is active while its route is the current one, its tab is the
 /// one shown and the app is in the foreground. It opens when it becomes
 /// active and leaves, saving the reading position (`RD-12`), when it stops
-/// being; an inactive reader neither loads nor saves. In distraction-free
+/// being; an inactive reader neither loads nor saves. Stand mode (`SY-05`)
+/// survives the app going to the background and ends when the route or tab
+/// stops showing the reader (D-267). In distraction-free
 /// mode (`RD-09`) it also hides the shell's tab bar.
 class MushafScreen extends StatefulWidget {
   const MushafScreen({required this.viewModel, super.key});
@@ -76,6 +78,7 @@ class _MushafScreenState extends State<MushafScreen> {
     _lifecycle.dispose();
     _model.removeListener(_syncChrome);
     if (_active) unawaited(_model.leave());
+    _model.setStandMode(false);
     if (_tabBarHidden || _miniHidden) _letGoOfChromeAfterFrame(_chrome);
     super.dispose();
   }
@@ -95,7 +98,10 @@ class _MushafScreenState extends State<MushafScreen> {
         if (mounted) _refresh();
       });
 
+  // Going to the background keeps stand mode (it only releases the claim);
+  // navigation that stops showing the reader ends it (D-267).
   void _refresh() {
+    if (!_shown) _model.setStandMode(false);
     final active = _shown && _foreground;
     if (active == _active) return;
     setState(() => _active = active);
@@ -136,14 +142,21 @@ class _MushafScreenState extends State<MushafScreen> {
       });
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: ListenableBuilder(
-      listenable: _model,
-      builder: (context, _) => switch (_model.status) {
-        ReaderStatus.loading => const SizedBox.expand(),
-        ReaderStatus.unavailable => _Unavailable(_model.unavailableProblem),
-        ReaderStatus.ready => _Reader(viewModel: _model, active: _active),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _model,
+    // Back leaves stand mode first, then the reader (`SY-05`, D-243 (3)).
+    builder: (context, _) => PopScope(
+      canPop: !_model.standMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _model.setStandMode(false);
       },
+      child: SafeArea(
+        child: switch (_model.status) {
+          ReaderStatus.loading => const SizedBox.expand(),
+          ReaderStatus.unavailable => _Unavailable(_model.unavailableProblem),
+          ReaderStatus.ready => _Reader(viewModel: _model, active: _active),
+        },
+      ),
     ),
   );
 }
@@ -255,6 +268,7 @@ class _PlayerBar extends StatelessWidget {
       playing: follow.playing,
       onPlayPause: follow.playPause,
       onNext: follow.nextAyah,
+      onStandMode: () => viewModel.setStandMode(true),
     );
   }
 }

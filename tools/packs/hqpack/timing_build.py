@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import digest, word_map
+from . import pack_place as place
 from .database import require_sqlite
 from .errors import PackError
 from .kfgqpc import KfgqpcAya
@@ -180,12 +181,12 @@ def build_timing_pack(
             )
         )
         destination.parent.mkdir(parents=True, exist_ok=True)
-        _move_into_place(work, directory, destination, report_bytes, report_path)
+        place.move_into_place(work, directory, destination, report_bytes, report_path)
         moved = True
     finally:
         shutil.rmtree(str(work), ignore_errors=True)
         if not moved:
-            _remove_empty_parents(destination, out_root, created_root)
+            place.remove_empty_parents(destination, out_root, created_root)
     return TimingBuildResult(
         directory=destination,
         report=report_path,
@@ -324,31 +325,3 @@ def _lines(map_counts, timing_counts):
         "word map: " + ", ".join("%s %d" % (k.replace("_", " "), v) for k, v in map_counts.items()),
         "timing: " + ", ".join("%s %d" % (k.replace("_", " "), v) for k, v in timing_counts.items()),
     ]
-
-
-def _move_into_place(work, directory, destination, report_bytes, report_path):
-    """Links the report into place, then moves the pack, so that no pack is ever without its report."""
-    staged = work / report_path.name
-    staged.write_bytes(report_bytes)
-    try:
-        os.link(str(staged), str(report_path))
-    except FileExistsError:
-        raise PackError("%s exists; a pack version is never rebuilt in place" % report_path) from None
-    try:
-        os.rename(str(directory), str(destination))
-    except BaseException:
-        report_path.unlink()
-        raise
-
-
-def _remove_empty_parents(destination, out_root, created_root):
-    """What a failed build leaves is nothing: the id folder if it holds nothing, and the output root if this build made it."""
-    for folder in (destination.parent, out_root if created_root else None):
-        if folder is None:
-            return
-        try:
-            folder.rmdir()
-        except FileNotFoundError:
-            continue
-        except OSError:
-            return

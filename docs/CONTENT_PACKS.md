@@ -977,13 +977,15 @@ pages-kfgqpc-1441/<version>/
   - `pages`: registry row 3, KFGQPC's `1441-mushaf-hafs-ai.zip`; `url` and
     `file_sha256` exactly those of D-260 (`https://qurancomplex.gov.sa/files/downloads/1441-mushaf-hafs-ai.zip`,
     `c2fa8d93a7c4f689b58eb32756e1ae56cd1b7ce4826f63e09723be8b092224fb`); `trust_grade`
-    `A`; `options` null. The licence is KFGQPC's credit, the same as the Hafs text
-    source's (D-268): `text`, `permission_ref` and `notice` are taken from the KFGQPC
-    record "Hafs text, riwayat texts, fonts, page fonts" of
-    `docs/content/RIGHTS_REGISTER.md` (its credit is the header of KFGQPC's `read.me`,
-    stored byte for byte as the notice), and `allows_export` is false. If that record
-    lacks any of the three, the builder stops. The zip itself ships no licence file
-    (S2a: 604 page files and one folder entry).
+    `A`; `options` null. The licence is KFGQPC's credit (D-268): `text`,
+    `permission_ref` and `notice` are equal to those of the base pack's KFGQPC text
+    source's `licence`, which the base pack itself took from the KFGQPC record "Hafs
+    text, riwayat texts, fonts, page fonts" of `docs/content/RIGHTS_REGISTER.md` (D-268
+    (3); its credit is the header of KFGQPC's `read.me`, stored byte for byte as the
+    notice). The builder copies them from the base pack and the verifier requires them
+    equal; `allows_export` is false. If the base pack's licence lacks any of the three,
+    the builder stops. The zip itself ships no licence file (S2a: 604 page files and one
+    folder entry).
   - `page_lines`: registry row 2, KFGQPC's `hafsData_v2-0.json`, every field but `role`
     equal to the base pack's row-2 `text` source (the same file, pinned in
     `tools/release/sources.json`).
@@ -1187,7 +1189,7 @@ move it (vector R3).
 | `gs`, `cs` | — | `uvarint(name index)` |
 | `BDC` | — | `uvarint(name index of /OC) uvarint(name index of /<property>) uvarint(layer)` |
 | `BX` | — | `uvarint(name index)`, then 10 decimals: `Matrix` a b c d e f, `BBox` llx lly urx ury |
-| `DI` | — | `uvarint(name index)`, `uvarint` width, height, bits per component, mask flag, `uvarint(n)` and `n` decimals of `Decode`, `uvarint(length)` and the bytes |
+| `DI` | — | `uvarint(name index)`, `uvarint` width, height, bits per component, mask flag, `uvarint(n)` and `n` decimals of `Decode`, `uvarint(length)` and the bytes. Width and height are at least 1, bits per component and the mask flag 1, `n` 0 or 2, and `length` exactly ceil(width / 8) × height, the rows of a 1-bit mask each a whole number of bytes: the builder stops on an image of any other length and the reader refuses it; nothing is padded or cut |
 | `LY` | — | `uvarint(layer) uvarint(count)` |
 | `REF` | the subpath's start point, 1 pair | `uvarint(table index)` |
 
@@ -1246,10 +1248,11 @@ path simplified, merged, split, re-ordered, flattened or dropped.
 data from a real page (decided here). Each vector is `<name>.dump` (the expected
 dump), `<name>.record` (the raw record), `<name>.record.xz` (its container) and, when
 it uses one, `<name>.table`; refusal vectors are `<name>.bad` with a line in
-`README.md` saying why they must fail (unknown code, a code outside the allowed set,
-trailing bytes in a stream or table, a truncated stream, a name or table index out of
-range, names unsorted or repeated, a non-shortest or over-long varint, a number out of
-its limits, a bad xz check, an xz container of two streams or two blocks). Between them
+`README.md` saying why they must fail, at least one for each refusal of "Verification
+by the app" step 6 (D-269). `vectors.json` gives each good record and page its `fills`:
+the fill kind, `ink` or `white`, of each `f`, `f*` and `DI` in order ("Colours, images
+and graphics state"), and two good records cover a Separation's `scn 0` (white) and
+`scn 1` (ink) before a fill and a `DI`. Between them
 the vectors use every allowed operator, `REF`, negative coordinates and multi-byte
 varints. The directory is under `testing/`, which `test-engineer` usually owns; it is
 handed over explicitly to P-1 (`content-engineer`), which writes it with the builder's
@@ -1331,19 +1334,24 @@ fill):
 | `k 0 0 0 1`, `g 0`, or none yet on the page (PDF's initial black) | ink |
 | `cs` naming a `Separation` colour space, then `scn 1` | ink (S2a: "Light Green" in the ornaments; "All" on page 7) |
 | `k 0 0 0 0`, `g 1` | white (S2a: one path each on pages 50 and 77) |
+| `cs` naming a `Separation` colour space, then `scn 0` | white (P-1: page 7's eight image masks, in "All" at tint 0, which paints no colorant) |
 
 After a `cs`, painting (`f`, `f*`, `DI`) before the next `scn` stops the build
 (decided here: S2a counts `cs` and `scn` as pairs, 607 on 604 pages, and reports no
 painted fill set by `cs` alone; so `cs` never sets the fill kind). Any other painted
 fill, colour space, pattern, shading, or a stroke stops the build (D-263: a gradient,
 image or transparency stops it). An image may only be an image mask: `ImageMask`
-true, 1 bit per component, no `SMask`, `Mask` or colour space, `FlateDecode` without a
-predictor or no filter; it is drawn with the current fill (S2a: page 7's 8 draws,
+true, 1 bit per component, no `SMask`, `Mask` or colour space, `Decode` absent or two
+numbers, `FlateDecode` without a predictor or no filter, and its data exactly
+ceil(`Width` / 8) × `Height` bytes; it is drawn with the current fill (S2a: page 7's 8 draws,
 0.01 pt square). Any other image stops the build. A `gs`
-resource may hold only `Type`, `CA` and `ca` equal to 1, `BM` `/Normal` or
-`/Compatible`, `SMask` `/None`, and `OP`, `op`, `OPM`, `SA`, `SM`, `FL`, which change
-nothing on a screen; any other key or value stops the build (decided here; S2a did
-not list the keys, see "Open points"). Optional content: all four layers are drawn,
+resource may hold only `Type`, `CA` and `ca` equal to 1, `BM` `/Normal`,
+`/Compatible` or `/Darken`, `SMask` `/None`, `AIS` false, and `OP`, `op`, `OPM`, `SA`, `SM`,
+`FL`, which change nothing on a screen; any other key or value stops the build (decided
+here). `/Darken` is in every 1441H file and set inside the layer runs of every page, but
+no fill is painted while it is in effect (P-1's run on all 604 pages): it is accepted only
+so, and an `f`, `f*` or `DI` while the blend mode is `/Darken` stops the build (decided by
+P-1, since the app paints every shape with the plain fill of its kind). Optional content: all four layers are drawn,
 and the builder stops if the document's default configuration turns a used layer off
 (decided here; not reported by S2a).
 
@@ -1418,6 +1426,12 @@ mismatch stops the build and writes no pack:
   (the zip and its 604 members); the members are `001___Hafs39__DM.ai` to
   `604___Hafs39__DM.ai` in order; `hafsData`'s SHA-256 equals its pin; the text pack
   verifies, and `text_pack` equals its manifest.
+- Each file is a PDF the builder's strict reader (`pdf_objects.py`) accepts: the header
+  line is exactly `%PDF-1.5` (the next byte an end of line); one revision with a classic
+  `xref` table, its trailer without `/Prev`, `/XRefStm` or `/Encrypt`, so that
+  cross-reference streams and object streams are refused; every stream it reads
+  unfiltered, `FlateDecode`, or `ASCII85Decode` then `FlateDecode`, and an image mask
+  unfiltered or `FlateDecode` only (S2a met no other).
 - Each file is one page with MediaBox `0 0 382.677 547.086`; only the operators,
   layers, fills, images and graphics states above occur.
 - Pages 1 to 604 in order, each in exactly one part, the parts cut as above.
@@ -1431,8 +1445,10 @@ mismatch stops the build and writes no pack:
   ayah is at or before it); every ayah of the base pack is placed exactly once.
 - Lines lie in 1 to 15 (1 to 8 on pages 1 and 2), line `k+1` below line `k`, with
   `top > bottom` and `right > left`; every box of `line` and `ayah_mark` lies within
-  `page_size`; the painted ink of every page lies within the MediaBox; every rectangle
-  of every ayah span is not empty.
+  `page_size`; the painted ink of every page lies within the MediaBox, each painted box
+  cut to the clip it is painted in (`W n`, `BX`'s `BBox`, saved by `q` and `BX`; P-1: page
+  7's masks sit 0.0002 pt below the MediaBox inside a 0.01 pt clip); every rectangle of
+  every ayah span is not empty.
 - `counts`, `parts[].bytes` and `parts[].sha256` match the files; two builds give the
   same bytes.
 
@@ -1458,12 +1474,34 @@ pack as `<id>/<version>.pages-report.json`.
    entry; `page` holds exactly `first_page`..`last_page`; every row of `line`,
    `ayah_line` and `ayah_mark` lies on those pages, each ayah with one mark on its
    `line_end`, each `drawing_sha256` 64 lowercase hex digits.
-6. Each decode (off the UI isolate) verifies the xz checks and refuses: an xz
-   container of more than one stream or block, with padding or trailing bytes; a
-   uvarint over 9 bytes or not in its shortest form (`80 00`); names unsorted or
-   repeated; a record or table stream that does not end exactly where the next begins
-   or where its record or table ends; a code outside the allowed set (`l c v y h` in the table); and
-   any index, length or limit outside this section.
+6. Each decode (off the UI isolate) refuses exactly the following, no more and no
+   less (D-269: `hqpath_decode.py` and the Dart reader refuse the same set, and each
+   item has a `.bad` vector in `testing/packs/pages_vectors/`):
+   - xz: a container whose stream header is not that of a CRC32 check or fails its
+     CRC32; of more than one stream or block; with stream padding or bytes after it;
+     whose index or block does not fit or whose index fails its CRC32; whose data
+     fails its check or is truncated;
+   - varints: a uvarint over 9 bytes or not in its shortest form (`80 00`) (which also
+     keeps a decimal's `digits` within -2^62..2^62-1);
+   - streams: a page drawing, record or table stream that is truncated or does not
+     end exactly where the next begins or where its page drawing, record or table ends;
+     `ops_length` not equal to `op_count`;
+   - names: a name that does not begin with `/`; names unsorted or repeated; a name
+     index out of range; a record listing a name no operator uses;
+   - operators: a code outside the allowed set, and in the table any code but
+     `l c v y h`; a table entry with fewer than 8 coordinate numbers; a `REF` index
+     out of range;
+   - operands: a path coordinate, a `REF`'s expansion included, or `re`'s `w` or `h`
+     outside the signed 32-bit range; a decimal with more than 9 places; an `scn`
+     whose stored count is not 1; an `EX` whose stored count is not 0; a `BDC` whose
+     first operand is not `/OC`; a `BDC` or `LY` layer above 3;
+   - images: a `DI` of width or height 0, bits per component or mask flag other than
+     1, a `Decode` count `n` other than 0 or 2, or data of other than ceil(width / 8)
+     × height bytes;
+   - the page: a `BDC` or `EMC` in the scaffold; an `LY` that does not take one whole
+     run (from its `BDC` to its `EMC`, nothing nested) of its own layer; a layer record
+     holding operators no `LY` takes; in the joined list, a `Q` or `EX` when nothing is
+     saved (`q` and `BX` save, `Q` and `EX` restore one save each).
 
 A failure in 5 or 6 shows the integrity alert and no page of that part is drawn for
 the session; the other parts still draw. A failure in 1 to 4 makes the pack unusable.
@@ -1498,20 +1536,18 @@ and marks are geometry checked against `hafsData` and the base pack, never text.
 
 ### Open points
 
-- The keys of the pages' `ExtGState` dictionaries were not reported by S2 (the spike
-  stored `gs` names only). The rule above may stop the build; then the lead decides.
-- The default visibility of the optional-content groups was not reported; the build
-  stops if a used layer is off.
-- Whether all painted ink lies within the MediaBox was not reported; the build stops on
-  a page where it does not.
+- Settled by P-1's run on all 604 pages (2026-12-15): the `ExtGState` keys are `Type`,
+  `CA`, `ca`, `BM` (`/Normal`, `/Darken`), `SMask`, `AIS`, `OP`, `op`, `OPM`, `SA`, allowed as
+  above; no used layer is off by default; with clips applied all painted ink lies within
+  the MediaBox. The build stops if a later file differs.
 - The horizontal line extents and the line grid's top and bottom were not measured by
   S2a; the 20-page highlight check (pending human check, B0.3) covers them.
 - S2c measured decoding on a server CPU only; NF-02 frame times, memory and the
   UI-isolate build cost on the reference devices wait for the device harness. D-265's
   zlib fallback would be `drawing.version` 2.
-- The licence `text`, `permission_ref` and `notice` of the `pages` source come from
-  the rights register's KFGQPC record "Hafs text, riwayat texts, fonts, page fonts"
-  (D-268); if it lacks any of them, P-1 stops (a pack is built only for an item whose
+- The licence `text`, `permission_ref` and `notice` of the `pages` source are the base
+  pack's KFGQPC text source's, which come from the rights register's KFGQPC record "Hafs
+  text, riwayat texts, fonts, page fonts" (D-268 (3)); if any is missing, P-1 stops (a pack is built only for an item whose
   rights record is complete).
 - `docs/PACK_CATALOGUE.md` does not yet list kind `pages`; P-2 adds it with the
   installer.

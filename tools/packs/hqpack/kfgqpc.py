@@ -52,6 +52,8 @@ class KfgqpcAya:
     page: int
     text: str
     emlaey: str
+    line_start: int = 0
+    line_end: int = 0
 
 
 def check_file_name(path):
@@ -197,6 +199,8 @@ def _entry(entry, index):
         page=entry["page"],
         text=entry["aya_text"],
         emlaey=entry["aya_text_emlaey"],
+        line_start=entry["line_start"],
+        line_end=entry["line_end"],
     )
 
 
