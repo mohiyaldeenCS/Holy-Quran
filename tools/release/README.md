@@ -547,7 +547,9 @@ their catalogue until `lib/config/catalogue_config.dart` moves to `catalogue-3`.
    the report, their signatures (both verified under a key the app holds), `SHA256SUMS` (the manifest, the thirty
    parts and the report), and the manifest itself: id, version 1, kind `pages`, format 5, no `files`, exactly the
    thirty `parts` `pages-01.sqlite` to `pages-30.sqlite` in order, covering pages 1 to 604 without a gap, each with a
-   size and a hash, one changelog entry of the version, one `pages` source with a name. Each downloaded part's size
+   size and a hash, one changelog entry of the version, and the facts D-272 names: `riwaya` `hafs`, `edition.id`
+   `kfgqpc-madinah-1441`, exactly one `pages` source whose `publisher` is `King Fahd Glorious Quran Printing Complex`
+   and `version` `1441H`; any difference stops the build with a message naming D-272. Each downloaded part's size
    and SHA-256 must equal the manifest's. The parts are not copied to `OUT`.
 3. `build`: format 3 is catalogue-2 as published, parsed and written again with the same serialisation, plus the
    pages entry; packs stay in order of `id`, and `recitations` are carried over exactly. It is refused if catalogue-2
@@ -558,7 +560,8 @@ their catalogue until `lib/config/catalogue_config.dart` moves to `catalogue-3`.
    in its order (name, size, hash), the rest as below.
 5. `collect` and `check-out` of `catalogue_release.py`.
 
-The pages entry, every field from the signed manifest or the Release's addresses (nothing written by hand):
+The pages entry, every field from the signed manifest or the Release's addresses, except `source` and `title`, which are
+D-272's two strings, written only after the manifest check above:
 
 | Field | From |
 | --- | --- |
@@ -567,8 +570,8 @@ The pages entry, every field from the signed manifest or the Release's addresses
 | `manifest.url`, `signature` | `https://github.com/<repository>/releases/download/pages-kfgqpc-1441-1/pages-kfgqpc-1441-1-manifest.json` and that with `.sig` |
 | `manifest.bytes`, `manifest.sha256` | the size and SHA-256 of the manifest's exact bytes as downloaded |
 | `files[]` | one per manifest `parts` entry, in order: `name` = `file`, `bytes` and `sha256` as the manifest, `url` = the Release asset `pages-kfgqpc-1441-1-<file>` |
-| `source` | the `name` of the manifest's `pages` source |
-| `title` | the same name: a pages manifest has no title and its parts store none, so the source's name is shown until the owner gives one |
+| `source` | `PAGES_SOURCE` in `catalogue3_release.py`: «مجمع الملك فهد» (D-272; the manifest's source name is English) |
+| `title` | `PAGES_TITLE`: «صفحات المصحف برواية حفص، طبعة ١٤٤١هـ» (D-272; a pages manifest has no title and its parts store none) |
 | `changes` | the changelog entry of the manifest's version |
 | `role` | `null` |
 

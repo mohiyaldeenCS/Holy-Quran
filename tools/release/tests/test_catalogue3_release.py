@@ -76,11 +76,31 @@ class PagesManifestTest(unittest.TestCase):
         for changelog in ([], [entry, entry], [dict(entry, version=2)], [dict(entry, summary="")]):
             self.refused(support.pages_manifest(changelog=changelog), "changelog")
 
-    def test_one_named_pages_source_is_needed(self):
-        self.refused(support.pages_manifest(sources=[]), "one pages source")
-        self.refused(support.pages_manifest(sources=[{"role": "pages"}]), "one pages source")
-        both = [{"role": "pages", "name": "a"}, {"role": "pages", "name": "b"}]
-        self.refused(support.pages_manifest(sources=both), "one pages source")
+    def test_exactly_one_pages_source_is_needed(self):
+        pages = support.pages_manifest()["sources"][0]
+        self.refused(support.pages_manifest(sources=[]), "D-272 needs exactly one pages source")
+        self.refused(support.pages_manifest(sources=[pages, pages]), "D-272 needs exactly one pages source")
+
+    def test_changing_any_one_fact_of_d272_stops_the_build(self):
+        def source(**change):
+            manifest = support.pages_manifest()
+            manifest["sources"][0].update(change)
+            return manifest
+
+        cases = (
+            support.pages_manifest(riwaya="warsh"),
+            support.pages_manifest(edition={"id": "other-edition", "pages": 604, "lines": 15}),
+            support.pages_manifest(edition=None),
+            source(publisher="Another publisher"),
+            source(version="1442H"),
+        )
+        for manifest in cases:
+            self.refused(manifest, "D-272")
+        missing = support.pages_manifest()
+        del missing["riwaya"]
+        self.refused(missing, "D-272")
+        with self.assertRaises(rr.ReleaseError):
+            c3.pages_entry(encode(cases[0]), cases[0])
 
 
 class PagesEntryTest(unittest.TestCase):
@@ -96,8 +116,8 @@ class PagesEntryTest(unittest.TestCase):
         self.assertEqual(entry["manifest"], {"url": "%s/%s/%s-manifest.json" % (PUBLIC, tag, tag), "bytes": len(data),
                                              "sha256": hashlib.sha256(data).hexdigest()})
         self.assertEqual(entry["signature"], "%s/%s/%s-manifest.json.sig" % (PUBLIC, tag, tag))
-        self.assertEqual(entry["title"], support.SOURCE_NAME)
-        self.assertEqual(entry["source"], support.SOURCE_NAME)
+        self.assertEqual(entry["title"], c3.PAGES_TITLE)
+        self.assertEqual(entry["source"], c3.PAGES_SOURCE)
         self.assertEqual(entry["changes"], "Synthetic first version")
         self.assertEqual([f["name"] for f in entry["files"]], ["pages-%02d.sqlite" % n for n in range(1, 31)])
         for file, part in zip(entry["files"], manifest["parts"]):

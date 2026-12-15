@@ -18,6 +18,7 @@ sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
 import catalogue3_dry_support as support  # noqa: E402
+import catalogue3_release as c3  # noqa: E402
 import format3_parser  # noqa: E402
 import local_server  # noqa: E402
 import pages_release as pr  # noqa: E402
@@ -126,7 +127,7 @@ class Catalogue3ScriptTest(unittest.TestCase):
             self.assertEqual(file, {"name": part["file"], "url": "%s/%s/%s" % (PUBLIC, TAG, name),
                                     "bytes": len(part_bytes), "sha256": hashlib.sha256(part_bytes).hexdigest()})
         self.assertEqual((pack["id"], pack["version"], pack["role"]), ("pages-kfgqpc-1441", 1, None))
-        self.assertEqual((pack["title"], pack["source"]), (support.SOURCE_NAME, support.SOURCE_NAME))
+        self.assertEqual((pack["title"], pack["source"]), (c3.PAGES_TITLE, c3.PAGES_SOURCE))
         self.assertEqual(pack["changes"], "Synthetic first version")
 
     def test_the_same_inputs_give_the_same_bytes(self):

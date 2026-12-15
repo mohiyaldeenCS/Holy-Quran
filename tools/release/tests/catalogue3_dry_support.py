@@ -19,7 +19,7 @@ import pages_release as pr  # noqa: E402
 import timing_fake_release as fake  # noqa: E402
 
 BASE = "https://example.invalid/synthetic"
-SOURCE_NAME = "Synthetic pages source"
+PUBLISHER = "King Fahd Glorious Quran Printing Complex"
 REPORT = b'{"synthetic": "pages report"}\n'
 
 
@@ -39,7 +39,9 @@ def pages_manifest(**replace):
         "changelog": [{"version": pr.VERSION, "date": "2026-01-02", "summary": "Synthetic first version"}],
         "riwaya": "hafs",
         "text_pack": {"id": "hafs-kfgqpc", "surah_sha256": {}},
-        "sources": [{"role": "pages", "name": SOURCE_NAME}, {"role": "page_lines", "name": "Synthetic lines"}],
+        "edition": {"id": "kfgqpc-madinah-1441", "pages": 604, "lines": 15},
+        "sources": [{"role": "pages", "name": "Synthetic pages source", "publisher": PUBLISHER, "version": "1441H"},
+                    {"role": "page_lines", "name": "Synthetic lines"}],
         "parts": parts,
     }
     manifest.update(replace)

@@ -2,12 +2,13 @@
 the published catalogue of format 2 (Release `catalogue-2`, whose signature is checked), every entry of it
 carried over as it stands, plus the one pack of kind `pages`, `pages-kfgqpc-1441`, built from its Release.
 
-The pages entry is read from the signed manifest and nothing else: `id`, `version` and `kind` are the
-manifest's; `files` are its thirty `parts` (name, size and SHA-256), in its order, at the Release's asset
+The pages entry is read from the signed manifest, except `title` and `source`: `id`, `version` and `kind` are
+the manifest's; `files` are its thirty `parts` (name, size and SHA-256), in its order, at the Release's asset
 addresses; `manifest` is the size and SHA-256 of the manifest's exact bytes; `signature` is the address of its
-signature; `source` is the `name` of its `pages` source; `changes` is the changelog entry of its version.
-`title` is the same source name: a pages manifest has no title and its parts store none, so none is written
-here. `role` is null.
+signature; `changes` is the changelog entry of its version. `title` and `source` are D-272's two strings
+(PAGES_TITLE, PAGES_SOURCE), since a pages manifest has no title and its source name is English; they are
+written only once the manifest says what D-272 names (riwaya, edition, publisher and version of its one `pages`
+source), and any difference stops the build. `role` is null.
 
 Standard library, plus `openssl`. Public download addresses only: no token. Nothing downloaded is executed,
 and nothing here reads or writes Quran text or a drawing.
@@ -41,6 +42,13 @@ SOURCE_CATALOGUE_TAG = "catalogue-2"
 CATALOGUE_LIMIT = 4 * 1024 * 1024
 PAGES_MANIFEST_VERSION = 5
 PAGES = 604
+# D-272: the pages entry's Arabic title and source, written only after the manifest's identity is checked.
+PAGES_TITLE = "صفحات المصحف برواية حفص، طبعة ١٤٤١هـ"
+PAGES_SOURCE = "مجمع الملك فهد"
+D272_FACTS = (
+    ("riwaya", "hafs"), ("edition.id", "kfgqpc-madinah-1441"),
+    ("pages source publisher", "King Fahd Glorious Quran Printing Complex"), ("pages source version", "1441H"),
+)
 HEX = re.compile(r"^[0-9a-f]{64}$")
 PART_KEYS = ("file", "first_page", "last_page", "bytes", "sha256")
 FILE_KEYS = ("name", "url", "bytes", "sha256")
@@ -125,8 +133,8 @@ def fetch_pages(work, keys, base=apk_pack.DOWNLOAD_BASE, parts=pr.PARTS):
 
 def check_manifest(manifest, where, parts=pr.PARTS):
     """The pages manifest as the catalogue needs it (docs/CONTENT_PACKS.md, "Format version 5"): identity, a
-    `parts` list of exactly the thirty files in order that covers pages 1 to 604, one pages source, one
-    changelog entry of its version. The pack's full verification was pages-pack.sh's."""
+    `parts` list of exactly the thirty files in order that covers pages 1 to 604, one pages source, the facts
+    D-272 names (`_check_d272`), one changelog entry of its version. The pack's full verification was pages-pack.sh's."""
     if not isinstance(manifest, dict):
         fail("%s: the manifest is not an object" % where)
     identity = (manifest.get("id"), manifest.get("version"), manifest.get("kind"), manifest.get("format_version"))
@@ -154,15 +162,22 @@ def check_manifest(manifest, where, parts=pr.PARTS):
                and c.get("version") == manifest["version"]] if isinstance(manifest.get("changelog"), list) else []
     if len(changes) != 1 or not isinstance(changes[0], str) or not changes[0]:
         fail("%s: the changelog does not have exactly one entry of version %d" % (where, manifest["version"]))
-    _source_name(manifest, where)
+    _check_d272(manifest, where)
 
 
-def _source_name(manifest, where):
+def _check_d272(manifest, where):
+    """The facts D-272 rests on: the Arabic title and source are only true of this edition and publisher."""
     sources = manifest.get("sources")
-    named = [s for s in sources if isinstance(s, dict) and s.get("role") == "pages"] if isinstance(sources, list) else []
-    if len(named) != 1 or not isinstance(named[0].get("name"), str) or not named[0]["name"]:
-        fail("%s: the manifest does not have one pages source with a name" % where)
-    return named[0]["name"]
+    pages = [s for s in sources if isinstance(s, dict) and s.get("role") == "pages"] if isinstance(sources, list) else []
+    if len(pages) != 1:
+        fail("%s: D-272 needs exactly one pages source in the manifest, and it has %d" % (where, len(pages)))
+    edition = manifest.get("edition")
+    found = (manifest.get("riwaya"), edition.get("id") if isinstance(edition, dict) else None,
+             pages[0].get("publisher"), pages[0].get("version"))
+    for (what, wanted), got in zip(D272_FACTS, found):
+        if got != wanted:
+            fail("%s: D-272 names %s %r and the manifest says %r; the pages title and source are not written"
+                 % (where, what, wanted, got))
 
 
 def _changes(manifest):
@@ -170,19 +185,19 @@ def _changes(manifest):
 
 
 def pages_entry(manifest_bytes, manifest, public_base=apk_pack.DOWNLOAD_BASE):
-    """The catalogue entry of the pages pack, every field from the manifest or from the Release's addresses."""
+    """The catalogue entry of the pages pack: the manifest's and the Release's addresses, and D-272's title and
+    source."""
     check_manifest(manifest, pr.PACK_ID)
     url = "%s/%s/" % (public_base, pr.TAG)
     manifest_name = pr.release_names()[0]
-    name = _source_name(manifest, pr.PACK_ID)
     return {
-        "id": manifest["id"], "kind": "pages", "version": manifest["version"], "title": name,
+        "id": manifest["id"], "kind": "pages", "version": manifest["version"], "title": PAGES_TITLE,
         "manifest": {"url": url + manifest_name, "bytes": len(manifest_bytes),
                      "sha256": hashlib.sha256(manifest_bytes).hexdigest()},
         "signature": url + manifest_name + ".sig",
         "files": [{"name": p["file"], "url": url + "%s-%s" % (pr.TAG, p["file"]), "bytes": p["bytes"],
                    "sha256": p["sha256"]} for p in manifest["parts"]],
-        "source": name, "changes": _changes(manifest), "role": None,
+        "source": PAGES_SOURCE, "changes": _changes(manifest), "role": None,
     }
 
 
@@ -226,7 +241,8 @@ def build(work, date):
 def verify(data, work=None):
     """Format 3's rules: format 2's on everything but the pages pack, and exactly one pages pack, whose
     fields are the manifest's (WORK/pages/manifest.json) when WORK is given: the manifest's size and hash, the
-    part list in the manifest's order with each size and hash, the addresses of the Release."""
+    part list in the manifest's order with each size and hash, the addresses of the Release; `title` and
+    `source` are D-272's."""
     try:
         catalogue = json.loads(data.decode("utf-8"))
         assert isinstance(catalogue, dict) and isinstance(catalogue.get("packs"), list)
@@ -261,7 +277,7 @@ def _pages_problems(pack, work):
             if pack[key] != wanted[key]:
                 problems.append("the pages pack's files are not the manifest's parts, in its order")
         elif pack[key] != wanted[key]:
-            problems.append("the pages pack's %s is not the manifest's" % key)
+            problems.append("the pages pack's %s is not %s" % (key, "D-272's" if key in ("title", "source") else "the manifest's"))
     return problems
 
 

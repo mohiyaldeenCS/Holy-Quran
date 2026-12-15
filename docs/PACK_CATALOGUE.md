@@ -214,9 +214,11 @@ Format 3 is format 2 with this change, and no other (D-264).
   in the manifest's order; the manifest's `parts` repeats their sizes and hashes.
 - The `pages` entry's fields are read from its signed manifest and the Release's addresses
   (`tools/release/catalogue-3.sh`): `files` are the manifest's `parts` (name, size, hash) at the Release's asset
-  addresses, `source` is the name of its `pages` source, `changes` its changelog entry, `role` is null, and `title`
-  is the same source name, since a pages manifest has no title. Every other entry is catalogue-2's, carried over
-  unchanged.
+  addresses, `changes` is its changelog entry, `role` is null. `title` and `source` are D-272's strings
+  («صفحات المصحف برواية حفص، طبعة ١٤٤١هـ» and «مجمع الملك فهد»), since a pages manifest has no title and its source
+  name is English; they are written only after the manifest is checked to say `riwaya` `hafs`, `edition.id`
+  `kfgqpc-madinah-1441` and exactly one `pages` source of publisher `King Fahd Glorious Quran Printing Complex`,
+  version `1441H`, and any difference stops the build. Every other entry is catalogue-2's, carried over unchanged.
 - A format 3 catalogue is published at its own address, `catalogue-3`, so that apps that
   read formats 1 and 2 keep their own; the app's address moves to it when the first
   `pages` pack is published (`lib/config/catalogue_config.dart`).
