@@ -2,6 +2,11 @@ import 'dart:typed_data';
 
 import '../../../domain/models/page_drawing.dart';
 
+/// The most operators a record holds after `REF` expansion, and a page's
+/// joined list (docs/CONTENT_PACKS.md, "Numbers"; a real page has about
+/// 25,000).
+const maxOperators = 1 << 20;
+
 /// Operators and their operands in the flat arrays [PageDrawing] describes,
 /// built one operator at a time. Each operator remembers where its operands
 /// begin, so that a run of operators can be copied into another buffer.
