@@ -160,6 +160,13 @@ class _ZoomablePageState extends State<ZoomablePage> {
                   colors: colors,
                 ),
               ),
+              CustomPaint(
+                painter: PageRecitationLinePainter(
+                  camera: _camera,
+                  boxes: widget.recited,
+                  colors: colors,
+                ),
+              ),
               RepaintBoundary(
                 child: CustomPaint(
                   painter: PagePainter(

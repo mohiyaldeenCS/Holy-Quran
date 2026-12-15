@@ -9,8 +9,11 @@ import 'package:holyquran/ui/core/theme/tokens.g.dart';
 /// An ayah of a page painted as the surah reader paints it, from the
 /// rectangles of its span through the page's own [camera], so it lies on the
 /// ayah at every magnification. It is painted behind the page, which it never
-/// alters. The two kinds are [PageSelectionPainter] and
-/// [PageRecitationPainter].
+/// alters, and nothing is drawn over it. The three layers, from the back, are
+/// [PageRecitationPainter], [PageSelectionPainter] and
+/// [PageRecitationLinePainter]; the line is over the selection, which is
+/// opaque in every theme, so that a recited ayah that is also selected keeps
+/// its sign.
 abstract base class PageHighlightPainter extends CustomPainter {
   PageHighlightPainter({
     required this.camera,
@@ -60,11 +63,24 @@ final class PageSelectionPainter extends PageHighlightPainter {
 
 /// The ayah being recited (`SY-01`, D-262): its whole span in `highlight-ayah`,
 /// as the surah reader marks it, with no frame, which tells it from a
-/// selection.
+/// selection. The sign that does not rest on colour is the
+/// [PageRecitationLinePainter]'s.
 final class PageRecitationPainter extends PageHighlightPainter {
   PageRecitationPainter({
     required super.camera,
     required super.boxes,
     required super.colors,
   }) : super(kind: HighlightKind.recitedAyah);
+}
+
+/// The recited ayah's line (`SY-01`, `AX-05`, D-277): `highlight-word-line`, 2
+/// px along the bottom of each rectangle of its span, as `.qk-hl-word` draws
+/// it. The rectangles are placed through the camera and the line is cut from
+/// them in the box's own pixels, so it stays 2 px at every magnification.
+final class PageRecitationLinePainter extends PageHighlightPainter {
+  PageRecitationLinePainter({
+    required super.camera,
+    required super.boxes,
+    required super.colors,
+  }) : super(kind: HighlightKind.recitedLine);
 }
