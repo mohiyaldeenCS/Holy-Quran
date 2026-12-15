@@ -25,7 +25,8 @@ final class PackRowState {
     required this.integrityFailed,
     this.previousVersion,
     this.rollbackFailed = false,
-  });
+    int? bytesToFetch,
+  }) : _bytesToFetch = bytesToFetch;
 
   final Resource resource;
   final bool integrityFailed;
@@ -37,7 +38,14 @@ final class PackRowState {
   /// The user's last rollback of this pack failed.
   final bool rollbackFailed;
 
+  final int? _bytesToFetch;
+
   CatalogueEntry get entry => resource.entry;
+
+  /// The size the row shows: what a download of the entry would fetch now,
+  /// which for a pages pack an update lowers by the parts the device holds;
+  /// the entry's whole size where nothing is reused.
+  int get bytes => _bytesToFetch ?? entry.bytes;
 
   ResourceState get state => resource.state;
 

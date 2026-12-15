@@ -30,6 +30,7 @@ import '../../../../../testing/fakes/fake_catalogue_repository.dart';
 import '../../../../../testing/fakes/fake_pack_install_repository.dart';
 import '../../../../../testing/fakes/fake_pack_integrity_repository.dart';
 import '../../../../../testing/golden.dart';
+import '../pages_fixtures.dart';
 import '../resources_fixtures.dart';
 
 final _l10n = lookupAppLocalizations(const Locale('ar'));
@@ -495,6 +496,47 @@ void main() {
       await tester.tap(find.bySemanticsLabel(_l10n.back));
       await tester.pumpAndSettle();
       expect(find.byType(ResourcesScreen), findsNothing);
+    });
+  });
+
+  group('the pages pack (OF-01, B0.3)', () {
+    setUp(() => _catalogue.catalogue = pagesCatalogue());
+
+    testWidgets('is a row of the page mushaf category, with its whole size, '
+        'and downloads through the installer', (tester) async {
+      await _pump(tester);
+
+      expect(find.text(_l10n.resourceCategoryPageMushaf), findsOneWidget);
+      final size = megabytes(_l10n, 6000000);
+      expect(
+        _inRow(pagesId, find.textContaining(_l10n.resourceAvailableMeta(size))),
+        findsOneWidget,
+      );
+
+      await tester.tap(_inRow(pagesId, find.text(_l10n.resourceDownload)));
+      await tester.pump();
+      expect(_installs.calls, [('install', pagesId)]);
+    });
+
+    testWidgets('an update shows the size of the parts still to fetch, and '
+        'an installed pack offers its removal', (tester) async {
+      _catalogue.catalogue = pagesCatalogue(version: 2);
+      _installs.installed = [
+        installedPages(parts: [1, 3]),
+      ];
+      await _pump(tester);
+
+      expect(
+        _inRow(pagesId, find.textContaining(megabytes(_l10n, partBytes(2)))),
+        findsOneWidget,
+      );
+
+      _installs.installed = [installedPages()];
+      _catalogue.catalogue = pagesCatalogue();
+      await tester.pumpAndSettle();
+      await tester.tap(_inRow(pagesId, find.text(_l10n.resourceDelete)));
+      await tester.pump();
+      expect(_installs.calls, [('delete', pagesId)]);
     });
   });
 }
