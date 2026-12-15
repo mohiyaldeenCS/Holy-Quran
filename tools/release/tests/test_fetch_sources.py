@@ -96,6 +96,25 @@ def serving(bodies):
     return fetch
 
 
+ARCHIVE_MEMBERS = [("pages/", b""), ("pages/001.ai", SYNTHETIC), ("pages/002.ai", OTHER)]
+
+
+def archive_source(archive, **changes):
+    source = {
+        "id": "pages",
+        "kind": "archive",
+        "file": "pages.zip",
+        "url": "https://example.invalid/pages.zip",
+        "size": len(archive),
+        "sha256": sha(archive),
+        "members": [
+            {"path": name, "size": len(data), "sha256": sha(data)} for name, data in ARCHIVE_MEMBERS[1:]
+        ],
+    }
+    source.update(changes)
+    return source
+
+
 GOOD_MEMBERS = [("top dir/data/", b""), ("top dir/data/a.txt", SYNTHETIC), ("top dir/other.bin", OTHER)]
 
 
@@ -266,6 +285,41 @@ class RunTest(unittest.TestCase):
         self.assertEqual(os.listdir(self.out), [])
 
 
+class ArchiveTest(unittest.TestCase):
+    setUp = RunTest.setUp
+    run_sources = RunTest.run_sources
+    assert_stops = RunTest.assert_stops
+
+    def test_an_archive_is_kept_whole_and_its_members_checked_in_place(self):
+        archive = make_zip(ARCHIVE_MEMBERS)
+        source = archive_source(archive)
+        self.run_sources(fs.select([source, file_source()], ["pages"]), {source["url"]: archive})
+        self.assertEqual(sorted(os.listdir(self.out)), [fs.MARKER, "pages"])
+        self.assertEqual(os.listdir(os.path.join(self.out, "pages")), ["pages.zip"])
+        with open(os.path.join(self.out, "pages", "pages.zip"), "rb") as handle:
+            self.assertEqual(handle.read(), archive)
+
+    def test_an_archive_is_fetched_only_when_named(self):
+        archive = make_zip(ARCHIVE_MEMBERS)
+        self.assertEqual([s["id"] for s in fs.select([archive_source(archive), file_source()])], ["plain"])
+        with self.assertRaises(fs.SourceError):
+            fs.select([file_source()], ["pages"])
+
+    def test_a_member_whose_bytes_differ_stops(self):
+        archive = make_zip([ARCHIVE_MEMBERS[0], ARCHIVE_MEMBERS[1], ("pages/002.ai", OTHER[::-1])])
+        source = archive_source(archive)
+        self.assert_stops([source], {source["url"]: archive}, "the pin says")
+
+    def test_members_in_another_order_or_an_extra_member_stop(self):
+        for members in (
+            [ARCHIVE_MEMBERS[0], ARCHIVE_MEMBERS[2], ARCHIVE_MEMBERS[1]],
+            ARCHIVE_MEMBERS + [("pages/003.ai", b"x")],
+        ):
+            archive = make_zip(members)
+            source = archive_source(archive)
+            self.assert_stops([source], {source["url"]: archive}, "exactly the pinned members in order")
+
+
 class LoadSourcesTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -342,13 +396,38 @@ class LoadSourcesTest(unittest.TestCase):
     def test_the_real_pins_load(self):
         sources = fs.load_sources(os.path.join(os.path.dirname(HERE), "sources.json"))
         self.assertEqual(
-            [s["id"] for s in sources], ["kfgqpc-hafs", "tanzil-text", "tanzil-metadata", "quran-align"]
+            [s["id"] for s in sources],
+            ["kfgqpc-hafs", "tanzil-text", "tanzil-metadata", "quran-align", "kfgqpc-pages-1441"],
         )
+        self.assertEqual([s["id"] for s in fs.select(sources)], ["kfgqpc-hafs", "tanzil-text", "tanzil-metadata", "quran-align"])
+
+    def test_the_real_page_pins_are_the_604_pages_of_d260(self):
+        sources = fs.load_sources(os.path.join(os.path.dirname(HERE), "sources.json"))
+        pages = fs.select(sources, ["kfgqpc-pages-1441"])[0]
+        self.assertEqual((pages["kind"], pages["size"], pages["sha256"]), (
+            "archive", 443825492, "c2fa8d93a7c4f689b58eb32756e1ae56cd1b7ce4826f63e09723be8b092224fb"))
+        self.assertEqual(pages["url"], "https://qurancomplex.gov.sa/files/downloads/1441-mushaf-hafs-ai.zip")
+        self.assertEqual(
+            [m["path"] for m in pages["members"]],
+            ["1441-mushaf-hafs-ai/%03d___Hafs39__DM.ai" % n for n in range(1, 605)],
+        )
+
+    def test_an_archive_pin_has_no_out_and_no_repeat(self):
+        archive = make_zip(ARCHIVE_MEMBERS)
+        document = {"format": 1, "sources": [archive_source(archive)]}
+        document["sources"][0]["members"][0]["out"] = "x"
+        self.refuses(document, "a field other than")
+        document = {"format": 1, "sources": [archive_source(archive)]}
+        document["sources"][0]["members"].append(dict(document["sources"][0]["members"][0]))
+        self.refuses(document, "a repeated pin")
 
 
 class MainTest(unittest.TestCase):
     def test_usage_and_a_bad_pins_file(self):
         self.assertEqual(fs.main([]), 2)
+        self.assertEqual(fs.main(["out", "--only"]), 2)
+        self.assertEqual(fs.main(["out", "--sources", "a", "--sources", "b"]), 2)
+        self.assertEqual(fs.main(["--only", "x"]), 2)
         with tempfile.TemporaryDirectory() as parent:
             pins = os.path.join(parent, "bad.json")
             with open(pins, "w") as handle:
