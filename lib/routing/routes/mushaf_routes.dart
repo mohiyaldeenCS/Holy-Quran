@@ -39,9 +39,10 @@ import 'package:holyquran/ui/features/resources/view_models/pages_download_view_
 import 'package:holyquran/ui/features/resources/views/pages_download_prompt.dart';
 import 'package:provider/provider.dart';
 
-/// The reader in surah mode, at the mushaf tab's root and at an address
-/// (`NV-06`), the reader in page mode at a page or at the page of an ayah
-/// (`RD-03`; the mode switch of `RD-04` links to it), and the sheet
+/// The mushaf tab's root, which opens the reader in the mode chosen last
+/// (`RD-04`), the reader in surah mode at an address (`NV-06`), the reader in
+/// page mode at a page or at the page of an ayah (`RD-03`; the mode switch of
+/// `RD-04` links to it), and the sheet
 /// «مقدمة السورة». Their view models read the pack through repositories the
 /// app may not provide yet; without them the reader shows no text, with the
 /// alert of the base pack, the page reader shows nothing, and the sheet is
@@ -54,7 +55,7 @@ FeatureRoutes mushafRoutesFor(({String id, int version})? basePack) =>
     FeatureRoutes(
       tabRoot: TabRoot(
         ShellTab.mushaf,
-        (context, state) => _reader(context, null, basePack?.id),
+        (context, state) => _tabReader(context, state, basePack?.id),
         redirect: _openInChosenMode,
       ),
       tabChildren: {
@@ -80,8 +81,11 @@ FeatureRoutes mushafRoutesFor(({String id, int version})? basePack) =>
           ),
           GoRoute(
             path: '${Routes.mushaf}/${RoutePaths.mushafPageOf}',
-            builder: (context, state) =>
-                _pageReader(context, address: Routes.addressOf(state)),
+            builder: (context, state) => _pageReader(
+              context,
+              address: Routes.addressOf(state),
+              declineAt: Routes.addressOf(state),
+            ),
           ),
         ],
       },
@@ -112,20 +116,45 @@ FeatureRoutes mushafRoutesFor(({String id, int version})? basePack) =>
       ],
     );
 
+// Whether the tab's first screen is the page reader: page mode is remembered
+// (`RD-04`) and the going does not ask for the surah reader.
+bool _opensPageReader(BuildContext context, GoRouterState state) =>
+    state.extra != Routes.surahReaderExtra &&
+    context.read<AppSettingsRepository?>()?.readerMode == ReaderMode.page;
+
 // The mushaf tab opens in the mode chosen last (`RD-04`): in page mode, at the
-// page of the last position, unless the going asks for the surah reader. The
-// redirect runs for every location under the tab too; only the tab's own is
-// changed.
+// page of the last position; an ayah address opened in page mode opens the page
+// reader at that ayah (D-280). Neither happens when the going asks for the
+// surah reader. The redirect runs for every location under the tab too; only
+// these two are changed, and a malformed address is left to the router's own
+// handling.
 String? _openInChosenMode(BuildContext context, GoRouterState state) {
-  if (state.uri.path != Routes.mushaf ||
-      state.extra == Routes.surahReaderExtra) {
+  if (!_opensPageReader(context, state)) return null;
+  if (state.uri.path == Routes.mushaf) {
+    final last = context.read<ReadingPositionRepository?>()?.last;
+    return last == null ? Routes.mushafPage(1) : Routes.mushafPageOf(last);
+  }
+  if (state.fullPath != '${Routes.mushaf}/${RoutePaths.mushafRead}') {
     return null;
   }
-  if (context.read<AppSettingsRepository?>()?.readerMode != ReaderMode.page) {
-    return null;
+  final address = Routes.addressOf(state);
+  return address == null ? null : Routes.mushafPageOf(address);
+}
+
+// The tab's first screen. A redirect does not run when Back reaches it, so a
+// screen stacked over the tab (the index, the surah reader reached by `go`)
+// would leave the surah reader beneath it in page mode: the first screen is
+// the page reader then, at the last position, as the redirect would open it.
+Widget _tabReader(
+  BuildContext context,
+  GoRouterState state,
+  String? basePackId,
+) {
+  if (!_opensPageReader(context, state)) {
+    return _reader(context, null, basePackId);
   }
   final last = context.read<ReadingPositionRepository?>()?.last;
-  return last == null ? Routes.mushafPage(1) : Routes.mushafPageOf(last);
+  return _pageReader(context, address: last, declineAt: last);
 }
 
 Widget _reader(
@@ -183,41 +212,63 @@ AyahTools _ayahTools(BuildContext context) {
 }
 
 // A page reader without a page or an ayah opens at the first page. With no
-// pages pack it offers the download (`RD-03`, PRD §10.7).
-Widget _pageReader(BuildContext context, {int? page, QuranAddress? address}) =>
-    _withModeChoice(
-      context,
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider<PageReaderViewModel>(
-            create: (context) => PageReaderViewModel(
-              pages: context.read<MushafPageRepository?>(),
-              index: context.read<QuranIndexRepository?>(),
-              text: context.read<QuranTextRepository?>(),
-              page: page ?? 1,
-              address: address,
-              bookmarks: context.read<BookmarkRepository?>(),
-              categories: context.read<CategoryRepository?>(),
-              player: context.read<PlayerRepository?>(),
-              tools: _ayahTools(context),
-              position: _pagePosition(context),
-            ),
-          ),
-          ChangeNotifierProvider<PagesDownloadViewModel?>(
-            create: _pagesDownload,
-          ),
-        ],
-        child: Builder(
-          builder: (context) => PageReaderScreen(
-            viewModel: Provider.of<PageReaderViewModel>(context, listen: false),
-            unavailableBuilder: (context) => PagesDownloadPrompt(
-              viewModel: context.read<PagesDownloadViewModel?>(),
-              onDecline: () => unawaited(returnToSurahMode(context)),
+// pages pack it offers the download (`RD-03`, PRD §10.7); declined, the surah
+// reader opens at [declineAt], the ayah the page reader was opened at. The tab
+// root's page reader and the one the redirects open at the last position are
+// told apart from a link by that position: the tab's own reader opens there,
+// so a decline goes to the tab and leaves one reader, as Back leaves it.
+Widget _pageReader(
+  BuildContext context, {
+  int? page,
+  QuranAddress? address,
+  QuranAddress? declineAt,
+}) => _withModeChoice(
+  context,
+  MultiProvider(
+    providers: [
+      ChangeNotifierProvider<PageReaderViewModel>(
+        create: (context) => PageReaderViewModel(
+          pages: context.read<MushafPageRepository?>(),
+          index: context.read<QuranIndexRepository?>(),
+          text: context.read<QuranTextRepository?>(),
+          page: page ?? 1,
+          address: address,
+          bookmarks: context.read<BookmarkRepository?>(),
+          categories: context.read<CategoryRepository?>(),
+          player: context.read<PlayerRepository?>(),
+          tools: _ayahTools(context),
+          position: _pagePosition(context),
+        ),
+      ),
+      ChangeNotifierProvider<PagesDownloadViewModel?>(create: _pagesDownload),
+    ],
+    child: Builder(
+      builder: (context) => PageReaderScreen(
+        viewModel: Provider.of<PageReaderViewModel>(context, listen: false),
+        unavailableBuilder: (context) => PagesDownloadPrompt(
+          viewModel: context.read<PagesDownloadViewModel?>(),
+          onDecline: () => unawaited(
+            returnToSurahMode(
+              context,
+              ayah: declineAt,
+              tabReaderAt: _lastPosition(context),
             ),
           ),
         ),
+        onAddressUnplaced: declineAt == null
+            ? null
+            : (ayah) => openSurahReaderAt(
+                context,
+                ayah,
+                tabReaderAt: _lastPosition(context),
+              ),
       ),
-    );
+    ),
+  ),
+);
+
+QuranAddress? _lastPosition(BuildContext context) =>
+    context.read<ReadingPositionRepository?>()?.last;
 
 PageReadingPosition? _pagePosition(BuildContext context) {
   final pages = context.read<MushafPageRepository?>();

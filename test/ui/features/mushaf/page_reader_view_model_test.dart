@@ -106,8 +106,18 @@ void main() {
         await model.open();
 
         expect(model.page, 3);
+        expect(model.unplacedAddress, _at(2, 255));
       },
     );
+
+    test('has no unplaced ayah when the pack places it', () async {
+      pages.pages[_at(2, 255)] = const Ok(48);
+      final model = create(address: _at(2, 255));
+
+      await model.open();
+
+      expect(model.unplacedAddress, isNull);
+    });
 
     test('keeps a page past the last inside the pack', () async {
       final model = create(page: 9999);
