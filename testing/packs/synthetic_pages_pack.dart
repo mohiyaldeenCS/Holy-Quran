@@ -125,6 +125,8 @@ final class SyntheticPagesPack {
 /// size and hash, for tests that read one part. [foreignKeys] false lets
 /// [editPart] write rows that break a reference. [editPart] changes a part's rows inside its transaction, before the file
 /// is hashed; [edit] changes the manifest after the entries are filled in.
+/// [drawingOf] gives the operators a page is drawn with instead of the
+/// synthetic ones; null keeps them.
 Future<SyntheticPagesPack> buildSyntheticPagesPack(
   Directory root, {
   int version = 1,
@@ -135,6 +137,7 @@ Future<SyntheticPagesPack> buildSyntheticPagesPack(
   Map<String, String>? digests,
   void Function(int number, Database db)? editPart,
   void Function(Map<String, Object?> manifest)? edit,
+  List<FlatOp>? Function(int page)? drawingOf,
 }) async {
   final directory = Directory('${root.path}/$pagesPackId/$version');
   if (directory.existsSync()) directory.deleteSync(recursive: true);
@@ -154,9 +157,15 @@ Future<SyntheticPagesPack> buildSyntheticPagesPack(
       });
       continue;
     }
-    final encoded = encodePart(
-      syntheticPagesFlat(first, last, shift: changed.contains(number) ? 1 : 0),
+    final flat = syntheticPagesFlat(
+      first,
+      last,
+      shift: changed.contains(number) ? 1 : 0,
     );
+    final encoded = encodePart([
+      for (var page = first; page <= last; page++)
+        drawingOf?.call(page) ?? flat[page - first],
+    ]);
     final file = File('${directory.path}/${pagesPartFile(number)}');
     writePackFile(
       file,
