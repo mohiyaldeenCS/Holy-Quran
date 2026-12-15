@@ -29,6 +29,26 @@ void main() {
     expect(follow.following, isTrue);
   });
 
+  test('a reader opened on a running recitation follows it only when it '
+      'asks to (SY-03)', () {
+    final plan = recitationPlan();
+    player.reach(plan, ayahSegment(2, 2));
+
+    final opened = RecitationFollow(player);
+    final following = RecitationFollow(player, followRunning: true);
+    addTearDown(opened.dispose);
+    addTearDown(following.dispose);
+
+    expect(opened.following, isFalse);
+    expect(opened.showReturn, isTrue);
+    expect(following.recited, ayahAt(2, 2));
+    expect(following.following, isTrue);
+    expect(following.showReturn, isFalse);
+
+    following.userScrolled();
+    expect(following.showReturn, isTrue);
+  });
+
   test('without a player nothing is recited or asked', () {
     final alone = RecitationFollow(null);
     addTearDown(alone.dispose);

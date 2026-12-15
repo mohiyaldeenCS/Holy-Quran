@@ -13,8 +13,8 @@ import 'package:holyquran/ui/core/theme/theme_context.dart';
 import 'package:holyquran/ui/core/widgets/position_bar.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_deck.dart';
+import 'package:holyquran/ui/features/mushaf/views/page_reader_controls.dart';
 import 'package:holyquran/ui/features/mushaf/views/pages_pack_alert.dart';
-import 'package:holyquran/ui/features/mushaf/views/selected_ayah_toolbar.dart';
 import 'package:provider/provider.dart';
 
 /// The reader in page mode (`RD-03`): the mushaf's page as drawn by the pages
@@ -165,18 +165,7 @@ class _Reader extends StatelessWidget {
                   child: PageDeck(viewModel: viewModel, onTap: viewModel.tap),
                 ),
               ),
-              if (viewModel.selectedAyah case final ayah?)
-                Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Padding(
-                    padding: ReaderScreenMetrics.toolbarPadding,
-                    child: SelectedAyahToolbar(
-                      tools: viewModel.tools,
-                      bookmarks: viewModel.bookmarks,
-                      ayah: ayah,
-                    ),
-                  ),
-                ),
+              PageReaderControls(viewModel: viewModel),
             ],
           ),
         ),

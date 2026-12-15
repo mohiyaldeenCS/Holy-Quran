@@ -144,6 +144,7 @@ Widget _pageReader(BuildContext context, {int? page, QuranAddress? address}) =>
         address: address,
         bookmarks: context.read<BookmarkRepository?>(),
         categories: context.read<CategoryRepository?>(),
+        player: context.read<PlayerRepository?>(),
         tools: _ayahTools(context),
       ),
       child: Builder(

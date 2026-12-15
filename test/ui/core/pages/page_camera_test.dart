@@ -5,9 +5,9 @@ import 'package:holyquran/domain/models/ayah_span.dart';
 import 'package:holyquran/domain/models/page_drawing.dart';
 import 'package:holyquran/ui/core/pages/page_camera.dart';
 import 'package:holyquran/ui/core/pages/page_commands.dart';
+import 'package:holyquran/ui/core/pages/page_highlight_painter.dart';
 import 'package:holyquran/ui/core/pages/page_painter.dart';
 import 'package:holyquran/ui/core/pages/page_picture.dart';
-import 'package:holyquran/ui/core/pages/page_selection_painter.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
 
 import 'drawing_builder.dart';

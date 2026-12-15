@@ -6,13 +6,13 @@ import 'package:flutter/widgets.dart';
 import 'package:holyquran/domain/models/ayah_span.dart';
 import 'package:holyquran/ui/core/pages/page_ayah_semantics.dart';
 import 'package:holyquran/ui/core/pages/page_camera.dart';
+import 'package:holyquran/ui/core/pages/page_highlight_painter.dart';
 import 'package:holyquran/ui/core/pages/page_painter.dart';
-import 'package:holyquran/ui/core/pages/page_selection_painter.dart';
 import 'package:holyquran/ui/core/theme/theme_context.dart';
 
 /// A recorded page in the box it is given, magnified by pinch and moved by
 /// drag (`RD-07`), fitted for the box's orientation (`RD-10`), with the
-/// rectangles of the selected ayah behind it and a tap read as a point of
+/// rectangles of the recited and the selected ayah behind it and a tap read as a point of
 /// the page's own units.
 ///
 /// [onTap] gets that point, or null for a tap off the page; it is the same
@@ -28,6 +28,7 @@ class ZoomablePage extends StatefulWidget {
     required this.onZoomChanged,
     required this.onTap,
     this.selection = const [],
+    this.recited = const [],
     this.ayat = const [],
     super.key,
   });
@@ -44,6 +45,9 @@ class ZoomablePage extends StatefulWidget {
 
   /// The selected ayah's rectangles on this page, in the drawing's own units.
   final List<PageBox> selection;
+
+  /// The rectangles of the ayah being recited on this page (`SY-01`).
+  final List<PageBox> recited;
 
   /// The ayat of the page as a screen reader and a keyboard meet them, in the
   /// mushaf's order; none for a page beside the one shown.
@@ -142,6 +146,13 @@ class _ZoomablePageState extends State<ZoomablePage> {
           child: Stack(
             fit: StackFit.expand,
             children: [
+              CustomPaint(
+                painter: PageRecitationPainter(
+                  camera: _camera,
+                  boxes: widget.recited,
+                  colors: colors,
+                ),
+              ),
               CustomPaint(
                 painter: PageSelectionPainter(
                   camera: _camera,
