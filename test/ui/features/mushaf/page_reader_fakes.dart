@@ -56,6 +56,9 @@ final class FakeMushafPageRepository extends ChangeNotifier
   final Map<QuranAddress, Result<int>> pages = {};
   final held = <int, Completer<void>>{};
 
+  /// While set, [layout] waits for it.
+  Completer<void>? heldLayout;
+
   /// While set, [pageOf] waits for it.
   Completer<void>? heldPageOf;
   final drawingCalls = <int>[];
@@ -68,6 +71,7 @@ final class FakeMushafPageRepository extends ChangeNotifier
   @override
   Future<Result<PagesLayout>> layout() async {
     layoutCalls++;
+    await heldLayout?.future;
     return layoutResult;
   }
 

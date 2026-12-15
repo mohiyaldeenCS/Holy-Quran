@@ -3,7 +3,8 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/domain/models/ayah_span.dart';
-import 'package:holyquran/ui/core/pages/page_selection_painter.dart';
+import 'package:holyquran/ui/core/pages/page_highlight_painter.dart';
+import 'package:holyquran/ui/core/pages/page_painter.dart';
 import 'package:holyquran/ui/core/pages/zoomable_page.dart';
 import 'package:holyquran/ui/core/theme/theme_context.dart';
 import 'package:holyquran/ui/core/widgets/ayah_toolbar.dart';
@@ -217,9 +218,11 @@ void main() {
           .evaluate()
           .map((element) => (element.widget as CustomPaint).painter)
           .toList();
+      final selection = order.indexWhere((p) => p is PageSelectionPainter);
+      expect(selection, lessThan(order.indexWhere((p) => p is PagePainter)));
       expect(
-        order.indexWhere((p) => p is PageSelectionPainter),
-        lessThan(order.indexWhere((p) => p is! PageSelectionPainter)),
+        order.indexWhere((p) => p is PageRecitationPainter),
+        lessThan(selection),
       );
     });
 
