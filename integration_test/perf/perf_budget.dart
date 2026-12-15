@@ -179,6 +179,23 @@ const List<PerfCheck> perfChecks = [
         'did not turn, or turned the wrong way.',
   ),
   PerfCheck(
+    id: 'NF-02',
+    scenario: 'page_turn',
+    metric: 'burstsOffTurns',
+    comparison: Comparison.atMost,
+    limit: 0,
+    everyRun: true,
+    unit: 'bursts',
+    minSamples: 3,
+    source:
+        'NF-02, harness validity: the frame rate leaves idle gaps out, so a '
+        'stall that splits a turn must not pass for idle time',
+    measures:
+        'The difference between the bursts of frames found and the turns '
+        'made, one burst each. A turn split by a stall of over 100 ms, or two '
+        'turns run together, makes it more than 0.',
+  ),
+  PerfCheck(
     id: 'NF-03',
     scenario: 'search',
     metric: 'resultsShownMs',

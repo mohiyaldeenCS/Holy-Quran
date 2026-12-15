@@ -28,6 +28,7 @@ void main() {
 
     expect(result.scenario, 'page_turn');
     expect(result.metrics['turnedShare'], 1);
+    expect(result.metrics['burstsOffTurns'], isNotNull);
     expect(result.details['turns'], 6);
     expect(result.details['startPage'], scenarios.perfFirstTurnedPage);
     expect(

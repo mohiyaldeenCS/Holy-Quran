@@ -86,10 +86,15 @@ Future<PerfResult> pageTurn(
   final shown = model.page;
   await tester.pumpWidget(const SizedBox());
   model.dispose();
+  final summary = summariseBursts(recorder.frames);
   return resultOf(
     tester,
     'page_turn',
-    {...summariseBursts(recorder.frames), 'turnedShare': turned / (2 * turns)},
+    {
+      ...summary,
+      'turnedShare': turned / (2 * turns),
+      'burstsOffTurns': ((summary['bursts'] ?? 0) - 2 * turns).abs(),
+    },
     {
       'frameSource': recorder.source,
       'turns': 2 * turns,

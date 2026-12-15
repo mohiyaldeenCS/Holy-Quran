@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../integration_test/perf/frame_stats.dart';
 import '../../integration_test/perf/perf_budget.dart';
 
 // The numbers the harness holds runs against come from the PRD and are
@@ -77,6 +78,50 @@ void main() {
     expect(share.everyRun, isTrue);
     expect(share.holds(1), isTrue);
     expect(share.holds(39 / 40), isFalse);
+  });
+
+  group('page turning is one burst per turn', () {
+    FrameSample frame(int ms) => FrameSample(
+      vsyncMicros: ms * 1000,
+      buildMicros: 4000,
+      rasterMicros: 4000,
+      totalMicros: 8000,
+    );
+
+    // [turns] turns of 21 frames 16 ms apart, 700 ms between their starts;
+    // the first turn stalls for [stall] ms after frame [stallAfter] when given.
+    List<FrameSample> run(int turns, {int? stallAfter, int stall = 0}) => [
+      for (var turn = 0; turn < turns; turn++)
+        for (var i = 0; i < 21; i++)
+          frame(
+            turn * 700 +
+                i * 16 +
+                (turn == 0 && stallAfter != null && i > stallAfter ? stall : 0),
+          ),
+    ];
+
+    PerfCheck check() => checksOf(
+      'NF-02',
+      scenario: 'page_turn',
+    ).singleWhere((c) => c.metric == 'burstsOffTurns');
+
+    num offTurns(List<FrameSample> frames, int turns) =>
+        ((summariseBursts(frames)['bursts'] ?? 0) - turns).abs();
+
+    test('a clean run passes', () {
+      expect(check().everyRun, isTrue);
+      expect(check().holds(offTurns(run(40), 40)), isTrue);
+    });
+
+    test('a turn split by a stall of over 100 ms fails', () {
+      final stalled = run(40, stallAfter: 10, stall: 101);
+      expect(summariseBursts(stalled)['framesPerSecond'], greaterThan(59));
+      expect(check().holds(offTurns(stalled, 40)), isFalse);
+    });
+
+    test('turns run together fail', () {
+      expect(check().holds(offTurns(run(39), 40)), isFalse);
+    });
   });
 
   test('NF-03 is 300 ms, for the first search and the next', () {
