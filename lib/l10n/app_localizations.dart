@@ -2405,6 +2405,59 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'نسخة تجريبية غير معتمدة'**
   String get unapprovedTestCopy;
+
+  /// Lead, D-283 (SH-01, D-243 (6)). The label of the copy sheet's Stepper: how many consecutive ayat, from the selected one, are copied.
+  ///
+  /// In ar, this message translates to:
+  /// **'عدد الآيات'**
+  String get copyRangeCount;
+
+  /// Lead, D-283 (SH-01, D-243 (6)). The title of the copy sheet when more than one ayah is copied; copySheetTitle stays for one.
+  ///
+  /// In ar, this message translates to:
+  /// **'نسخ الآيات'**
+  String get copySheetTitleRange;
+
+  /// Lead, D-283 (SH-01, D-243 (6)). Spoken to a screen reader after the copy sheet puts several ayat on the clipboard; shown nowhere; copyConfirmed stays for one.
+  ///
+  /// In ar, this message translates to:
+  /// **'نُسخت الآيات'**
+  String get copyConfirmedRange;
+
+  /// Lead, D-283 (SH-01, D-243 (6)). Placed after each ayah of a copied range, from the space before it; ayat are joined by one space. number is the ayah number already written in Arabic-Indic digits.
+  ///
+  /// In ar, this message translates to:
+  /// **' ({number})'**
+  String copyRangeAyahNumber(String number);
+
+  /// Lead, D-283 (SH-01, D-243 (6)). The copied text of several ayat, the ayat alone. ayat is the ayat from the pack, each whole and followed by its copyRangeAyahNumber, joined by one space. The brackets are those of copyFormatFull.
+  ///
+  /// In ar, this message translates to:
+  /// **'﴿{ayat}﴾'**
+  String copyFormatRangeAyahOnly(String ayat);
+
+  /// Lead, D-283 (SH-01, D-243 (6)). The copied text of several ayat with the surah's name. ayat as in copyFormatRangeAyahOnly; surah is the surah's name from the pack, unchanged.
+  ///
+  /// In ar, this message translates to:
+  /// **'﴿{ayat}﴾ [{surah}]'**
+  String copyFormatRangeWithSurah(String ayat, String surah);
+
+  /// Lead, D-283 (SH-01, D-243 (6)). The copied text of several ayat with the surah's name and the numbers of the first and last ayah, already written in Arabic-Indic digits. ayat as in copyFormatRangeAyahOnly.
+  ///
+  /// In ar, this message translates to:
+  /// **'﴿{ayat}﴾ [{surah}: {first}-{last}]'**
+  String copyFormatRangeFull(
+    String ayat,
+    String surah,
+    String first,
+    String last,
+  );
+
+  /// Lead, D-283 (SH-01, D-243 (6)). The copy sheet's preview of the range in the full form: the reference that follows the quoted ayat, from the space after the closing bracket, as copyFormatRangeFull ends; SurahName draws it (D-130). first and last are already written in Arabic-Indic digits.
+  ///
+  /// In ar, this message translates to:
+  /// **' [{surah}: {first}-{last}]'**
+  String copyReferenceRange(String surah, String first, String last);
 }
 
 class _AppLocalizationsDelegate
