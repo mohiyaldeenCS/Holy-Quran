@@ -18,7 +18,7 @@ final class CrashRecordFileCorrupt implements Exception {
 /// `crash-records.json.tmp` over it, so that a cut-off write leaves the old
 /// file whole. A file over [maxBytes] or not valid UTF-8 is not read: [read]
 /// fails with [CrashRecordFileCorrupt], the length being checked first.
-final class CrashRecordStore {
+interface class CrashRecordStore {
   CrashRecordStore({Future<Directory> Function()? supportDirectory})
     : _support = supportDirectory ?? getApplicationSupportDirectory;
 

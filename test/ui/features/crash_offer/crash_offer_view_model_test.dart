@@ -111,7 +111,8 @@ void main() {
       );
 
       expect(viewModel.notOpened, isTrue);
-      expect(notified, 1);
+      expect(viewModel.busy, isFalse);
+      expect(notified, greaterThan(0));
       expect(await records.pending(), hasLength(1));
     });
 
@@ -134,13 +135,60 @@ void main() {
     });
   });
 
-  test('decline deletes the records without opening the mail', () async {
-    await crash();
+  group('decline', () {
+    test('deletes the records without opening the mail', () async {
+      await crash();
 
-    await viewModel.decline();
+      expect(await viewModel.decline(), isTrue);
 
-    expect(await records.pending(), isEmpty);
-    expect(mail.composed, isEmpty);
+      expect(await records.pending(), isEmpty);
+      expect(mail.composed, isEmpty);
+    });
+
+    test('acts once: a second call does nothing and says so', () async {
+      await crash();
+
+      final calls = await Future.wait([
+        viewModel.decline(),
+        viewModel.decline(),
+      ]);
+
+      expect(calls, [true, false]);
+      expect(await viewModel.decline(), isFalse);
+    });
+
+    test('does nothing while a send runs, and the send then deletes', () async {
+      await crash();
+      mail.gate = Completer<void>();
+      final sending = viewModel.send(subject: 's', separator: ' · ');
+      while (mail.composed.isEmpty) {
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      expect(viewModel.busy, isTrue);
+      expect(await viewModel.decline(), isFalse);
+      mail.gate!.complete();
+
+      expect(await sending, isTrue);
+      expect(viewModel.busy, isFalse);
+      expect(mail.composed, hasLength(1));
+      expect(await records.pending(), isEmpty);
+      expect(
+        File('${support.path}/${CrashRecordStore.fileName}').existsSync(),
+        isFalse,
+      );
+    });
+
+    test('a send during it does nothing', () async {
+      await crash();
+
+      final declining = viewModel.decline();
+      final sent = await viewModel.send(subject: 's', separator: ' · ');
+
+      expect(sent, isFalse);
+      expect(await declining, isTrue);
+      expect(mail.composed, isEmpty);
+    });
   });
 
   test('dismiss marks the records offered and keeps them', () async {

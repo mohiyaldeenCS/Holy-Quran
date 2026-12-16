@@ -659,6 +659,22 @@ void main() {
       expect(body, isNot(contains(marker)));
     });
 
+    test('a plain String thrown to the platform handler is not stored or '
+        'mailed: its message is the error\'s whole text', () async {
+      PlatformDispatcher.instance.onError = (_, _) => false;
+      installCrashCapture(records);
+
+      PlatformDispatcher.instance.onError!(marker, StackTrace.current);
+      await records.record(const FormatException('settled'), null);
+
+      final text = stored();
+      expect(text, contains('String'));
+      expect(text, isNot(contains(marker)));
+      final body = await nextStart().messageBody(' ');
+      expect(body, contains('String'));
+      expect(body, isNot(contains(marker)));
+    });
+
     test(
       'only a runtime type name and stack frames come out of an error',
       () async {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,8 @@ import 'package:holyquran/data/services/crash_record_store.dart';
 import 'package:holyquran/domain/models/crash_environment.dart';
 import 'package:holyquran/domain/models/crash_record.dart';
 import 'package:holyquran/utils/result.dart';
+
+import '../../../testing/fakes/fake_crash_record_store.dart';
 
 void main() {
   late Directory support;
@@ -182,18 +185,164 @@ void main() {
       expect(await repository().pending(), hasLength(2));
     });
 
-    test('after too many kinds in one run stops being stored', () async {
+    test('a kind forgotten after the cap is stored again', () async {
       final records = repository();
-      for (var i = 0; i < CrashRecordRepository.maxDistinctErrors + 10; i++) {
+      for (var i = 0; i < CrashRecordRepository.maxRememberedKinds + 5; i++) {
         await records.record(1, StackTrace.fromString('#0 f$i'));
       }
 
-      final pending = await repository().pending();
+      await records.record(1, StackTrace.fromString('#0 f0'));
+      await records.record(1, StackTrace.fromString('#0 f0'));
+
+      final frames = (await repository().pending()).map((r) => r.frames.single);
+      expect(frames.where((frame) => frame == '#0 f0'), hasLength(1));
+      expect(frames.first, '#0 f0');
+    });
+  });
+
+  group('many kinds', () {
+    late FakeCrashRecordStore fake;
+
+    CrashRecordRepository over(FakeCrashRecordStore store) =>
+        CrashRecordRepository(store: store);
+
+    Future<List<String>> storedFrames() async => [
+      for (final record in await over(fake).pending()) record.frames.single,
+    ];
+
+    setUp(() => fake = FakeCrashRecordStore());
+
+    test('after 25 kinds in a run the newest five are stored', () async {
+      final records = over(fake);
+      for (var i = 0; i < 25; i++) {
+        await records.record(1, StackTrace.fromString('#0 f$i'));
+      }
+
+      expect(await storedFrames(), [
+        '#0 f24',
+        '#0 f23',
+        '#0 f22',
+        '#0 f21',
+        '#0 f20',
+      ]);
+    });
+
+    test('100 kinds thrown together are written at most twice, one at a '
+        'time, and the newest five are stored', () async {
+      final records = over(fake);
+
+      await Future.wait([
+        for (var i = 0; i < 100; i++)
+          records.record(1, StackTrace.fromString('#0 f$i')),
+      ]);
+
+      expect(fake.writes, lessThanOrEqualTo(2));
+      expect(fake.maxInFlight, 1);
+      expect(await storedFrames(), [
+        '#0 f99',
+        '#0 f98',
+        '#0 f97',
+        '#0 f96',
+        '#0 f95',
+      ]);
+    });
+
+    test('those arriving during a write are folded into one more write of '
+        'the newest state', () async {
+      final records = over(fake);
+      fake.writeGate = Completer<void>();
+      final first = records.record(1, StackTrace.fromString('#0 first'));
+      while (fake.writes == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      final meanwhile = [
+        for (var i = 0; i < 100; i++)
+          records.record(1, StackTrace.fromString('#0 f$i')),
+      ];
+      fake.writeGate!.complete();
+      await Future.wait([first, ...meanwhile]);
+
+      expect(fake.writes, 2);
+      expect(fake.maxInFlight, 1);
+      expect(await storedFrames(), [
+        '#0 f99',
+        '#0 f98',
+        '#0 f97',
+        '#0 f96',
+        '#0 f95',
+      ]);
+    });
+
+    test(
+      'the kind of a failed write is tried again by its next error',
+      () async {
+        final records = over(fake);
+        fake.writeFails = true;
+
+        expect(
+          await records.record(1, StackTrace.fromString('#0 a')),
+          isA<Failure<void>>(),
+        );
+        fake.writeFails = false;
+        expect(
+          await records.record(1, StackTrace.fromString('#0 a')),
+          isA<Ok<void>>(),
+        );
+
+        expect(await storedFrames(), ['#0 a']);
+        expect(fake.writes, 2);
+      },
+    );
+
+    test('a kind is not stored twice while its write is in flight', () async {
+      final records = over(fake);
+      fake.writeGate = Completer<void>();
+      final first = records.record(1, StackTrace.fromString('#0 a'));
+      final second = records.record(1, StackTrace.fromString('#0 a'));
+      fake.writeGate!.complete();
+      await Future.wait([first, second]);
+
+      expect(await storedFrames(), ['#0 a']);
+    });
+
+    test('a read that fails is not taken for an empty file: nothing is '
+        'written over it', () async {
+      await over(fake).record(1, StackTrace.fromString('#0 earlier'));
+      final earlier = fake.text;
+      fake.writes = 0;
+      final records = over(fake);
+      fake.readFailures = 1;
 
       expect(
-        pending.first.frames.single,
-        '#0 f${CrashRecordRepository.maxDistinctErrors - 1}',
+        await records.record(1, StackTrace.fromString('#0 a')),
+        isA<Failure<void>>(),
       );
+
+      expect(fake.writes, 0);
+      expect(fake.text, earlier);
+
+      expect(
+        await records.record(1, StackTrace.fromString('#0 a')),
+        isA<Ok<void>>(),
+      );
+      expect(await storedFrames(), ['#0 a', '#0 earlier']);
+    });
+
+    test('a read that fails stops markOffered and deleteEarlier too', () async {
+      await over(fake).record(1, StackTrace.fromString('#0 earlier'));
+      final earlier = fake.text;
+      fake.writes = 0;
+      final records = over(fake);
+      fake.readFailures = 3;
+
+      expect(await records.pending(), isEmpty);
+      expect(await records.markOffered(), isA<Failure<void>>());
+      expect(await records.deleteEarlier(), isA<Failure<void>>());
+
+      expect(fake.writes, 0);
+      expect(fake.deletes, 0);
+      expect(fake.text, earlier);
     });
   });
 

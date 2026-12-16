@@ -12,8 +12,9 @@ import 'package:provider/provider.dart';
 /// The sheet that offers to send the crash record (NF-21, D-286): what the
 /// record holds, then «أرسل التقرير» and «احذفه». It is the identity's sheet
 /// frame, as the delete-recitation sheet uses it, with the identity's
-/// buttons. It closes when the record is sent or deleted; leaving it any
-/// other way is the caller's to settle ([CrashOfferViewModel.dismiss]).
+/// buttons, which do nothing while one of them runs. It closes, once, when the
+/// view model sent or deleted the record; leaving it any other way is the
+/// caller's to settle ([CrashOfferViewModel.dismiss]).
 class CrashOfferSheet extends StatelessWidget {
   const CrashOfferSheet({super.key});
 
@@ -37,12 +38,16 @@ class CrashOfferSheet extends StatelessWidget {
             children: [
               Button(
                 label: l10n.crashOfferSend,
-                onPressed: () => _send(context, viewModel, l10n),
+                onPressed: viewModel.busy
+                    ? null
+                    : () => _send(context, viewModel, l10n),
               ),
               Button(
                 label: l10n.crashOfferDecline,
                 variant: ButtonVariant.outline,
-                onPressed: () => _decline(context, viewModel),
+                onPressed: viewModel.busy
+                    ? null
+                    : () => _decline(context, viewModel),
               ),
             ],
           ),
@@ -69,7 +74,7 @@ class CrashOfferSheet extends StatelessWidget {
     CrashOfferViewModel viewModel,
   ) async {
     final navigator = Navigator.of(context);
-    await viewModel.decline();
-    if (navigator.mounted) navigator.pop();
+    final declined = await viewModel.decline();
+    if (declined && navigator.mounted) navigator.pop();
   }
 }

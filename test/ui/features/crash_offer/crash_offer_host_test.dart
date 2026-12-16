@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
@@ -17,6 +18,7 @@ import 'package:holyquran/routing/routes/mushaf_routes.dart';
 import 'package:holyquran/routing/routes/study_routes.dart';
 import 'package:holyquran/ui/core/app.dart';
 import 'package:holyquran/ui/core/widgets/copy_sheet.dart';
+import 'package:holyquran/ui/features/crash_offer/views/crash_offer_host.dart';
 import 'package:holyquran/ui/features/crash_offer/views/crash_offer_sheet.dart';
 import 'package:provider/provider.dart';
 
@@ -194,6 +196,85 @@ void main() {
       isFalse,
     );
     expect(sheet(), findsNothing);
+  });
+
+  testWidgets('a double tap on decline closes the sheet once and leaves home '
+      'on screen', (tester) async {
+    final records = await crashed(tester);
+    await start(tester, records);
+
+    await tester.tap(find.text(_l10n.crashOfferDecline));
+    await tester.pump();
+    await tester.tap(find.text(_l10n.crashOfferDecline), warnIfMissed: false);
+    await io(tester);
+
+    expect(tester.takeException(), isNull);
+    expect(sheet(), findsNothing);
+    expect(find.byType(CrashOfferHost), findsOneWidget);
+    expect(find.byType(QuranApp), findsOneWidget);
+    expect(await pending(tester, records), isEmpty);
+  });
+
+  testWidgets('a double tap on send opens the mail once and closes the sheet '
+      'once', (tester) async {
+    await start(tester, await crashed(tester));
+
+    await tester.tap(find.text(_l10n.crashOfferSend));
+    await tester.pump();
+    await tester.tap(find.text(_l10n.crashOfferSend), warnIfMissed: false);
+    await io(tester);
+
+    expect(tester.takeException(), isNull);
+    expect(mail.composed, hasLength(1));
+    expect(sheet(), findsNothing);
+    expect(find.byType(CrashOfferHost), findsOneWidget);
+  });
+
+  testWidgets('decline during a send does nothing: the sheet stays and the '
+      'send then deletes the records', (tester) async {
+    final records = await crashed(tester);
+    mail.gate = Completer<void>();
+    await start(tester, records);
+
+    await tester.tap(find.text(_l10n.crashOfferSend));
+    await io(tester);
+    await tester.tap(find.text(_l10n.crashOfferDecline), warnIfMissed: false);
+    await io(tester);
+
+    expect(sheet(), findsOneWidget);
+    expect(mail.composed, hasLength(1));
+    expect(await pending(tester, records), hasLength(1));
+
+    mail.gate!.complete();
+    await io(tester);
+
+    expect(tester.takeException(), isNull);
+    expect(sheet(), findsNothing);
+    expect(find.byType(CrashOfferHost), findsOneWidget);
+    expect(await pending(tester, records), isEmpty);
+    expect(
+      File('${support.path}/${CrashRecordStore.fileName}').existsSync(),
+      isFalse,
+    );
+  });
+
+  testWidgets('both buttons are disabled while a send runs', (tester) async {
+    final semantics = tester.ensureSemantics();
+    mail.gate = Completer<void>();
+    await start(tester, await crashed(tester));
+
+    await tester.tap(find.text(_l10n.crashOfferSend));
+    await io(tester);
+
+    for (final label in [_l10n.crashOfferSend, _l10n.crashOfferDecline]) {
+      expect(
+        tester.getSemantics(find.bySemanticsLabel(label)),
+        isSemantics(label: label, isButton: true, hasTapAction: false),
+      );
+    }
+    mail.gate!.complete();
+    await io(tester);
+    semantics.dispose();
   });
 
   testWidgets('leaving by the scrim marks the records offered, and the next '
