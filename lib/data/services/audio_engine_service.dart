@@ -124,6 +124,21 @@ final class EngineFailed extends EngineEvent {
   final EngineFailure failure;
 }
 
+/// The clip [id] played to its end.
+final class ClipEnded extends EngineEvent {
+  const ClipEnded(this.id);
+
+  final int id;
+}
+
+/// The clip [id] could not be played; the engine is silent again.
+final class ClipFailed extends EngineEvent {
+  const ClipFailed(this.id, this.failure);
+
+  final int id;
+  final EngineFailure failure;
+}
+
 final class RemoteCommandReceived extends EngineEvent {
   const RemoteCommandReceived(this.command);
 
@@ -173,6 +188,16 @@ abstract interface class AudioEngineService {
 
   Future<void> setMediaInfo(MediaInfo info);
 
+  /// Plays [clip], which has its start and end, on a player of its own, so
+  /// that what the main player holds, its tracks, position and pause, is
+  /// left as it is; the caller pauses it. A clip replaces the one playing.
+  /// The engine reports [ClipEnded] or [ClipFailed] for it, and no other
+  /// event about it (`AU-20`).
+  Future<void> playClip(EngineTrack clip);
+
+  /// Silences the clip playing, if any, with no event.
+  Future<void> stopClip();
+
   Future<void> dispose();
 }
 
@@ -195,15 +220,20 @@ Future<AppAudioHandler> _initAudioService(
 /// preloaded and follows without a gap. Nothing touches a plugin before
 /// [activate].
 final class PluginAudioEngineService implements AudioEngineService {
-  /// [createHandler] is for tests, which run the engine over a fake player;
-  /// the app uses the media session.
-  PluginAudioEngineService({this._createHandler = _initAudioService});
+  /// [createHandler] and [createClipPlayer] are for tests, which run the
+  /// engine over fake players; the app uses the media session, and the clip
+  /// player stays outside it.
+  PluginAudioEngineService({
+    this._createHandler = _initAudioService,
+    AudioPlayer Function()? createClipPlayer,
+  }) : _createClipPlayer = createClipPlayer ?? AudioPlayer.new;
 
   static const _permissionChannel = MethodChannel(
     'holyquran/notification_permission',
   );
 
   final AudioHandlerFactory _createHandler;
+  final AudioPlayer Function() _createClipPlayer;
   final _events = StreamController<EngineEvent>.broadcast();
   final List<StreamSubscription<Object?>> _subscriptions = [];
   AppAudioHandler? _handler;
@@ -253,6 +283,17 @@ final class PluginAudioEngineService implements AudioEngineService {
 
   /// The length last reported for each track.
   final _lengthOf = Expando<Duration>();
+
+  /// The player of word clips, made with the first one: a clip must not
+  /// disturb the playlist, so it never shares the main player.
+  AudioPlayer? _clipPlayer;
+  final List<StreamSubscription<Object?>> _clipSubscriptions = [];
+
+  /// The clip being played, and a count that a later clip or a stop moves
+  /// on, so that what a replaced clip's player reports is not its
+  /// successor's.
+  EngineTrack? _clip;
+  int _clipRun = 0;
 
   bool get _headEnded => _endedHead != null;
 
@@ -554,10 +595,74 @@ final class PluginAudioEngineService implements AudioEngineService {
   Future<void> setMediaInfo(MediaInfo info) async => _handler?.show(info);
 
   @override
+  Future<void> playClip(EngineTrack clip) async {
+    final player = _clipPlayerOf();
+    final run = ++_clipRun;
+    _clip = clip;
+    try {
+      await player.setAudioSource(_audioSource(clip));
+      if (run != _clipRun) return;
+      await player.setSpeed(_speed);
+      if (run != _clipRun) return;
+      // A failure while playing reaches errorStream.
+      unawaited(player.play().catchError((Object _) {}));
+    } on PlayerInterruptedException {
+      // Replaced by a later clip or stopped.
+    } on Exception {
+      if (run == _clipRun) _clipFailed();
+    }
+  }
+
+  @override
+  Future<void> stopClip() async {
+    _clipRun++;
+    _clip = null;
+    await _clipPlayer?.stop();
+  }
+
+  AudioPlayer _clipPlayerOf() {
+    final existing = _clipPlayer;
+    if (existing != null) return existing;
+    final player = _clipPlayer = _createClipPlayer();
+    _clipSubscriptions
+      ..add(
+        player.processingStateStream.listen((state) {
+          if (state == ProcessingState.completed) _clipEnded();
+        }),
+      )
+      ..add(player.errorStream.listen((_) => _clipFailed()));
+    return player;
+  }
+
+  void _clipEnded() {
+    final clip = _clip;
+    if (clip == null) return;
+    _clip = null;
+    _clipRun++;
+    _events.add(ClipEnded(clip.id));
+    unawaited(_clipPlayer?.stop());
+  }
+
+  void _clipFailed() {
+    final clip = _clip;
+    if (clip == null) return;
+    _clip = null;
+    _clipRun++;
+    _events.add(
+      ClipFailed(
+        clip.id,
+        clip.streamed ? EngineFailure.connection : EngineFailure.playback,
+      ),
+    );
+    unawaited(_clipPlayer?.stop());
+  }
+
+  @override
   Future<void> dispose() async {
-    for (final subscription in _subscriptions) {
+    for (final subscription in [..._subscriptions, ..._clipSubscriptions]) {
       await subscription.cancel();
     }
+    await _clipPlayer?.dispose();
     await _handler?.dispose();
     await _events.close();
   }
@@ -578,12 +683,14 @@ final class PluginAudioEngineService implements AudioEngineService {
     }
   }
 
-  AudioSource _source(EngineTrack track) {
+  AudioSource _source(EngineTrack track) =>
+      _sourceOf[track] = _audioSource(track);
+
+  static AudioSource _audioSource(EngineTrack track) {
     final file = ProgressiveAudioSource(track.uri);
-    final source = track.start == null && track.end == null
+    return track.start == null && track.end == null
         ? file
         : ClippingAudioSource(child: file, start: track.start, end: track.end);
-    return _sourceOf[track] = source;
   }
 
   /// A playback event carries the length and the index of the item it is

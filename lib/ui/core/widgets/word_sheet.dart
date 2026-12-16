@@ -115,7 +115,11 @@ final class WordSheetRow {
 /// for, such as a tafsir passage (docs/DESIGN_SYSTEM.md, "Building a screen
 /// the identity does not draw"): it stands under the word, scrolls when it
 /// is taller than the screen, and is announced as the tab's panel. [footer]
-/// stands under everything else.
+/// stands under everything else. [action] is a line of controls under the
+/// word, at its start, such as the button that plays it (`AU-20`); it holds
+/// nothing the identity draws, so it is built from the identity's own parts by
+/// the caller (docs/DESIGN_SYSTEM.md, "Building a screen the identity does not
+/// draw").
 class WordSheet extends StatelessWidget {
   const WordSheet({
     required this.word,
@@ -127,6 +131,7 @@ class WordSheet extends StatelessWidget {
     this.span,
     this.rows = const [],
     this.note,
+    this.action,
     this.body,
     this.footer,
     super.key,
@@ -143,6 +148,7 @@ class WordSheet extends StatelessWidget {
   final WordSpan? span;
   final List<WordSheetRow> rows;
   final String? note;
+  final Widget? action;
   final Widget? body;
 
   /// A line under the tab's content, such as the offer to always show the
@@ -241,6 +247,7 @@ class WordSheet extends StatelessWidget {
                     style: _positionStyle.copyWith(color: colors.inkMuted),
                   ),
                 ),
+                ?action,
                 if (rows.isNotEmpty) ...[
                   _Rows(rows: rows),
                   if (note != null && note.isNotEmpty)

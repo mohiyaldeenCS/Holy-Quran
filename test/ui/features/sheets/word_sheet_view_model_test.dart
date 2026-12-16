@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/domain/models/pack_failure.dart';
 import 'package:holyquran/domain/models/pack_integrity.dart';
+import 'package:holyquran/domain/models/player_state.dart';
 import 'package:holyquran/ui/core/widgets/word_sheet.dart';
 import 'package:holyquran/ui/features/sheets/view_models/word_sheet_view_model.dart';
 
+import '../../../../testing/fakes/fake_word_clip_repository.dart';
 import 'sheets_harness.dart';
 
 void main() {
@@ -182,5 +184,135 @@ void main() {
     final took = await timeUntil(tester, () => model.loaded);
 
     expect(took, lessThan(const Duration(milliseconds: 200)));
+  });
+
+  group('the word clip (AU-20)', () {
+    WordSheetViewModel openWithClips(SheetsWorld world, int word) {
+      final model = WordSheetViewModel(
+        address: world.word(1, 2, word),
+        text: world.text,
+        tafsirs: null,
+        clips: world.clips,
+        player: world.player,
+        chosen: world.chosen,
+      );
+      addTearDown(model.dispose);
+      return model;
+    }
+
+    sheetsTest('asks for the clip of its word, and has it when there is one', (
+      tester,
+      world,
+    ) async {
+      final word = world.word(1, 2, 3);
+      world.clips.clips[word] = FakeWordClipRepository.clipFor(word);
+      final model = openWithClips(world, 3);
+      await notifiedUntil(tester, model, () => model.clip != null);
+
+      expect(model.clip, world.clips.clips[word]);
+      expect(world.clips.asked, [word]);
+      expect(model.clipPlaying, isFalse);
+      expect(model.clipFailed, isFalse);
+    });
+
+    sheetsTest('has no clip when the repository has none, and asks nothing '
+        'without a player', (tester, world) async {
+      final model = openWithClips(world, 3);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      expect(model.clip, isNull);
+
+      final word = world.word(1, 2, 3);
+      world.clips.clips[word] = FakeWordClipRepository.clipFor(word);
+      world.clips.asked.clear();
+      final noPlayer = WordSheetViewModel(
+        address: word,
+        text: world.text,
+        tafsirs: null,
+        clips: world.clips,
+      );
+      addTearDown(noPlayer.dispose);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+
+      expect(noPlayer.clip, isNull);
+      expect(world.clips.asked, isEmpty);
+    });
+
+    sheetsTest('asks again when the chosen recitation changes, and drops the '
+        'clip the new one lacks', (tester, world) async {
+      final word = world.word(1, 2, 3);
+      world.clips.clips[word] = FakeWordClipRepository.clipFor(word);
+      final model = openWithClips(world, 3);
+      await notifiedUntil(tester, model, () => model.clip != null);
+
+      world.clips.clips.remove(word);
+      world.chosen.chosenId = 'another';
+      await notifiedUntil(tester, model, () => model.clip == null);
+
+      expect(world.clips.asked, [word, word]);
+    });
+
+    sheetsTest('plays when toggled, stops when toggled while playing, and '
+        'follows the player\'s state', (tester, world) async {
+      final word = world.word(1, 2, 3);
+      world.clips.clips[word] = FakeWordClipRepository.clipFor(word);
+      final model = openWithClips(world, 3);
+      await notifiedUntil(tester, model, () => model.clip != null);
+
+      model.toggleClip();
+      await tester.pump();
+      expect(model.clipPlaying, isTrue);
+
+      model.toggleClip();
+      await tester.pump();
+      expect(model.clipPlaying, isFalse);
+      expect(world.player.commands, ['clip $word', 'stopClip']);
+    });
+
+    sheetsTest('tells a failure only of a clip it asked for', (
+      tester,
+      world,
+    ) async {
+      final word = world.word(1, 2, 3);
+      world.clips.clips[word] = FakeWordClipRepository.clipFor(word);
+      // A failure left by an earlier sheet of the same word.
+      world.player.clipFailure = PlayerError.fileMissing;
+      await world.player.playClip(world.clips.clips[word]!);
+      final model = openWithClips(world, 3);
+      await notifiedUntil(tester, model, () => model.clip != null);
+      expect(model.clipFailed, isFalse);
+
+      world.player.clipFailure = PlayerError.fileMissing;
+      model.toggleClip();
+      await tester.pump();
+
+      expect(model.clipFailed, isTrue);
+    });
+
+    sheetsTest('stops a playing clip when disposed, and nothing otherwise', (
+      tester,
+      world,
+    ) async {
+      final word = world.word(1, 2, 3);
+      world.clips.clips[word] = FakeWordClipRepository.clipFor(word);
+      final model = WordSheetViewModel(
+        address: word,
+        text: world.text,
+        tafsirs: null,
+        clips: world.clips,
+        player: world.player,
+      );
+      await notifiedUntil(tester, model, () => model.clip != null);
+      model.toggleClip();
+      await tester.pump();
+
+      model.dispose();
+      await tester.pump();
+
+      expect(world.player.commands, ['clip $word', 'stopClip']);
+    });
   });
 }

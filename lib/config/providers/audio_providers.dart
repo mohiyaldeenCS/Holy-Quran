@@ -9,6 +9,7 @@ import 'package:holyquran/data/repositories/quran_index_repository.dart';
 import 'package:holyquran/data/repositories/recitation_locator.dart';
 import 'package:holyquran/data/repositories/recitation_repository.dart';
 import 'package:holyquran/data/repositories/spoken_range_repository.dart';
+import 'package:holyquran/data/repositories/word_clip_repository.dart';
 import 'package:holyquran/data/repositories/word_timing_repository.dart';
 import 'package:holyquran/data/services/audio_engine_service.dart';
 import 'package:holyquran/domain/models/playback_plan_builder.dart';
@@ -47,7 +48,8 @@ RecitationFileLocator recitationLocatorOf(Dependencies dependencies) {
 /// Where listening stops is kept in the [ListeningPositionRepository], when
 /// the user-data area provides one (`AU-16`). The words being spoken are
 /// provided as the [SpokenRangeRepository] when the catalogue area provided
-/// the [WordTimingRepository] (`SY-02`).
+/// the [WordTimingRepository] (`SY-02`), and the [WordClipRepository] when
+/// the chosen recitation is provided too (`AU-20`).
 Future<void> provideAudio(
   Dependencies dependencies, {
   required AudioEngineService Function() createEngine,
@@ -68,6 +70,15 @@ Future<void> provideAudio(
     dependencies.provideListenable<SpokenRangeRepository>(
       PlayerSpokenRangeRepository(player: player, timing: timing),
     );
+    if (dependencies.tryRead<ChosenRecitationRepository>() case final chosen?) {
+      dependencies.provide<WordClipRepository>(
+        PlayerWordClipRepository(
+          chosen: chosen,
+          timing: timing,
+          locate: locate,
+        ),
+      );
+    }
   }
   if (dependencies.tryRead<ListeningPositionRepository>()
       case final positions?) {

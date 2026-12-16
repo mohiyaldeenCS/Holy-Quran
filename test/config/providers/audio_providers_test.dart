@@ -2,12 +2,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/config/dependencies.dart';
 import 'package:holyquran/config/providers/audio_providers.dart';
+import 'package:holyquran/data/repositories/chosen_recitation_repository.dart';
 import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/data/repositories/listening_position_repository.dart';
 import 'package:holyquran/data/repositories/player_repository.dart';
 import 'package:holyquran/data/repositories/quran_index_repository.dart';
 import 'package:holyquran/data/repositories/recitation_repository.dart';
 import 'package:holyquran/data/repositories/spoken_range_repository.dart';
+import 'package:holyquran/data/repositories/word_clip_repository.dart';
 import 'package:holyquran/data/repositories/word_timing_repository.dart';
 import 'package:holyquran/domain/models/playback_plan_builder.dart';
 import 'package:holyquran/domain/models/playback_range.dart';
@@ -21,6 +23,7 @@ import 'package:provider/provider.dart';
 
 import '../../../testing/fakes/fake_audio_engine_service.dart';
 import '../../../testing/fakes/fake_catalogue_repository.dart';
+import '../../../testing/fakes/fake_chosen_recitation_repository.dart';
 import '../../../testing/fakes/fake_listening_position_repository.dart';
 import '../../../testing/fakes/fake_quran_index_repository.dart';
 import '../../../testing/fakes/fake_recitation_repository.dart';
@@ -94,6 +97,35 @@ void main() {
     final spoken = context.read<SpokenRangeRepository>();
     expect(spoken, isA<PlayerSpokenRangeRepository>());
     expect(spoken.value, isNull);
+  });
+
+  testWidgets('provides the word clips when the word timing and the chosen '
+      'recitation are provided, and not otherwise (AU-20)', (tester) async {
+    final index = FakeQuranIndexRepository.synthetic();
+    final timing = _NoTiming();
+    final chosen = FakeChosenRecitationRepository();
+    addTearDown(timing.dispose);
+    addTearDown(chosen.dispose);
+    Future<BuildContext> below({required bool withChosen}) => _contextBelow(
+      tester,
+      [
+        (dependencies) async {
+          dependencies
+            ..provide<QuranIndexRepository>(index)
+            ..provide<PlaybackPlanBuilder>(syntheticBuilder(index))
+            ..provideListenable<WordTimingRepository>(timing);
+          if (withChosen) {
+            dependencies.provideListenable<ChosenRecitationRepository>(chosen);
+          }
+        },
+        audioProviders,
+      ],
+    );
+
+    final with_ = await below(withChosen: true);
+    expect(with_.read<WordClipRepository>(), isA<PlayerWordClipRepository>());
+    final without = await below(withChosen: false);
+    expect(without.read<WordClipRepository?>(), isNull);
   });
 
   test('provides no player without the plan builder', () async {

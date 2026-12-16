@@ -412,6 +412,18 @@ abstract class AppLocalizations {
   /// **'الكلمة {n} من {m}'**
   String wordSheetPosition(String n, String m);
 
+  /// AU-20. The tooltip and spoken name of the word sheet's play button, which plays that one word in the chosen recitation (D-243 (7)). Worded by the lead under D-128 (5), D-243 (7).
+  ///
+  /// In ar, this message translates to:
+  /// **'استمع إلى الكلمة'**
+  String get wordClipPlay;
+
+  /// AU-20. The short line the word sheet shows when the word's clip could not be played (D-243 (7)). Worded by the lead under D-128 (5), D-243 (7).
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر تشغيل الكلمة'**
+  String get wordClipFailed;
+
   /// The memorisation category of Tag, as the identity's preview names it.
   ///
   /// In ar, this message translates to:
