@@ -11,6 +11,7 @@ import 'package:holyquran/data/repositories/category_repository.dart';
 import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/data/repositories/keep_awake_repository.dart';
 import 'package:holyquran/data/repositories/mushaf_page_repository.dart';
+import 'package:holyquran/data/repositories/note_repository.dart';
 import 'package:holyquran/data/repositories/pack_install_repository.dart';
 import 'package:holyquran/data/repositories/pack_integrity_repository.dart';
 import 'package:holyquran/data/repositories/player_repository.dart';
@@ -174,6 +175,7 @@ Widget _reader(
       settings: context.read<AppSettingsRepository?>(),
       bookmarks: context.read<BookmarkRepository?>(),
       categories: context.read<CategoryRepository?>(),
+      notes: context.read<NoteRepository?>(),
       keepAwake: context.read<KeepAwakeRepository?>(),
       player: context.read<PlayerRepository?>(),
       spokenRange: context.read<SpokenRangeRepository?>(),
