@@ -286,6 +286,7 @@ const _settingsOnly = [
   'lib/data/repositories/download_settings_repository.dart',
   'lib/data/repositories/recitation_locator.dart',
   'lib/data/repositories/chosen_recitation_repository.dart',
+  'lib/data/repositories/word_clip_repository.dart',
 ];
 
 /// The only user-data files a [_settingsOnly] file may reach.
