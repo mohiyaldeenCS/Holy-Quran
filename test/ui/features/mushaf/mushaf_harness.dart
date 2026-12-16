@@ -21,6 +21,7 @@ import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/routes.dart';
+import 'package:holyquran/routing/routes/sheet_page.dart';
 import 'package:holyquran/ui/core/shell_chrome.dart';
 import 'package:holyquran/ui/core/theme/app_theme.dart';
 import 'package:holyquran/ui/core/widgets/quran_font.dart';
@@ -281,8 +282,8 @@ final class SheetLog {
   }) => GoRouter(
     routes: [
       // The reader sits in a navigator of its own, as the tab's reader does,
-      // and the sheets lie over it on the root's: the reader stays the
-      // current route of its navigator while a sheet is open.
+      // and the sheets lie over it on the root's, as bottom sheets that leave
+      // it on stage: the reader stays shown while a sheet is open.
       ShellRoute(
         builder: (context, state, child) => child,
         routes: [
@@ -309,9 +310,12 @@ final class SheetLog {
         if (!without.contains(path))
           GoRoute(
             path: path,
-            builder: (context, state) {
+            pageBuilder: (context, state) {
               opened.add(state.uri.path);
-              return const SizedBox();
+              return SheetPage<Object?>(
+                key: state.pageKey,
+                child: const SizedBox(),
+              );
             },
           ),
     ],

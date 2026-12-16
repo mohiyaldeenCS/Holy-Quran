@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:holyquran/domain/models/ayah_span.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/routing/routes.dart';
+import 'package:holyquran/routing/routes/sheet_page.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_reader_screen.dart';
 import 'package:holyquran/utils/result.dart';
@@ -59,8 +60,9 @@ final class PageReaderTouch {
     router = GoRouter(
       routes: [
         // The reader sits in a navigator of its own, as the tab's reader
-        // does, and the sheets lie over it on the root's: the reader stays
-        // the current route of its navigator while a sheet is open.
+        // does, and the sheets lie over it on the root's, as bottom sheets
+        // that leave it on stage: the reader stays shown while a sheet is
+        // open.
         ShellRoute(
           builder: (context, state, child) => child,
           routes: [
@@ -78,9 +80,12 @@ final class PageReaderTouch {
           for (final path in [RoutePaths.ayahSheet, RoutePaths.goToSheet])
             GoRoute(
               path: path,
-              builder: (context, state) {
+              pageBuilder: (context, state) {
                 opened.add(state.uri.toString());
-                return const SizedBox();
+                return SheetPage<Object?>(
+                  key: state.pageKey,
+                  child: const SizedBox(),
+                );
               },
             ),
       ],
