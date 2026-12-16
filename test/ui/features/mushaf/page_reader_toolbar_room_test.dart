@@ -1,8 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
+import 'package:holyquran/ui/core/l10n/arabic_digits.dart';
+import 'package:holyquran/ui/core/metrics/reader_screen_metrics.dart';
 import 'package:holyquran/ui/core/reader/page_mark.dart';
 import 'package:holyquran/ui/core/widgets/ayah_toolbar.dart';
 import 'package:holyquran/ui/core/widgets/reader_player_bar.dart';
@@ -17,6 +20,36 @@ import 'page_reader_touch_rig.dart';
 import 'recitation_fixture.dart';
 
 final _l10n = lookupAppLocalizations(const Locale('ar'));
+
+// The semantics nodes of the tree whose rectangle on screen meets [inside]'s.
+Iterable<SemanticsNode> semanticsOf(WidgetTester tester, Finder inside) {
+  final area = tester.getRect(inside);
+  final found = <SemanticsNode>[];
+  void walk(SemanticsNode node, Matrix4 toScreen) {
+    final matrix = node.transform == null
+        ? toScreen
+        : (toScreen.clone()..multiply(node.transform!));
+    if (area.overlaps(MatrixUtils.transformRect(matrix, node.rect))) {
+      found.add(node);
+    }
+    node.visitChildren((child) {
+      walk(child, matrix);
+      return true;
+    });
+  }
+
+  walk(
+    tester
+        .binding
+        .rootElement!
+        .renderObject!
+        .owner!
+        .semanticsOwner!
+        .rootSemanticsNode!,
+    Matrix4.identity(),
+  );
+  return found;
+}
 
 // Nothing floats over the page in page mode and nothing moves it (D-292):
 // the foot band under the page holds the page number, «عُد إلى موضع
@@ -205,6 +238,61 @@ void main() {
           expect(tester.getRect(foot()), band);
           expect(find.byType(PageMark).hitTestable(), findsNothing);
           expect(tester.takeException(), isNull);
+        });
+
+        testWidgets('the toolbar lies inside the band\'s own room, which is '
+            'never less than the toolbar\'s height', (tester) async {
+          await open(tester, size, scale);
+          final outer = tester.getRect(foot());
+          model.select(ayah(1));
+          await tester.pumpAndSettle();
+
+          final padding = ReaderScreenMetrics.pageFootPadding.resolve(
+            TextDirection.rtl,
+          );
+          final inner = Rect.fromLTRB(
+            outer.left + padding.left,
+            outer.top + padding.top,
+            outer.right - padding.right,
+            outer.bottom - padding.bottom,
+          );
+          final bar = tester.getRect(find.byType(AyahToolbar));
+          expect(inner.height, greaterThanOrEqualTo(AyahToolbar.height));
+          expect(bar.top, greaterThanOrEqualTo(inner.top - 0.01));
+          expect(bar.bottom, lessThanOrEqualTo(inner.bottom + 0.01));
+          expect(bar.left, greaterThanOrEqualTo(inner.left - 0.01));
+          expect(bar.right, lessThanOrEqualTo(inner.right + 0.01));
+        });
+
+        testWidgets('while the toolbar shows, neither the number nor the '
+            'way back is read by a screen reader', (tester) async {
+          final semantics = tester.ensureSemantics();
+          await open(tester, size, scale);
+          // The deck names its page too: only a node inside the foot counts.
+          bool read(String label) => semanticsOf(
+            tester,
+            foot(),
+          ).any((node) => node.getSemanticsData().label == label);
+          final number = _l10n.pageLabel(arabicDigits(model.page));
+          final way = _l10n.returnToRecitation;
+          expect(read(number), isTrue);
+          expect(read(way), isFalse);
+
+          model.select(ayah(1));
+          await tester.pumpAndSettle();
+          expect(read(number), isFalse);
+          expect(read(way), isFalse);
+
+          model.clearSelection();
+          await recitationLost(tester);
+          expect(read(number), isFalse);
+          expect(read(way), isTrue);
+
+          model.select(ayah(1));
+          await tester.pumpAndSettle();
+          expect(read(number), isFalse);
+          expect(read(way), isFalse);
+          semantics.dispose();
         });
 
         testWidgets('with a selection and the way back, only the toolbar '

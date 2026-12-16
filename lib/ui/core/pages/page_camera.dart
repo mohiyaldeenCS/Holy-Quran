@@ -16,9 +16,10 @@ import 'package:holyquran/ui/core/pages/page_units.dart';
 /// when it is taller, to be scrolled: that keeps the 15 lines at the size the
 /// width allows, where fitting the height would draw them smaller than they
 /// are held in portrait. In a portrait window it is contained, centred, so
-/// that at 1x it lies wholly inside its box, even in a box wider than tall. Pinching magnifies about the fingers, up to
-/// [PageReaderMetrics.maxZoom], and dragging moves the page, never past its
-/// edges: an axis the magnified page does not fill leaves it centred.
+/// that at 1x it lies wholly inside its box, even in a box wider than tall.
+/// Pinching magnifies about the fingers, up to [PageReaderMetrics.maxZoom], and
+/// dragging moves the page, never past its edges: an axis the magnified page
+/// does not fill leaves it centred.
 ///
 /// The picture is vector and is drawn through this transform on the canvas,
 /// so it is as sharp at 4x as at 1x.

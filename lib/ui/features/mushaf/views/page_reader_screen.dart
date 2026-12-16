@@ -14,11 +14,10 @@ import 'package:holyquran/ui/core/theme/theme_context.dart';
 import 'package:holyquran/ui/core/widgets/position_bar.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/reader_mode_view_model.dart';
-import 'package:holyquran/ui/features/mushaf/views/page_deck.dart';
-import 'package:holyquran/ui/features/mushaf/views/page_reader_foot.dart';
+import 'package:holyquran/ui/features/mushaf/views/page_reader_stage.dart';
 import 'package:holyquran/ui/features/mushaf/views/pages_pack_alert.dart';
 import 'package:holyquran/ui/features/mushaf/views/reader_mode_switch.dart';
-import 'package:holyquran/ui/features/mushaf/views/recitation_player_bar.dart';
+import 'package:holyquran/ui/features/mushaf/views/text_scale_fit.dart';
 import 'package:provider/provider.dart';
 
 /// The reader in page mode (`RD-03`): the mushaf's page as drawn by the pages
@@ -36,7 +35,10 @@ import 'package:provider/provider.dart';
 /// selected ayah's toolbar, else «عُد إلى موضع التلاوة», else the page number
 /// (D-292): nothing floats over the page and nothing moves it. Under the foot
 /// the reader draws the player bar while a recitation it can name plays or is
-/// paused, and holds the shell's mini player hidden for as long (D-290).
+/// paused, and holds the shell's mini player hidden for as long (D-290). The
+/// page box keeps at least half of the height under the header: the foot and
+/// the player bar, at the system text scale, are held to the rest by capping
+/// their text scale (D-293); the header itself is held to half the column.
 ///
 /// The mode switch of `RD-04` sits under the position bar. With no pages pack
 /// to draw from it shows what the routes give (the offer to download the pack,
@@ -190,55 +192,44 @@ class _Reader extends StatelessWidget {
   Widget build(BuildContext context) {
     final chrome = !viewModel.distractionFree;
     final bar = viewModel.bar;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // A page whose bar is not known yet keeps the place of the last.
-        _Kept(
-          key: const ValueKey('bar'),
-          shown: chrome && bar != null,
-          child: bar == null
-              ? const SizedBox.shrink()
-              : Padding(
-                  padding: ReaderScreenMetrics.barPadding,
-                  child: _positionBar(context, bar),
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // The header, held to half the column at most, so that it never
+          // leaves the page no room (D-293).
+          TextScaleFit(
+            maxHeight: constraints.maxHeight,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // A page whose bar is not known yet keeps the place of the
+                // last.
+                _Kept(
+                  key: const ValueKey('bar'),
+                  shown: chrome && bar != null,
+                  child: bar == null
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: ReaderScreenMetrics.barPadding,
+                          child: _positionBar(context, bar),
+                        ),
                 ),
-        ),
-        _Kept(
-          key: const ValueKey('mode'),
-          shown: chrome,
-          child: ReaderModeSwitch(
-            mode: ReaderMode.page,
-            ayah: viewModel.currentAyah,
-          ),
-        ),
-        Expanded(
-          key: const ValueKey('deck'),
-          // The page has the action for a screen reader.
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            onTap: viewModel.toggleInterface,
-            child: PageDeck(viewModel: viewModel, onTap: viewModel.tap),
-          ),
-        ),
-        // The page's foot: one thing at a time in a band that never changes
-        // its height, so that nothing floats over the page or moves it
-        // (D-292).
-        PageReaderFoot(viewModel: viewModel),
-        if (viewModel.hasPlayerBar)
-          _Kept(
-            key: const ValueKey('player'),
-            shown: viewModel.showPlayerBar,
-            child: Padding(
-              padding: ReaderScreenMetrics.playerBarPadding,
-              child: RecitationPlayerBar(
-                follow: viewModel.follow,
-                surah: viewModel.playerSurahName!,
-              ),
+                _Kept(
+                  key: const ValueKey('mode'),
+                  shown: chrome,
+                  child: ReaderModeSwitch(
+                    mode: ReaderMode.page,
+                    ayah: viewModel.currentAyah,
+                  ),
+                ),
+              ],
             ),
           ),
-      ],
+          Expanded(child: PageReaderStage(viewModel: viewModel)),
+        ],
+      ),
     );
   }
 }

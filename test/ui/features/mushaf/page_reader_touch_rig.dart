@@ -181,9 +181,9 @@ Future<void> pinch(
   await tester.pump();
 }
 
-/// Drags a finger from the middle of [where] by [total] as a finger does, in small steps: a recogniser
-/// takes the drag only after its slop, and what lies before it is not part of
-/// the drag.
+/// Drags a finger from the middle of [where] by [total] as a finger does, in
+/// small steps: a recogniser takes the drag only after its slop, and what lies
+/// before it is not part of the drag.
 Future<void> dragInSteps(
   WidgetTester tester,
   Finder where,

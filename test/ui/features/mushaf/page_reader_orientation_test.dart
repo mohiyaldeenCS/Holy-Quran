@@ -103,17 +103,9 @@ void main() {
             lessThanOrEqualTo(slot.height + 1e-6),
           );
           expect(slot.bottom, lessThanOrEqualTo(bar.top));
-          final problem = tester.takeException();
-          if (size.width == 360 && scale == 2) {
-            // Known and reported: at 200% the position bar (180), the mode
-            // switch, the foot (69), the player bar (222) and the tab bar
-            // (101) outgrow 640 by 43 and leave the page no height. The bar
-            // and the tab bar are the reader's and the shell's own sizes,
-            // not the page's.
-            expect(problem.toString(), contains('overflowed by'));
-          } else {
-            expect(problem, isNull);
-          }
+          // The foot band and the player bar are held to what leaves the
+          // page room (D-293), so nothing overflows at any text scale.
+          expect(tester.takeException(), isNull);
         });
       }
     }

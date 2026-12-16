@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/ui/core/shell_chrome.dart';
 import 'package:holyquran/ui/core/widgets/reader_player_bar.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
+import 'package:holyquran/ui/features/mushaf/views/page_reader_screen.dart';
 import 'package:holyquran/utils/result.dart';
 import 'package:provider/provider.dart';
 
@@ -17,6 +20,30 @@ import 'page_reader_touch_rig.dart';
 import 'recitation_fixture.dart';
 
 final _l10n = lookupAppLocalizations(const Locale('ar'));
+
+// The labels in the semantics tree itself, as a screen reader meets them; what
+// a widget finder says of a hidden subtree is not that.
+Set<String> readLabels(WidgetTester tester) {
+  final labels = <String>{};
+  void walk(SemanticsNode node) {
+    labels.add(node.getSemanticsData().label);
+    node.visitChildren((child) {
+      walk(child);
+      return true;
+    });
+  }
+
+  walk(
+    tester
+        .binding
+        .rootElement!
+        .renderObject!
+        .owner!
+        .semanticsOwner!
+        .rootSemanticsNode!,
+  );
+  return labels;
+}
 
 // The page reader draws the reader's own player bar under the page's foot
 // while a recitation it can name plays or is paused, in place of the shell's
@@ -79,7 +106,8 @@ void main() {
     await loaded(tester, model);
   }
 
-  Finder bar() => find.byType(ReaderPlayerBar);
+  Finder bar({bool skipOffstage = true}) =>
+      find.byType(ReaderPlayerBar, skipOffstage: skipOffstage);
 
   Future<void> playAyah(WidgetTester tester, int number) async {
     player.reach(recitationPlan(), ayahSegment(1, number));
@@ -236,17 +264,23 @@ void main() {
 
     testWidgets('is hidden in distraction-free mode without moving the page, '
         'and a tap brings it back', (tester) async {
+      final semantics = tester.ensureSemantics();
       await pumpReader(tester);
       await playAyah(tester, 2);
+      expect(readLabels(tester), contains(_l10n.playerPause));
       final page = tester.getRect(pages.first);
       final foot = tester.getRect(find.byKey(const ValueKey('foot')));
+      final barRect = tester.getRect(bar());
 
       model.setDistractionFree(true);
       await tester.pumpAndSettle();
-      expect(bar(), findsNothing);
       expect(chrome.miniPlayerVisible, isFalse);
       expect(tester.getRect(pages.first), page);
       expect(tester.getRect(find.byKey(const ValueKey('foot'))), foot);
+      // Hidden, the bar keeps its place and is neither read nor touched.
+      expect(tester.getRect(bar()), barRect);
+      expect(bar().hitTestable(), findsNothing);
+      expect(readLabels(tester), isNot(contains(_l10n.playerPause)));
 
       // A tap off the ayat, in the corner of the page's box.
       await tester.tapAt(tester.getTopLeft(pages.first) + const Offset(2, 2));
@@ -254,6 +288,89 @@ void main() {
       expect(model.distractionFree, isFalse);
       expect(bar(), findsOneWidget);
       expect(tester.getRect(pages.first), page);
+      expect(readLabels(tester), contains(_l10n.playerPause));
+      semantics.dispose();
+    });
+
+    testWidgets('a recitation that starts while the interface is hidden '
+        'already has its place, so the page does not move when the interface '
+        'comes back (D-290)', (tester) async {
+      await pumpReader(tester);
+      model.setDistractionFree(true);
+      await tester.pumpAndSettle();
+
+      await playAyah(tester, 2);
+      final hidden = tester.getRect(pages.first);
+      expect(bar().hitTestable(), findsNothing);
+
+      model.setDistractionFree(false);
+      await tester.pumpAndSettle();
+
+      expect(bar().hitTestable(), findsOneWidget);
+      expect(tester.getRect(pages.first), hidden);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('two page readers stacked, one over the other, show one '
+        'player bar and keep the mini player hidden until both are gone', (
+      tester,
+    ) async {
+      await pumpReader(tester);
+      await playAyah(tester, 2);
+      final second = PageReaderViewModel(
+        pages: fakeWithAyat(),
+        index: rig.index,
+        page: 5,
+        player: player,
+      );
+      addTearDown(second.dispose);
+      final over = GoRouter(
+        initialLocation: '/',
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, state) =>
+                PageReaderScreen(key: ObjectKey(model), viewModel: model),
+          ),
+          GoRoute(
+            path: '/over',
+            builder: (context, state) =>
+                PageReaderScreen(key: ObjectKey(second), viewModel: second),
+          ),
+        ],
+      );
+      addTearDown(over.dispose);
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: chrome,
+          child: readerRouterApp(over),
+        ),
+      );
+      await loaded(tester, model);
+      expect(bar(), findsOneWidget);
+      expect(chrome.miniPlayerVisible, isFalse);
+
+      unawaited(over.push('/over'));
+      await tester.pumpAndSettle();
+      await loaded(tester, second);
+      await tester.pumpAndSettle();
+      expect(
+        find.byType(PageReaderScreen, skipOffstage: false),
+        findsNWidgets(2),
+      );
+      expect(bar(), findsOneWidget);
+      expect(bar(skipOffstage: false), findsNWidgets(2));
+      expect(chrome.miniPlayerVisible, isFalse);
+
+      over.pop();
+      await tester.pumpAndSettle();
+      expect(bar(), findsOneWidget);
+      expect(bar(skipOffstage: false), findsOneWidget);
+      expect(chrome.miniPlayerVisible, isFalse);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      expect(chrome.miniPlayerVisible, isTrue);
     });
 
     testWidgets('lays out at 200% text without overflow', (tester) async {

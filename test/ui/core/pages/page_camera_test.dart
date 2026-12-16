@@ -12,9 +12,10 @@ import 'package:holyquran/ui/core/theme/tokens.g.dart';
 
 import 'drawing_builder.dart';
 
-// The camera that places a page: fitted by the window's orientation, magnified about the
-// fingers up to 4x and no further, never moved past the page's edges, and the
-// one reading of a point of the box that painting, selection and taps share.
+// The camera that places a page: fitted by the window's orientation,
+// magnified about the fingers up to 4x and no further, never moved past the
+// page's edges, and the one reading of a point of the box that painting,
+// selection and taps share.
 // The page of these tests is 100 by 200 points.
 const _page = Size(100, 200);
 

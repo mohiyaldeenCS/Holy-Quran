@@ -86,15 +86,28 @@ abstract final class ReaderScreenMetrics {
   /// draws no note mark.
   static const double noteMarkGap = AppSpacing.space1;
 
-  /// Where the ayah toolbar floats over the text in surah mode: `space-3` from the edges of
-  /// the reading area. The boards draw no toolbar (PRD §7.6 names it
-  /// described, not drawn), so this is a reading from the tokens.
+  /// Where the ayah toolbar floats over the text in surah mode: `space-3`
+  /// from the edges of the reading area. The boards draw no toolbar (PRD §7.6
+  /// names it described, not drawn), so this is a reading from the tokens.
   static const EdgeInsets toolbarPadding = EdgeInsets.all(AppSpacing.space3);
 
   /// How far down the screen the surah that a pinch anchors in is taken to
   /// be: the middle, as the fingers of a pinch usually are. An engineering
   /// choice, not a drawn value.
   static const double pinchFocus = 0.5;
+
+  /// The least share of the height under the page reader's header that the
+  /// page box keeps: the foot band and the player bar at the system text
+  /// scale are held to the rest, by capping their text scale (D-293). The
+  /// header itself is held to the rest of the reader's column the same way,
+  /// so that it never leaves the page no room. An engineering choice, not a
+  /// drawn value.
+  static const double pageBoxMinShare = 0.5;
+
+  /// How much further than the proportion says each try goes while a text
+  /// scale is capped to fit, so that the search ends in a few frames: heights
+  /// grow in jumps as text wraps. An engineering choice, not a drawn value.
+  static const double scaleFitStep = 0.97;
 
   /// The player bar under the reader, `margin: 0 16px 20px`
   /// (`Screens.dc.html` l.88, the paper reader with tajweed colours, the bar
