@@ -72,21 +72,30 @@ FeatureRoutes mushafRoutesFor(({String id, int version})? basePack) =>
       // from it leaves the tab as Back from the surah reader does, and the
       // surah reader is not built beneath it, however the page reader was
       // reached (the tab's redirect, the start at the last position, the mode
-      // switch).
+      // switch). It gives way to the surah reader at its ayah once surah mode
+      // is chosen (D-282).
       tabAlternates: {
         ShellTab.mushaf: [
           GoRoute(
             path: '${Routes.mushaf}/${RoutePaths.mushafPage}',
-            builder: (context, state) =>
-                _pageReader(context, page: Routes.pageNumberOf(state)),
+            builder: (context, state) => _untilSurahChosen(
+              context,
+              page: (context) =>
+                  _pageReader(context, page: Routes.pageNumberOf(state)),
+              surah: (context) => _reader(context, null, basePack?.id),
+            ),
           ),
           GoRoute(
             path: '${Routes.mushaf}/${RoutePaths.mushafPageOf}',
-            builder: (context, state) => _pageReader(
-              context,
-              address: Routes.addressOf(state),
-              declineAt: Routes.addressOf(state),
-            ),
+            builder: (context, state) {
+              final address = Routes.addressOf(state);
+              return _untilSurahChosen(
+                context,
+                page: (context) =>
+                    _pageReader(context, address: address, declineAt: address),
+                surah: (context) => _reader(context, address, basePack?.id),
+              );
+            },
           ),
         ],
       },
@@ -121,7 +130,33 @@ FeatureRoutes mushafRoutesFor(({String id, int version})? basePack) =>
 // (`RD-04`) and the going does not ask for the surah reader.
 bool _opensPageReader(BuildContext context, GoRouterState state) =>
     state.extra != Routes.surahReaderExtra &&
-    context.read<AppSettingsRepository?>()?.readerMode == ReaderMode.page;
+    _modeInForce(context) == ReaderMode.page;
+
+// A page reader of the tab that gives way to the surah reader once surah mode
+// is chosen in this run (declining the pages download, D-282). It listens, as
+// go_router does not rebuild a tab whose location has not changed: one left
+// beneath a screen, or as the tab's last location, would show page mode again.
+// A page link followed in surah mode, with no choice made, still opens it.
+Widget _untilSurahChosen(
+  BuildContext context, {
+  required WidgetBuilder page,
+  required WidgetBuilder surah,
+}) {
+  final settings = context.read<AppSettingsRepository?>();
+  if (settings == null) return page(context);
+  return ValueListenableBuilder<ReaderMode?>(
+    valueListenable: readerModeChoice(settings),
+    builder: (context, chosen, _) =>
+        chosen == ReaderMode.surah ? surah(context) : page(context),
+  );
+}
+
+// Null where the app keeps no settings: no mode is remembered then.
+ReaderMode? _modeInForce(BuildContext context) =>
+    switch (context.read<AppSettingsRepository?>()) {
+      final settings? => readerModeOf(settings),
+      null => null,
+    };
 
 // The mushaf tab opens in the mode chosen last (`RD-04`): in page mode, at the
 // page of the last position; an ayah address opened in page mode opens the page
@@ -155,7 +190,11 @@ Widget _tabReader(
     return _reader(context, null, basePackId);
   }
   final last = context.read<ReadingPositionRepository?>()?.last;
-  return _pageReader(context, address: last, declineAt: last);
+  return _untilSurahChosen(
+    context,
+    page: (context) => _pageReader(context, address: last, declineAt: last),
+    surah: (context) => _reader(context, null, basePackId),
+  );
 }
 
 Widget _reader(

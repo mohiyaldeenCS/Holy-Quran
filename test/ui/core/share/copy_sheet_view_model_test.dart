@@ -216,6 +216,19 @@ void main() {
       expect(model.rangePreview, isNull);
     });
 
+    test('the count a copy took is the one when it started', () async {
+      final model = viewModel((riwaya) => QuranAddress(riwaya, 2, 3), []);
+      addTearDown(model.dispose);
+      await loaded(model);
+      final done = model.copy.execute();
+      model.setCount(2);
+      await done;
+      expect(model.count, 2);
+      expect(model.copiedCount, 1);
+      await model.copy.execute();
+      expect(model.copiedCount, 2);
+    });
+
     test('is held within 1 and the most, and a change notifies', () async {
       final model = viewModel((riwaya) => QuranAddress(riwaya, 2, 3), []);
       addTearDown(model.dispose);

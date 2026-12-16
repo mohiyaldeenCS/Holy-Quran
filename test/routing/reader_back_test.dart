@@ -24,6 +24,7 @@ import 'package:holyquran/routing/routes/mushaf_routes.dart';
 import 'package:holyquran/routing/routes/study_routes.dart';
 import 'package:holyquran/ui/core/app.dart';
 import 'package:holyquran/ui/core/widgets/mode_chips.dart';
+import 'package:holyquran/ui/features/home/views/home_screen.dart';
 import 'package:holyquran/ui/features/index/views/index_screen.dart';
 import 'package:holyquran/ui/features/mushaf/views/mushaf_screen.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_reader_screen.dart';
@@ -263,6 +264,49 @@ void main() {
     expect(find.byType(MushafScreen), findsOneWidget);
     expect(find.byType(PageReaderScreen), findsNothing);
     expect(selectedMode(tester), ReaderMode.surah.index);
+  });
+
+  group('Back from the reader «تابع القراءة» opened returns home', () {
+    Future<void> continueReading(WidgetTester tester) async {
+      await tester.tap(find.text(_l10n.continueReadingAction));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('in page mode', (tester) async {
+      final router = await pumpApp(
+        tester,
+        mode: ReaderMode.page,
+        last: _at(1, 1),
+      );
+      await continueReading(tester);
+      await settled(tester);
+      expect(router.state.uri.path, Routes.mushafPageOf(_at(1, 1)));
+
+      await back(tester);
+
+      expect(exits, 0);
+      expect(router.state.uri.path, Routes.home);
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(find.byType(PageReaderScreen), findsNothing);
+    });
+
+    testWidgets('in surah mode', (tester) async {
+      final router = await pumpApp(
+        tester,
+        mode: ReaderMode.surah,
+        last: _at(1, 1),
+      );
+      await continueReading(tester);
+      expect(router.state.uri.path, Routes.mushafRead(_at(1, 1)));
+      expect(find.byType(MushafScreen), findsOneWidget);
+
+      await back(tester);
+
+      expect(exits, 0);
+      expect(router.state.uri.path, Routes.home);
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(find.byType(MushafScreen), findsNothing);
+    });
   });
 
   group('Back from a screen stacked over the tab', () {

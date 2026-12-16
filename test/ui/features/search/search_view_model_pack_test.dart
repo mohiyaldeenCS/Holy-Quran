@@ -254,6 +254,36 @@ void main() {
     },
   );
 
+  test('kinds the pack cannot read are a failure, not a pack with none, '
+      'until they are read', () async {
+    final search = finding()..failure = Exception('broken');
+    final integrity = FakePackIntegrityRepository();
+    final viewModel = viewModelOf(search, integrity: integrity);
+    await viewModel.load();
+
+    expect(viewModel.loaded, isTrue);
+    expect(viewModel.hasData, isTrue);
+    expect(viewModel.kindsFailed, isTrue);
+    expect(viewModel.canSearch, isFalse);
+
+    search.failure = null;
+    integrity.report('synthetic-text', const IntegrityOk());
+    await pumpEventQueue();
+
+    expect(viewModel.kindsFailed, isFalse);
+    expect(viewModel.canSearch, isTrue);
+  });
+
+  test('a pack with no known kind is not a failure', () async {
+    final viewModel = viewModelOf(
+      FakeSearchRepository(kinds: const ['synthetic_spelled']),
+    );
+    await viewModel.load();
+
+    expect(viewModel.kindsFailed, isFalse);
+    expect(viewModel.canSearch, isFalse);
+  });
+
   test('a failed search is a failure, not an empty answer', () async {
     final search = finding();
     final viewModel = viewModelOf(

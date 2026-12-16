@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import 'package:holyquran/domain/models/resource_state.dart';
@@ -8,17 +10,22 @@ import 'package:holyquran/ui/core/metrics/resources_metrics.dart';
 import 'package:holyquran/ui/core/theme/theme_context.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
 import 'package:holyquran/ui/core/widgets/resource_row.dart';
+import 'package:holyquran/ui/core/widgets/sheet_route.dart';
 import 'package:holyquran/ui/core/widgets/small_button.dart';
 import 'package:holyquran/ui/features/resources/view_models/pack_row_state.dart';
 import 'package:holyquran/ui/features/resources/views/pack_row_alert.dart';
+import 'package:holyquran/ui/features/resources/views/sections/delete_resource_sheet.dart';
 
 /// One pack (`OF-02`): its [ResourceRow], whose status line carries the
 /// size, the catalogue's summary of its sources, the version and, for an
-/// update, what it changes (`OF-06`); then its alert, and the update and
-/// rollback actions of `OF-06`. A download under way offers [onStop], and a
-/// stopped one [onResume] (`OF-02`). A callback the owner leaves null is an
-/// action the row does not offer. The hairline under it is the row's, drawn
-/// below them.
+/// update, what it changes (`OF-06`); then, while its job waits for a
+/// network, the word for it under the track, which keeps the last
+/// percentage; then its alert, and the update and rollback actions of
+/// `OF-06`. A download under way offers [onStop], and a stopped one
+/// [onResume] (`OF-02`). A callback the owner leaves null is an action the
+/// row does not offer. Deleting asks first, as a recitation does, and calls
+/// [onDelete] only once the user confirms. The hairline under it is the
+/// row's, drawn below them.
 class PackRow extends StatelessWidget {
   const PackRow({
     required this.row,
@@ -60,8 +67,10 @@ class PackRow extends StatelessWidget {
     final (status, action) = switch (row.state) {
       ResourceAvailable() => (ResourceStatus.available, onDownload),
       ResourceDownloading() => (ResourceStatus.downloading, null),
-      ResourceDownloaded() ||
-      ResourceUpdateAvailable() => (ResourceStatus.downloaded, onDelete),
+      ResourceDownloaded() || ResourceUpdateAvailable() => (
+        ResourceStatus.downloaded,
+        onDelete == null ? null : () => unawaited(_confirmDelete(context)),
+      ),
     };
     final update = row.canUpdate ? onUpdate : null;
     final rollback = row.canRollback ? onRollback : null;
@@ -88,6 +97,14 @@ class PackRow extends StatelessWidget {
             onResume: row.canResume ? onResume : null,
             divider: false,
           ),
+          if (row.waiting case final waiting?)
+            Padding(
+              padding: resourcesRowFootPadding,
+              child: Text(
+                waiting.wifiOnly ? l10n.waitingForWifi : l10n.waitingForNetwork,
+                style: resourceRowMetaStyle.copyWith(color: colors.inkMuted),
+              ),
+            ),
           if (update != null || rollback != null)
             Padding(
               padding: resourcesRowFootPadding,
@@ -110,5 +127,19 @@ class PackRow extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _confirmDelete(BuildContext context) async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await Navigator.of(context).push(
+      sheetRoute<bool>(
+        context,
+        builder: (context) => DeleteResourceSheet(
+          title: l10n.resourceDeleteNamed(title ?? row.entry.title),
+          size: megabytes(l10n, row.bytes),
+        ),
+      ),
+    );
+    if (confirmed ?? false) onDelete?.call();
   }
 }

@@ -6,12 +6,18 @@ import 'package:holyquran/ui/core/theme/tokens.g.dart';
 import 'package:holyquran/ui/core/widgets/button.dart';
 import 'package:holyquran/ui/core/widgets/copy_sheet.dart';
 
-/// The sheet that asks before a downloaded recitation is deleted, stating
-/// the size it frees (owner, 2026-10-29). It closes with true when the user
-/// confirms and with false when they leave. It is the identity's sheet
+/// The sheet that asks before a downloaded recitation or pack is deleted,
+/// stating the size it frees (owner, 2026-10-29). It closes with true when the
+/// user confirms and with false when they leave. It is the identity's sheet
 /// frame, as the copy sheet uses it, with the identity's buttons.
-class DeleteRecitationSheet extends StatelessWidget {
-  const DeleteRecitationSheet({required this.size, super.key});
+class DeleteResourceSheet extends StatelessWidget {
+  const DeleteResourceSheet({
+    required this.title,
+    required this.size,
+    super.key,
+  });
+
+  final String title;
 
   /// The size, already written with its unit.
   final String size;
@@ -21,7 +27,7 @@ class DeleteRecitationSheet extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     return CopySheetFrame(
       children: [
-        CopySheetTitle(l10n.deleteRecitationTitle),
+        CopySheetTitle(title),
         Text(
           l10n.downloadSize(size),
           style: AppTextStyles.bodyStrong.copyWith(color: context.colors.ink),
