@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/rendering.dart';
@@ -20,6 +21,7 @@ import 'package:holyquran/ui/core/reader/margin_row.dart';
 import 'package:holyquran/ui/core/reader/note_mark.dart';
 import 'package:holyquran/ui/core/reader/reader_block.dart';
 import 'package:holyquran/ui/core/reader/reader_text_scale.dart';
+import 'package:holyquran/ui/core/reader/ribbon_category.dart';
 import 'package:holyquran/ui/core/reader/surah_layout.dart';
 import 'package:holyquran/ui/core/reader/surah_text.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
@@ -451,20 +453,32 @@ void main() {
     });
   });
 
-  group('marks on the end side never meet (UD-05, D-250 4)', () {
-    const tall = Size(_width, 9000);
+  // D-287: one column of marks per line, no mark pushed. "Painted" is a mark
+  // not wrapped in the hidden Visibility that keeps only its semantics.
+  group('the end side holds one column per line, no mark pushed '
+      '(UD-05, D-287)', () {
+    const tall = Size(_width, 40000);
+    const gap = ReaderScreenMetrics.noteMarkGap;
+
+    Finder painted(Type type) => find.descendant(
+      of: find.byWidgetPredicate((w) => w is Visibility && w.visible),
+      matching: find.byType(type),
+    );
+
+    List<Rect> rectsOf(WidgetTester tester, Finder finder) => [
+      for (var k = 0; k < finder.evaluate().length; k++)
+        tester.getRect(finder.at(k)),
+    ]..sort((a, b) => a.top.compareTo(b.top));
 
     // The plan a step gives, read off the reader laid out without marks.
-    Future<SurahLayout> planAt(WidgetTester tester, double step) async {
+    Future<SurahLayout> planAt(
+      WidgetTester tester,
+      SurahText text,
+      double step,
+    ) async {
       setView(tester, tall);
       await tester.pumpWidget(
-        _reader(
-          fixture.surahs[longSurah]!,
-          const {},
-          size: tall,
-          step: step,
-          margin: false,
-        ),
+        _reader(text, const {}, size: tall, step: step, margin: false),
       );
       return tester
           .widget<ReaderBlock>(find.byType(ReaderBlock).first)
@@ -474,100 +488,324 @@ void main() {
 
     Future<void> show(
       WidgetTester tester,
-      double step,
-      Set<int> bookmarked,
-      Set<int> noted,
-    ) async {
-      final surah = fixture.surahs[longSurah]!;
-      await tester.pumpWidget(
-        _reader(
+      SurahText text,
+      double step, {
+      Map<int, BuiltinCategory> bookmarks = const {},
+      Set<int> notes = const {},
+    }) => tester.pumpWidget(
+      _reader(
+        text,
+        {for (final e in bookmarks.entries) text.addressOf(e.key): e.value},
+        size: tall,
+        step: step,
+        notes: {for (final a in notes) text.addressOf(a)},
+      ),
+    );
+
+    // The top of the surah's sliver on the screen.
+    double originOf(WidgetTester tester, SurahLayout plan) =>
+        tester.getTopLeft(find.byType(ReaderBlock).first).dy - plan.blockTop(0);
+
+    double centreOf(WidgetTester tester, SurahLayout plan, int ayah) =>
+        originOf(tester, plan) +
+        plan.lineTop(plan.lineOfAyahText(ayah)) +
+        plan.lineHeight / 2;
+
+    // The synthetic ayat of the long surah's own, all marked.
+    final all = {for (var a = 1; a <= longSurahAyat; a++) a};
+
+    SurahText truncated(SurahText base, int count) => SurahText(
+      riwaya: base.riwaya,
+      surah: base.surah,
+      ayat: base.ayat.sublist(0, count),
+      basmala: base.basmala,
+    );
+
+    for (final step in readerTextSteps) {
+      testWidgets('every ayah bookmarked and noted: one painted ribbon per '
+          'line, centred, none below the text, all heard, at text step '
+          '$step', (tester) async {
+        final handle = tester.ensureSemantics();
+        final surah = fixture.surahs[longSurah]!;
+        final plan = await planAt(tester, surah, step);
+        await show(
+          tester,
           surah,
-          {
-            for (final a in bookmarked)
-              surah.addressOf(a): BuiltinCategory.study,
-          },
-          size: tall,
-          step: step,
-          notes: {for (final a in noted) surah.addressOf(a)},
-        ),
-      );
-    }
-
-    List<Rect> marks(WidgetTester tester) => [
-      for (final finder in [find.byType(BookmarkRibbon), find.byType(NoteMark)])
-        for (var k = 0; k < finder.evaluate().length; k++)
-          tester.getRect(finder.at(k)),
-    ];
-
-    void expectApart(List<Rect> rects, String reason) {
-      for (var a = 0; a < rects.length; a++) {
-        for (var b = a + 1; b < rects.length; b++) {
+          step,
+          bookmarks: {for (final a in all) a: BuiltinCategory.study},
+          notes: all,
+        );
+        final origin = originOf(tester, plan);
+        final lines = {for (final a in all) plan.lineOfAyahText(a)}.toList()
+          ..sort();
+        final ribbons = rectsOf(tester, painted(BookmarkRibbon));
+        expect(ribbons, hasLength(lines.length));
+        for (final (k, line) in lines.indexed) {
           expect(
-            rects[a].overlaps(rects[b]),
-            isFalse,
-            reason: '$reason: ${rects[a]} meets ${rects[b]}',
+            ribbons[k].center.dy,
+            closeTo(origin + plan.lineTop(line) + plan.lineHeight / 2, 0.5),
+            reason: 'ribbon of line $line',
           );
         }
-      }
+        final notes = rectsOf(tester, painted(NoteMark));
+        final marks = [...ribbons, ...notes]
+          ..sort((a, b) => a.top.compareTo(b.top));
+        for (var k = 1; k < marks.length; k++) {
+          expect(
+            marks[k].top - marks[k - 1].bottom,
+            greaterThanOrEqualTo(gap - 0.01),
+            reason: '${marks[k - 1]} meets ${marks[k]}',
+          );
+        }
+        final end = origin + plan.lineBottom(plan.lines.length - 1);
+        for (final mark in marks) {
+          expect(mark.bottom, lessThanOrEqualTo(end + 0.01));
+        }
+        for (final note in notes) {
+          expect(
+            ribbons.any((r) => (note.top - (r.bottom + gap)).abs() < 0.01),
+            isTrue,
+            reason: 'a painted note stands a gap under its ribbon: $note',
+          );
+        }
+        final heard = [
+          for (final label in _labels(tester))
+            if (label == '${strings.ayahRowBookmark}|${strings.tagStudy}' ||
+                label == strings.noteLabel)
+              label,
+        ];
+        expect(heard, [
+          for (var a = 0; a < longSurahAyat; a++) ...[
+            '${strings.ayahRowBookmark}|${strings.tagStudy}',
+            strings.noteLabel,
+          ],
+        ]);
+        handle.dispose();
+      });
     }
 
-    // Ribbons are laid one per bookmarked ayah; the one of [ayah] is the
-    // [ayah]'s place from the top among them.
-    Rect ribbonOf(WidgetTester tester, int ayah, Set<int> bookmarked) {
-      final rects = [
-        for (var k = 0; k < bookmarked.length; k++)
-          tester.getRect(find.byType(BookmarkRibbon).at(k)),
-      ]..sort((a, b) => a.top.compareTo(b.top));
-      return rects[(bookmarked.toList()..sort()).indexOf(ayah)];
-    }
-
-    for (final step in readerTextSteps.where(
-      (s) => s == 0.8 || s == 0.9 || s == 1 || s == 2,
-    )) {
-      testWidgets('two ayat that begin on one line, both bookmarked and '
-          'noted, at text step $step', (tester) async {
-        final plan = await planAt(tester, step);
+    for (final step in const [0.8, 0.9, 1.0, 2.0]) {
+      testWidgets('two ayat beginning on one line, of two categories: one '
+          'painted ribbon with the first one\'s shape, both heard, at text '
+          'step $step', (tester) async {
+        final handle = tester.ensureSemantics();
+        final surah = fixture.surahs[longSurah]!;
+        final plan = await planAt(tester, surah, step);
         final first = [
           for (var a = 1; a < longSurahAyat; a++)
             if (plan.lineOfAyahText(a) == plan.lineOfAyahText(a + 1)) a,
         ].first;
-        final pair = {first, first + 1};
-        await show(tester, step, pair, pair);
+        await show(
+          tester,
+          surah,
+          step,
+          bookmarks: {
+            first: BuiltinCategory.study,
+            first + 1: BuiltinCategory.review,
+          },
+        );
+        final ribbon = painted(BookmarkRibbon);
+        expect(ribbon, findsOneWidget);
+        expect(
+          tester.widget<BookmarkRibbon>(ribbon).shape,
+          ribbonShapeOf(BuiltinCategory.study),
+        );
+        expect(
+          tester.getCenter(ribbon).dy,
+          closeTo(centreOf(tester, plan, first), 0.5),
+        );
         expect(find.byType(BookmarkRibbon), findsNWidgets(2));
-        expect(find.byType(NoteMark), findsNWidgets(2));
-        expectApart(marks(tester), 'step $step');
-        final withNotes = ribbonOf(tester, first, pair);
-        await show(tester, step, pair, const {});
-        expect(ribbonOf(tester, first, pair), withNotes);
+        for (var k = 0; k < 2; k++) {
+          // The one not painted keeps the size and place of its semantics.
+          final kept = find.byType(BookmarkRibbon).at(k);
+          expect(tester.getSize(kept), BookmarkRibbon.size);
+          expect(
+            tester.getCenter(kept).dy,
+            closeTo(centreOf(tester, plan, first), 0.5),
+          );
+        }
+        expect(
+          [
+            for (final label in _labels(tester))
+              if (label.startsWith(strings.ayahRowBookmark)) label,
+          ],
+          [
+            '${strings.ayahRowBookmark}|${strings.tagStudy}',
+            '${strings.ayahRowBookmark}|${strings.tagReview}',
+          ],
+        );
+        handle.dispose();
       });
+    }
 
-      testWidgets('a ribbon and a note, then a bookmarked ayah on the next '
-          'line, at text step $step', (tester) async {
-        final plan = await planAt(tester, step);
+    for (final (step, fits) in const [
+      (0.8, false),
+      (0.9, false),
+      (1.0, false),
+      (2.0, true),
+    ]) {
+      testWidgets('a ribbon and a note, then a ribbon on the next line: both '
+          'ribbons painted and centred, the note painted '
+          '${fits ? '' : 'not '}at text step $step', (tester) async {
+        final handle = tester.ensureSemantics();
+        final surah = fixture.surahs[longSurah]!;
+        final plan = await planAt(tester, surah, step);
         final first = [
           for (var a = 1; a < longSurahAyat; a++)
             if (plan.lineOfAyahText(a + 1) == plan.lineOfAyahText(a) + 1) a,
         ].first;
-        final both = {first, first + 1};
-        await show(tester, step, both, {first});
-        expect(find.byType(BookmarkRibbon), findsNWidgets(2));
-        expect(find.byType(NoteMark), findsOneWidget);
-        expectApart(marks(tester), 'step $step');
-        final withNote = ribbonOf(tester, first, both);
-        await show(tester, step, both, const {});
-        expect(ribbonOf(tester, first, both), withNote);
-        // Still level with its line, as the board draws it.
-        final block = find.byType(ReaderBlock).first;
-        final layout = tester.widget<ReaderBlock>(block).layout;
-        final line = layout.lineBand(
-          plan.lineOfAyahText(first) - layout.block.firstLine,
-        );
+        final both = {
+          first: BuiltinCategory.study,
+          first + 1: BuiltinCategory.review,
+        };
+        await show(tester, surah, step, bookmarks: both, notes: {first});
+        final ribbons = rectsOf(tester, painted(BookmarkRibbon));
+        expect(ribbons, hasLength(2));
+        for (final (k, ayah) in [first, first + 1].indexed) {
+          expect(
+            ribbons[k].center.dy,
+            closeTo(centreOf(tester, plan, ayah), 0.5),
+          );
+        }
+        final bottom = ribbons[0].bottom + gap + NoteMark.size.height;
         expect(
-          withNote.center.dy,
-          closeTo(tester.getTopLeft(block).dy + line.center.dy, 0.5),
+          bottom + gap <= ribbons[1].top,
+          fits,
+          reason: 'the rule\'s own geometry',
         );
+        expect(painted(NoteMark), fits ? findsOneWidget : findsNothing);
+        if (fits) {
+          expect(
+            tester.getRect(painted(NoteMark)).top,
+            ribbons[0].bottom + gap,
+          );
+        }
+        expect(
+          _labels(tester).where((l) => l == strings.noteLabel),
+          hasLength(1),
+        );
+        await show(tester, surah, step, bookmarks: both);
+        expect(rectsOf(tester, painted(BookmarkRibbon)), ribbons);
+        handle.dispose();
       });
     }
+
+    testWidgets('a ribbon does not move when a note is added to its ayah', (
+      tester,
+    ) async {
+      final surah = fixture.surahs[longSurah]!;
+      final plan = await planAt(tester, surah, 1);
+      await show(tester, surah, 1, bookmarks: {3: BuiltinCategory.study});
+      final bare = tester.getRect(painted(BookmarkRibbon));
+      await show(
+        tester,
+        surah,
+        1,
+        bookmarks: {3: BuiltinCategory.study},
+        notes: {3},
+      );
+      expect(tester.getRect(painted(BookmarkRibbon)), bare);
+      expect(bare.center.dy, closeTo(centreOf(tester, plan, 3), 0.5));
+    });
+
+    testWidgets('a lone bookmarked and noted ayah has its note a gap under '
+        'its ribbon', (tester) async {
+      final surah = fixture.surahs[longSurah]!;
+      await planAt(tester, surah, 1);
+      await show(
+        tester,
+        surah,
+        1,
+        bookmarks: {3: BuiltinCategory.review},
+        notes: {3},
+      );
+      final ribbon = tester.getRect(painted(BookmarkRibbon));
+      final note = tester.getRect(painted(NoteMark));
+      expect(note.top - ribbon.bottom, gap);
+      expect(note.center.dx, closeTo(ribbon.center.dx, 0.5));
+    });
+
+    testWidgets('on the surah\'s last line the ribbon is painted and the note '
+        'is not, but it is heard', (tester) async {
+      final handle = tester.ensureSemantics();
+      final surah = truncated(fixture.surahs[longSurah]!, 35);
+      final plan = await planAt(tester, surah, 1);
+      expect(plan.lineOfAyahText(35), plan.lines.length - 1);
+      await show(
+        tester,
+        surah,
+        1,
+        bookmarks: {35: BuiltinCategory.study},
+        notes: {35},
+      );
+      final ribbon = painted(BookmarkRibbon);
+      expect(ribbon, findsOneWidget);
+      expect(
+        tester.getCenter(ribbon).dy,
+        closeTo(centreOf(tester, plan, 35), 0.5),
+      );
+      expect(painted(NoteMark), findsNothing);
+      expect(find.byType(NoteMark), findsOneWidget);
+      expect(tester.getSize(find.byType(NoteMark)), NoteMark.size);
+      expect(
+        _labels(tester).where((l) => l == strings.noteLabel),
+        hasLength(1),
+      );
+      handle.dispose();
+    });
+
+    testWidgets('short ayat, two to four to a line at the smallest step, '
+        'with notes only: one painted note per line, centred, all heard', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final base = fixture.surahs[longSurah]!;
+      // The shortest ayat of the long surah, repeated.
+      final shortAyat = [
+        for (final a in const [7, 11, 14, 22]) base.ayat[a - 1],
+      ];
+      final surah = SurahText(
+        riwaya: base.riwaya,
+        surah: base.surah,
+        ayat: [for (var k = 0; k < 60; k++) shortAyat[k % shortAyat.length]],
+        basmala: base.basmala,
+      );
+      final plan = await planAt(tester, surah, 0.8);
+      final perLine = <int, int>{};
+      for (var a = 1; a <= surah.ayat.length; a++) {
+        perLine.update(plan.lineOfAyahText(a), (n) => n + 1, ifAbsent: () => 1);
+      }
+      expect(
+        perLine.values.reduce(math.min),
+        greaterThanOrEqualTo(2),
+        reason: 'the lines: $perLine',
+      );
+      expect(
+        perLine.values.reduce(math.max),
+        lessThanOrEqualTo(4),
+        reason: '$perLine',
+      );
+      final noted = {for (var a = 1; a <= surah.ayat.length; a++) a};
+      await show(tester, surah, 0.8, notes: noted);
+      final lines = perLine.keys.toList()..sort();
+      final notes = rectsOf(tester, painted(NoteMark));
+      expect(notes, hasLength(lines.length));
+      for (final (k, line) in lines.indexed) {
+        expect(
+          notes[k].center.dy,
+          closeTo(
+            originOf(tester, plan) + plan.lineTop(line) + plan.lineHeight / 2,
+            0.5,
+          ),
+        );
+      }
+      expect(find.byType(NoteMark), findsNWidgets(surah.ayat.length));
+      expect(
+        _labels(tester).where((l) => l == strings.noteLabel),
+        hasLength(surah.ayat.length),
+      );
+      handle.dispose();
+    });
   });
 
   // D-181: a margin mark never touches the text. Each kind of mark, and two

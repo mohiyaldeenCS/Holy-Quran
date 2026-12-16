@@ -20,8 +20,9 @@ import 'ribbon_category.dart';
 /// their ayah begins in, so that they never cover the text (D-181, D-183);
 /// and a [BookmarkRibbon] at the end side beside the first line of each
 /// bookmarked ayah that begins in the block, with a [NoteMark] under it for an
-/// ayah that has a note (D-250, 4); [endMarkTops] says where, so that no two
-/// marks meet at any text step.
+/// ayah that has a note (D-250, 4); [endMarks] says where and which are drawn:
+/// one column per line, no mark moved (D-287). A mark that is not drawn keeps
+/// its semantics.
 ///
 /// It takes no part in taps. A screen reader reads a mark before the ayah it
 /// belongs to, and a ribbon and a note mark after it.
@@ -49,11 +50,10 @@ final class BlockMargin extends StatelessWidget {
     final firstLine = layout.block.firstLine;
     bool inSurah(QuranAddress a) =>
         a.riwaya == text.riwaya && a.surah == text.surah;
-    final tops = endMarkTops(
+    final spots = endMarks(
       layout.plan,
       ribbons: {for (final a in bookmarks.keys.where(inSurah)) a.ayah},
       notes: {for (final a in notes.where(inSurah)) a.ayah},
-      lastLine: layout.block.endLine - 1,
     );
     return IgnorePointer(
       child: Stack(
@@ -77,48 +77,72 @@ final class BlockMargin extends StatelessWidget {
                 ],
               ),
             ),
-          for (final address in {...bookmarks.keys, ...notes})
-            if (inSurah(address) && _beginsHere(address.ayah, firstLine))
-              PositionedDirectional(
-                end: -ReaderScreenMetrics.ribbonOutset,
-                top: tops[address.ayah]! - layout.plan.blockTop(layout.index),
-                child: SizedBox(
-                  width: BookmarkRibbon.size.width,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: ReaderScreenMetrics.noteMarkGap,
-                    children: [
-                      if (bookmarks.containsKey(address))
-                        Semantics(
-                          container: true,
-                          sortKey: OrdinalSortKey(
-                            readingOrder(address.ayah) + 2,
-                          ),
-                          child: BookmarkRibbon(
-                            shape: bookmarks[address] == null
-                                ? null
-                                : ribbonShapeOf(bookmarks[address]!),
-                            label: l10n.ayahRowBookmark,
-                            category: bookmarks[address] == null
-                                ? null
-                                : ribbonCategoryName(l10n, bookmarks[address]!),
-                          ),
-                        ),
-                      if (notes.contains(address))
-                        Semantics(
-                          container: true,
-                          sortKey: OrdinalSortKey(
-                            readingOrder(address.ayah) + 2.5,
-                          ),
-                          child: const NoteMark(),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
+          for (final MapEntry(key: ayah, value: spot) in spots.entries)
+            if (_beginsHere(ayah, firstLine))
+              ..._column(l10n, text.addressOf(ayah), spot),
         ],
       ),
     );
+  }
+
+  /// The ribbon and the note mark of [address], each in the end margin, where
+  /// [spot] puts it and drawn or not as it says.
+  List<Widget> _column(
+    AppLocalizations l10n,
+    QuranAddress address,
+    EndMarkSpot spot,
+  ) {
+    final ayah = address.ayah;
+    final blockTop = layout.plan.blockTop(layout.index);
+    Widget mark(double top, bool drawn, Widget child) => PositionedDirectional(
+      end: -ReaderScreenMetrics.ribbonOutset,
+      top: top - blockTop,
+      child: SizedBox(
+        width: BookmarkRibbon.size.width,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Visibility(
+              visible: drawn,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              maintainSemantics: true,
+              child: child,
+            ),
+          ],
+        ),
+      ),
+    );
+    final category = bookmarks[address];
+    return [
+      if (bookmarks.containsKey(address))
+        mark(
+          spot.ribbonTop,
+          spot.ribbonDrawn,
+          Semantics(
+            container: true,
+            sortKey: OrdinalSortKey(readingOrder(ayah) + 2),
+            child: BookmarkRibbon(
+              shape: category == null ? null : ribbonShapeOf(category),
+              label: l10n.ayahRowBookmark,
+              category: category == null
+                  ? null
+                  : ribbonCategoryName(l10n, category),
+            ),
+          ),
+        ),
+      if (notes.contains(address))
+        mark(
+          spot.noteTop,
+          spot.noteDrawn,
+          Semantics(
+            container: true,
+            sortKey: OrdinalSortKey(readingOrder(ayah) + 2.5),
+            child: const NoteMark(),
+          ),
+        ),
+    ];
   }
 
   bool _beginsHere(int ayah, int firstLine) {
