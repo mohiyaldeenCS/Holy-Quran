@@ -18,7 +18,8 @@ import 'package:holyquran/ui/features/resources/views/sections/delete_resource_s
 
 /// One pack (`OF-02`): its [ResourceRow], whose status line carries the
 /// size, the catalogue's summary of its sources, the version and, for an
-/// update, what it changes (`OF-06`); then its alert, and the update and
+/// update, what it changes (`OF-06`); then, while its job waits for a network,
+/// the word for it under the track, which keeps the last percentage; then its alert, and the update and
 /// rollback actions of `OF-06`. A download under way offers [onStop], and a
 /// stopped one [onResume] (`OF-02`). A callback the owner leaves null is an
 /// action the row does not offer. Deleting asks first, as a recitation does,
@@ -95,6 +96,14 @@ class PackRow extends StatelessWidget {
             onResume: row.canResume ? onResume : null,
             divider: false,
           ),
+          if (row.waiting case final waiting?)
+            Padding(
+              padding: resourcesRowFootPadding,
+              child: Text(
+                waiting.wifiOnly ? l10n.waitingForWifi : l10n.waitingForNetwork,
+                style: resourceRowMetaStyle.copyWith(color: colors.inkMuted),
+              ),
+            ),
           if (update != null || rollback != null)
             Padding(
               padding: resourcesRowFootPadding,

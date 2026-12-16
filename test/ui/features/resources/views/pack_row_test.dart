@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/data/models/catalogue_json.dart';
 import 'package:holyquran/domain/models/catalogue_entry.dart';
+import 'package:holyquran/domain/models/install_job.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
 import 'package:holyquran/domain/models/resource_state.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
@@ -123,6 +124,45 @@ void main() {
     final entry = _entry();
     await _pump(tester, _row(entry, const ResourceDownloading(sixtyPercent)));
     expect(find.textContaining(entry.source), findsNothing);
+  });
+
+  testWidgets('a job waiting for the network says so beside the last percent', (
+    tester,
+  ) async {
+    final entry = _entry();
+    final row = PackRowState(
+      Resource(
+        entry: entry,
+        state: const ResourceDownloading(
+          InstallWaitingForNetwork(wifiOnly: false),
+        ),
+        failure: null,
+      ),
+      integrityFailed: false,
+      lastProgress: 0.6,
+    );
+    await _pump(tester, row);
+    expect(find.text(_l10n.waitingForNetwork), findsOneWidget);
+    expect(find.text(_l10n.percentValue('٦٠')), findsOneWidget);
+    expect(find.text(_l10n.percentValue('٠')), findsNothing);
+
+    await _pump(tester, _row(entry, const ResourceDownloading(sixtyPercent)));
+    expect(find.text(_l10n.waitingForNetwork), findsNothing);
+  });
+
+  testWidgets('a job waiting for Wi-Fi names Wi-Fi', (tester) async {
+    final row = PackRowState(
+      Resource(
+        entry: _entry(),
+        state: const ResourceDownloading(
+          InstallWaitingForNetwork(wifiOnly: true),
+        ),
+        failure: null,
+      ),
+      integrityFailed: false,
+    );
+    await _pump(tester, row);
+    expect(find.text(_l10n.waitingForWifi), findsOneWidget);
   });
 
   test('a size rounds up to the tenth, in Arabic-Indic digits', () {
