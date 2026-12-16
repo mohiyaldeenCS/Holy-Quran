@@ -207,6 +207,12 @@ void main() {
     expectSurahReader();
   });
 
+  // A restart is a new process: its settings are read back from the store,
+  // so it gets a new repository holding only what was stored, and none of
+  // the session's choice.
+  AppSettingsRepository restarted(FakeAppSettingsRepository stored) =>
+      FakeAppSettingsRepository(readerMode: stored.readerMode);
+
   testWidgets('a restart after the decline opens the tab in surah mode', (
     tester,
   ) async {
@@ -214,11 +220,29 @@ void main() {
     final first = await pumpApp(tester, settings);
     await declineFromIndex(tester, first);
 
-    final router = await pumpApp(tester, settings);
+    final router = await pumpApp(tester, restarted(settings));
     router.go(Routes.mushaf);
     await tester.pumpAndSettle();
 
     expectSurahReader();
+  });
+
+  testWidgets('a restart after a decline that could not be stored opens the '
+      'tab in the stored page mode', (tester) async {
+    final settings = FakeAppSettingsRepository(
+      readerMode: ReaderMode.page,
+      failWrites: true,
+    );
+    final first = await pumpApp(tester, settings);
+    await declineFromIndex(tester, first);
+
+    final router = await pumpApp(tester, restarted(settings));
+    router.go(Routes.mushaf);
+    await tester.pumpAndSettle();
+
+    expect(router.state.uri.path, Routes.mushafPageOf(_at(1, 1)));
+    expect(find.byType(PageReaderScreen), findsOneWidget);
+    expect(find.text(_l10n.resourceCancel), findsOneWidget);
   });
 
   testWidgets('when the choice cannot be stored, the session still follows '
