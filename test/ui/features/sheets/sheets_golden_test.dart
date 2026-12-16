@@ -51,6 +51,10 @@ void main() {
         'in ${theme.name}',
         (tester, world) async {
           final word = world.word(1, 2, 3);
+          final play = find.descendant(
+            of: find.byType(WordSheet),
+            matching: find.byType(qk.IconButton),
+          );
           world.clips.clips[word] = FakeWordClipRepository.clipFor(word);
           final router = await pumpSheetsApp(
             tester,
@@ -58,15 +62,10 @@ void main() {
             theme: theme,
             size: _phone,
           );
-          await openSheet(
-            tester,
-            router,
-            Routes.wordSheet(word),
-            until: find.byType(qk.IconButton),
-          );
+          await openSheet(tester, router, Routes.wordSheet(word), until: play);
           if (failed) {
             world.player.clipFailure = PlayerError.fileMissing;
-            await tester.tap(find.byType(qk.IconButton));
+            await tester.tap(play);
             await tester.pumpAndSettle();
           }
 
