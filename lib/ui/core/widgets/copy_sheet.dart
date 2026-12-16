@@ -271,8 +271,8 @@ class CopySheetTitle extends StatelessWidget {
 /// content. Given [scrolling], only that part scrolls, in the room [children]
 /// and [footer] leave, so that [footer], the sheet's action, stays in view
 /// however long [scrolling] is; at its natural height it looks as it would
-/// among [children]. When [children] and [footer] alone are taller than the
-/// screen, as on a phone held sideways, the whole sheet scrolls instead, and
+/// among [children]. When the room they leave is less than [footer]'s own
+/// height, as on a phone held sideways, the whole sheet scrolls instead, and
 /// [footer] is reached by scrolling.
 class CopySheetFrame extends StatelessWidget {
   const CopySheetFrame({
@@ -333,34 +333,35 @@ class CopySheetFrame extends StatelessWidget {
         ),
         boxShadow: context.shadows.shadowSheet,
       ),
-      child: scrolling == null
-          ? SingleChildScrollView(
-              padding: padding,
-              child: column([handle, ...children, ...footer]),
-            )
-          : LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                padding: padding,
-                child: _FitOrScroll(
-                  available: constraints.maxHeight - padding.vertical,
-                  gap: _gap,
-                  children: [
-                    column([handle, ...children]),
-                    SingleChildScrollView(child: scrolling),
-                    column(footer),
-                  ],
-                ),
+      // One tree shape whether or not there is a body, so that a body that
+      // comes and goes (the ayah is read after the sheet opens) does not
+      // rebuild the children above it and take the focus from them.
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          padding: padding,
+          child: _FitOrScroll(
+            available: constraints.maxHeight - padding.vertical,
+            gap: _gap,
+            children: [
+              column([handle, ...children]),
+              SingleChildScrollView(
+                child: scrolling ?? const SizedBox.shrink(),
               ),
-            ),
+              column(footer),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
 
 /// Lays out, top to bottom and a gap apart, the fixed head, the scrolling
-/// body and the fixed foot of a sheet. When the head and the foot fit in
-/// [available] the body is held to what they leave; when they do not, it
-/// takes its own height and the sheet, in the scroll view around this, scrolls
-/// as a whole, so that the foot can still be reached.
+/// body and the fixed foot of a sheet; a part with no height takes no gap.
+/// The body is held to the room the head and the foot leave in [available]
+/// when that room is at least the foot's own height, enough to read from; when
+/// it is less, the body takes its own height and the sheet, in the scroll view
+/// around this, scrolls as a whole, so that the foot can still be reached.
 class _FitOrScroll extends MultiChildRenderObjectWidget {
   const _FitOrScroll({
     required this.available,
@@ -417,16 +418,25 @@ class _RenderFitOrScroll extends RenderBox
 
   @override
   Size computeDryLayout(BoxConstraints constraints) =>
-      _layout(constraints, ChildLayoutHelper.dryLayoutChild);
+      _layout(constraints, ChildLayoutHelper.dryLayoutChild).size;
 
   @override
   void performLayout() {
-    size = _layout(constraints, ChildLayoutHelper.layoutChild);
-    final parts = _parts;
+    final (:size, :bodyGap, :footGap) = _layout(
+      constraints,
+      ChildLayoutHelper.layoutChild,
+    );
+    this.size = size;
+    final [head, body, foot] = _parts;
     var top = 0.0;
-    for (final part in parts) {
+    for (final (part, before) in [
+      (head, 0.0),
+      (body, bodyGap),
+      (foot, footGap),
+    ]) {
+      top += before;
       (part.parentData! as MultiChildLayoutParentData).offset = Offset(0, top);
-      top += part.size.height + gap;
+      top += part.size.height;
     }
   }
 
@@ -436,22 +446,31 @@ class _RenderFitOrScroll extends RenderBox
     return [head, body, childAfter(body)!];
   }
 
-  Size _layout(BoxConstraints constraints, ChildLayouter layoutChild) {
+  ({Size size, double bodyGap, double footGap}) _layout(
+    BoxConstraints constraints,
+    ChildLayouter layoutChild,
+  ) {
     final width = constraints.maxWidth;
     final tight = BoxConstraints.tightFor(width: width);
     final [head, body, foot] = _parts;
     final headHeight = layoutChild(head, tight).height;
     final footHeight = layoutChild(foot, tight).height;
-    final fixed = headHeight + footHeight + 2 * gap;
-    final room = available - fixed;
+    final footGap = footHeight > 0 ? gap : 0.0;
+    final room = available - headHeight - gap - footGap - footHeight;
     final bodyHeight = layoutChild(
       body,
       BoxConstraints(
         maxWidth: width,
-        maxHeight: room >= 0 ? room : double.infinity,
+        maxHeight: room >= footHeight ? room : double.infinity,
       ).copyWith(minWidth: width),
     ).height;
-    return constraints.constrain(Size(width, fixed + bodyHeight));
+    final bodyGap = bodyHeight > 0 ? gap : 0.0;
+    final height = headHeight + bodyGap + bodyHeight + footGap + footHeight;
+    return (
+      size: constraints.constrain(Size(width, height)),
+      bodyGap: bodyGap,
+      footGap: footGap,
+    );
   }
 
   @override
