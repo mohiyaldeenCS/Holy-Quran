@@ -16,6 +16,7 @@ import 'package:holyquran/data/services/manifest_signature.dart';
 import 'package:holyquran/data/services/pack_file_service.dart';
 import 'package:holyquran/domain/models/catalogue.dart';
 import 'package:holyquran/domain/models/catalogue_entry.dart';
+import 'package:holyquran/domain/models/download_progress.dart';
 import 'package:holyquran/domain/models/install_job.dart';
 import 'package:holyquran/domain/models/installed_pack.dart';
 import 'package:holyquran/domain/models/pack_failure.dart';
@@ -1392,6 +1393,62 @@ void main() {
       downloads.report!((status: FileTaskStatus.running, progress: null));
       expect(stateOf(repository, _text), isA<InstallDownloading>());
       downloads.gates[textFileName]!.complete();
+      expect(await installing, installedAs(_text, 1));
+    });
+
+    test('a download that loses the network keeps the progress it reached '
+        'while it waits, and goes on from it', () async {
+      downloads.gates[textFileName] = Completer();
+      final repository = await started();
+      final installing = install(repository, _text, 1);
+      await downloads.reached.stream.first;
+      downloads.report!((
+        status: FileTaskStatus.running,
+        progress: const DownloadProgress(receivedBytes: 100, totalBytes: 500),
+      ));
+      final running = stateOf(repository, _text)! as InstallDownloading;
+      expect(running.progress.receivedBytes, 100);
+      final total = running.progress.totalBytes;
+
+      network.set(NetworkKind.none);
+      await pumpEventQueue();
+      final waiting = stateOf(repository, _text)! as InstallWaitingForNetwork;
+      expect(
+        waiting.progress,
+        DownloadProgress(receivedBytes: 100, totalBytes: total),
+      );
+
+      downloads.report!((status: FileTaskStatus.retrying, progress: null));
+      expect(
+        (stateOf(repository, _text)! as InstallWaitingForNetwork).progress,
+        waiting.progress,
+      );
+
+      network.set(NetworkKind.other);
+      await pumpEventQueue();
+      downloads.report!((status: FileTaskStatus.running, progress: null));
+      expect(
+        (stateOf(repository, _text)! as InstallDownloading).progress,
+        waiting.progress,
+      );
+      downloads.gates[textFileName]!.complete();
+      expect(await installing, installedAs(_text, 1));
+    });
+
+    test('a job that waits for its network before any byte arrived carries '
+        'zero progress', () async {
+      network.kind = NetworkKind.none;
+      final repository = await started();
+      final installing = install(repository, _text, 1);
+      await until(
+        repository,
+        () => stateOf(repository, _text) is InstallWaitingForNetwork,
+      );
+      final waiting = stateOf(repository, _text)! as InstallWaitingForNetwork;
+      expect(waiting.progress.receivedBytes, 0);
+      expect(waiting.progress.fraction, anyOf(isNull, 0));
+
+      network.set(NetworkKind.other);
       expect(await installing, installedAs(_text, 1));
     });
 
