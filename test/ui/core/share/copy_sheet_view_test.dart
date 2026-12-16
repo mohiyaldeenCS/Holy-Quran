@@ -12,6 +12,7 @@ import 'package:holyquran/ui/core/share/copy_sheet_view.dart';
 import 'package:holyquran/ui/core/share/copy_sheet_view_model.dart';
 import 'package:holyquran/ui/core/widgets/button.dart';
 import 'package:holyquran/ui/core/widgets/copy_sheet.dart';
+import 'package:holyquran/ui/core/widgets/quran_text.dart';
 import 'package:holyquran/ui/core/widgets/sheet_route.dart';
 import 'package:holyquran/ui/core/widgets/stepper.dart';
 import 'package:holyquran/utils/result.dart';
@@ -25,10 +26,10 @@ import 'share_test_pack.dart';
 
 final _l10n = lookupAppLocalizations(const Locale('ar'));
 
-bool _showBody = false;
-
 class _Probe extends StatefulWidget {
-  const _Probe();
+  const _Probe(this.focusNode);
+
+  final FocusNode focusNode;
 
   @override
   State<_Probe> createState() => _ProbeState();
@@ -36,7 +37,8 @@ class _Probe extends StatefulWidget {
 
 class _ProbeState extends State<_Probe> {
   @override
-  Widget build(BuildContext context) => const SizedBox(height: 48);
+  Widget build(BuildContext context) =>
+      Focus(focusNode: widget.focusNode, child: const SizedBox(height: 48));
 }
 
 void main() {
@@ -84,29 +86,43 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  // The preview is either fully visible or has a window as tall as the
-  // action row and more (the sheet's rule), and then the sheet as a whole does
-  // not scroll; otherwise the sheet scrolls as a whole.
-  void expectPreviewReadable(WidgetTester tester) {
+  // The sheet's three scroll views: the whole sheet, the region above the
+  // action row, and the preview.
+  ({ScrollableState sheet, ScrollableState region, ScrollableState preview})
+  scrollViews(WidgetTester tester) {
     final scrollables = find.descendant(
       of: find.byType(CopySheet),
       matching: find.byType(Scrollable),
     );
-    final outer = tester.state<ScrollableState>(scrollables.first);
-    final inner = tester.state<ScrollableState>(scrollables.last);
-    final window = inner.position.viewportDimension;
+    final [sheet, region, preview] = [
+      for (final element in scrollables.evaluate())
+        tester.state<ScrollableState>(
+          find.byElementPredicate((e) => e == element),
+        ),
+    ];
+    return (sheet: sheet, region: region, preview: preview);
+  }
+
+  // The preview is either fully visible or has a window as tall as the
+  // action row and more (the sheet's rule), and then nothing else scrolls;
+  // otherwise the title and the preview scroll together above the action
+  // row. The sheet as a whole does not scroll.
+  void expectPreviewReadable(WidgetTester tester) {
+    final (:sheet, :region, :preview) = scrollViews(tester);
+    final window = preview.position.viewportDimension;
     final action = tester.getRect(
       find.widgetWithText(Button, _l10n.copyAction),
     );
-    final whole = inner.position.maxScrollExtent == 0;
+    final whole = preview.position.maxScrollExtent == 0;
     expect(
       whole || window >= action.height,
       isTrue,
       reason: 'preview window $window, preview scrolls inside it',
     );
     if (!whole) {
-      expect(outer.position.maxScrollExtent, 0);
+      expect(region.position.maxScrollExtent, 0);
     }
+    expect(sheet.position.maxScrollExtent, 0);
   }
 
   group('a long range on a small phone', () {
@@ -160,6 +176,105 @@ void main() {
         expect(copied, hasLength(1));
         expect(find.byType(CopySheet), findsNothing);
       });
+    }
+  });
+
+  group('a long range on a phone held sideways', () {
+    for (final size in [const Size(915, 412), const Size(640, 360)]) {
+      for (final scale in [1.0, 2.0]) {
+        final name =
+            '${size.width.round()}×${size.height.round()} at '
+            '${(scale * 100).round()}% text';
+
+        Future<CopySheetViewModel> open(
+          WidgetTester tester,
+          List<String> copied,
+        ) async {
+          tester.view
+            ..physicalSize = size
+            ..devicePixelRatio = 1
+            ..padding = const FakeViewPadding(top: 24)
+            ..viewPadding = const FakeViewPadding(top: 24);
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.view.reset);
+          addTearDown(tester.platformDispatcher.clearAllTestValues);
+          late CopySheetViewModel model;
+          await openSheet(
+            tester,
+            create((text) async {
+              copied.add(text);
+              return const Ok(null);
+            }, created: (created) => model = created),
+          );
+          model.setCount(model.maxCount);
+          await tester.pumpAndSettle();
+          expect(model.count, greaterThanOrEqualTo(44));
+          expect(tester.takeException(), isNull);
+          return model;
+        }
+
+        testWidgets('shows «انسخ» without scrolling, on $name', (tester) async {
+          final copied = <String>[];
+          await open(tester, copied);
+          final action = find.widgetWithText(Button, _l10n.copyAction);
+          final rect = tester.getRect(action);
+          final screen = Offset.zero & size;
+          expect(screen.contains(rect.topLeft), isTrue, reason: '$rect');
+          expect(
+            screen.contains(rect.bottomRight - const Offset(1, 1)),
+            isTrue,
+          );
+          expect(rect.height, greaterThanOrEqualTo(48));
+          expect(scrollViews(tester).sheet.position.maxScrollExtent, 0);
+          expect(
+            tester.getRect(find.text(_l10n.copySheetTitleRange)).top,
+            greaterThanOrEqualTo(24),
+          );
+
+          await tester.tap(action);
+          await tester.pumpAndSettle();
+          expect(copied, hasLength(1));
+          expect(find.byType(CopySheet), findsNothing);
+        });
+
+        testWidgets('scrolls the title and the preview together above «انسخ», '
+            'on $name', (tester) async {
+          await open(tester, []);
+          final (:sheet, :region, :preview) = scrollViews(tester);
+          expect(region.position.maxScrollExtent, greaterThan(0));
+          expect(
+            region.position.viewportDimension,
+            greaterThanOrEqualTo(
+              tester
+                  .getSize(find.widgetWithText(Button, _l10n.copyAction))
+                  .height,
+            ),
+          );
+          final action = find.widgetWithText(Button, _l10n.copyAction);
+          final title = find.text(_l10n.copySheetTitleRange);
+          final actionBefore = tester.getRect(action);
+          final titleBefore = tester.getRect(title).top;
+          final previewBefore = tester.getRect(find.byType(QuranText)).top;
+
+          await tester.drag(title, const Offset(0, -120));
+          await tester.pumpAndSettle();
+          expect(region.position.pixels, greaterThan(0));
+          final moved = titleBefore - tester.getRect(title).top;
+          expect(moved, greaterThan(0));
+          expect(
+            previewBefore - tester.getRect(find.byType(QuranText)).top,
+            moved,
+          );
+          expect(tester.getRect(action), actionBefore);
+          expect(sheet.position.pixels, 0);
+          expect(preview.position.pixels, 0);
+
+          region.position.jumpTo(region.position.maxScrollExtent);
+          await tester.pump();
+          expect(tester.getRect(action), actionBefore);
+          expect(tester.takeException(), isNull);
+        });
+      }
     }
   });
 
@@ -327,37 +442,86 @@ void main() {
     }
   });
 
-  testWidgets('the stepper keeps its focus when the preview appears', (
-    tester,
-  ) async {
+  testWidgets('a child keeps its state and its focus when the preview '
+      'appears', (tester) async {
     tester.view
       ..physicalSize = const Size(360, 800)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    final focusNode = FocusNode();
+    addTearDown(focusNode.dispose);
+    final showBody = ValueNotifier(false);
+    addTearDown(showBody.dispose);
     await tester.pumpWidget(
       goldenApp(
         ReadingTheme.paper,
-        StatefulBuilder(
-          builder: (context, setState) => CopySheetFrame(
-            scrolling: _showBody ? const Text('نص تجريبي') : null,
+        ValueListenableBuilder(
+          valueListenable: showBody,
+          builder: (context, show, _) => CopySheetFrame(
+            scrolling: show ? const Text('نص تجريبي') : null,
             footer: [
-              CopySheetFrame.action(
-                Button(
-                  label: 'a',
-                  onPressed: () => setState(() => _showBody = !_showBody),
-                ),
-              ),
+              CopySheetFrame.action(Button(label: 'a', onPressed: () {})),
             ],
-            children: const [_Probe()],
+            children: [_Probe(focusNode)],
           ),
         ),
       ),
     );
-    final state = tester.state(find.byType(_Probe));
-    await tester.tap(find.byType(Button));
+    focusNode.requestFocus();
     await tester.pump();
-    expect(tester.state(find.byType(_Probe)), same(state));
+    expect(focusNode.hasFocus, isTrue);
+    final state = tester.state(find.byType(_Probe));
+
+    showBody.value = true;
+    await tester.pump();
     expect(find.text('نص تجريبي'), findsOneWidget);
+    expect(tester.state(find.byType(_Probe)), same(state));
+    expect(focusNode.hasFocus, isTrue);
+
+    showBody.value = false;
+    await tester.pump();
+    expect(find.text('نص تجريبي'), findsNothing);
+    expect(tester.state(find.byType(_Probe)), same(state));
+    expect(focusNode.hasFocus, isTrue);
+  });
+
+  testWidgets('a footer taller than the screen leaves: the whole sheet '
+      'scrolls, with nothing overflowing', (tester) async {
+    tester.view
+      ..physicalSize = const Size(640, 360)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final focusNode = FocusNode();
+    addTearDown(focusNode.dispose);
+    await tester.pumpWidget(
+      goldenApp(
+        ReadingTheme.paper,
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: CopySheetFrame(
+            scrolling: const Text('نص تجريبي'),
+            footer: [
+              const SizedBox(height: 300),
+              CopySheetFrame.action(Button(label: 'a', onPressed: () {})),
+            ],
+            children: [_Probe(focusNode)],
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    final scrollables = find.descendant(
+      of: find.byType(CopySheetFrame),
+      matching: find.byType(Scrollable),
+    );
+    final sheet = tester.state<ScrollableState>(scrollables.first);
+    expect(sheet.position.maxScrollExtent, greaterThan(0));
+    expect(tester.getRect(find.byType(_Probe)).top, greaterThanOrEqualTo(0));
+
+    await tester.ensureVisible(find.byType(Button));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(Button)).bottom, lessThanOrEqualTo(360));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('announces the one ayah copied, though + was tapped while it '

@@ -267,13 +267,15 @@ class CopySheetTitle extends StatelessWidget {
 /// rounded top corners, the handle, and [children] a fixed gap apart. The
 /// share sheet, which the identity does not draw, takes it too.
 ///
-/// By default the whole sheet scrolls when the screen is shorter than its
-/// content. Given [scrolling], only that part scrolls, in the room [children]
-/// and [footer] leave, so that [footer], the sheet's action, stays in view
-/// however long [scrolling] is; at its natural height it looks as it would
-/// among [children]. When the room they leave is less than [footer]'s own
-/// height, as on a phone held sideways, the whole sheet scrolls instead, and
-/// [footer] is reached by scrolling.
+/// [footer], the sheet's action, stays at the bottom of the sheet, in view,
+/// and everything above it scrolls in the room it leaves when the screen is
+/// shorter than the sheet. Given [scrolling], that part alone scrolls, held
+/// to the room [children] and [footer] leave, as long as that room is at
+/// least [footer]'s own height, enough to read from; at its natural height it
+/// looks as it would among [children]. When the room is less, as on a phone
+/// held sideways, [children] and [scrolling] scroll together above [footer].
+/// Only when [footer] takes more than half of the screen, at an extreme text
+/// scale on a small screen, does the whole sheet scroll, [footer] last.
 class CopySheetFrame extends StatelessWidget {
   const CopySheetFrame({
     required this.children,
@@ -293,7 +295,7 @@ class CopySheetFrame extends StatelessWidget {
   /// The part that scrolls inside the sheet, between [children] and [footer].
   final Widget? scrolling;
 
-  /// What stays below [scrolling], in view.
+  /// What stays below [children] and [scrolling], in view.
   final List<Widget> footer;
 
   @override
@@ -337,33 +339,50 @@ class CopySheetFrame extends StatelessWidget {
       // comes and goes (the ayah is read after the sheet opens) does not
       // rebuild the children above it and take the focus from them.
       child: LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
-          padding: padding,
-          child: _FitOrScroll(
-            available: constraints.maxHeight - padding.vertical,
-            gap: _gap,
-            children: [
-              column([handle, ...children]),
-              SingleChildScrollView(
-                child: scrolling ?? const SizedBox.shrink(),
-              ),
-              column(footer),
-            ],
-          ),
-        ),
+        builder: (context, sheet) {
+          final available = sheet.maxHeight - padding.vertical;
+          return SingleChildScrollView(
+            padding: padding,
+            child: _PinnedFoot(
+              available: available,
+              gap: _gap,
+              children: [
+                LayoutBuilder(
+                  builder: (context, region) => SingleChildScrollView(
+                    child: _HeadAndBody(
+                      viewport: region.maxHeight,
+                      // The foot's height, from the room it left the region.
+                      minBody: footer.isEmpty || !region.hasBoundedHeight
+                          ? 0
+                          : available - region.maxHeight - _gap,
+                      gap: _gap,
+                      children: [
+                        column([handle, ...children]),
+                        SingleChildScrollView(
+                          child: scrolling ?? const SizedBox.shrink(),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                column(footer),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
 }
 
-/// Lays out, top to bottom and a gap apart, the fixed head, the scrolling
-/// body and the fixed foot of a sheet; a part with no height takes no gap.
-/// The body is held to the room the head and the foot leave in [available]
-/// when that room is at least the foot's own height, enough to read from; when
-/// it is less, the body takes its own height and the sheet, in the scroll view
-/// around this, scrolls as a whole, so that the foot can still be reached.
-class _FitOrScroll extends MultiChildRenderObjectWidget {
-  const _FitOrScroll({
+/// Lays out a sheet's scrolling region and, a gap below it, its foot. The
+/// foot takes its own height and the region is held to the room it leaves in
+/// [available], so that the foot stays in view; the region scrolls in it.
+/// When that room is less than the foot's own height, the region takes its
+/// own height and the sheet, in the scroll view around this, scrolls as a
+/// whole, so that the foot can still be reached and nothing overflows.
+class _PinnedFoot extends MultiChildRenderObjectWidget {
+  const _PinnedFoot({
     required this.available,
     required this.gap,
     required super.children,
@@ -374,12 +393,12 @@ class _FitOrScroll extends MultiChildRenderObjectWidget {
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderFitOrScroll(available: available, gap: gap);
+      _RenderPinnedFoot(available: available, gap: gap);
 
   @override
   void updateRenderObject(
     BuildContext context,
-    _RenderFitOrScroll renderObject,
+    _RenderPinnedFoot renderObject,
   ) {
     renderObject
       ..available = available
@@ -387,11 +406,8 @@ class _FitOrScroll extends MultiChildRenderObjectWidget {
   }
 }
 
-class _RenderFitOrScroll extends RenderBox
-    with
-        ContainerRenderObjectMixin<RenderBox, MultiChildLayoutParentData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, MultiChildLayoutParentData> {
-  _RenderFitOrScroll({required this._available, required this._gap});
+class _RenderPinnedFoot extends _RenderStack {
+  _RenderPinnedFoot({required this._available, required super.gap});
 
   double _available;
   double get available => _available;
@@ -401,6 +417,136 @@ class _RenderFitOrScroll extends RenderBox
     markNeedsLayout();
   }
 
+  // No dry layout: the region holds a LayoutBuilder, which has none.
+  @override
+  ({Size size, double gap}) _layout(
+    BoxConstraints constraints,
+    ChildLayouter layoutChild,
+  ) {
+    final width = constraints.maxWidth;
+    final [region, foot] = _parts;
+    final footHeight = layoutChild(
+      foot,
+      BoxConstraints.tightFor(width: width),
+    ).height;
+    final footGap = footHeight > 0 ? gap : 0.0;
+    final room = available - footGap - footHeight;
+    final regionHeight = layoutChild(
+      region,
+      BoxConstraints(
+        minWidth: width,
+        maxWidth: width,
+        maxHeight: room >= footHeight ? room : double.infinity,
+      ),
+    ).height;
+    return (
+      size: constraints.constrain(
+        Size(width, regionHeight + footGap + footHeight),
+      ),
+      gap: footGap,
+    );
+  }
+}
+
+/// Lays out, top to bottom and a gap apart, the fixed head and the scrolling
+/// body of a sheet; a body with no height takes no gap. The body is held to
+/// the room the head leaves in [viewport] when that room is at least
+/// [minBody], enough to read from; when it is less, the body takes its own
+/// height and the head and the body, in the scroll view around this, scroll
+/// together.
+class _HeadAndBody extends MultiChildRenderObjectWidget {
+  const _HeadAndBody({
+    required this.viewport,
+    required this.minBody,
+    required this.gap,
+    required super.children,
+  });
+
+  final double viewport;
+  final double minBody;
+  final double gap;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderHeadAndBody(viewport: viewport, minBody: minBody, gap: gap);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderHeadAndBody renderObject,
+  ) {
+    renderObject
+      ..viewport = viewport
+      ..minBody = minBody
+      ..gap = gap;
+  }
+}
+
+class _RenderHeadAndBody extends _RenderStack {
+  _RenderHeadAndBody({
+    required this._viewport,
+    required this._minBody,
+    required super.gap,
+  });
+
+  double _viewport;
+  double get viewport => _viewport;
+  set viewport(double value) {
+    if (_viewport == value) return;
+    _viewport = value;
+    markNeedsLayout();
+  }
+
+  double _minBody;
+  double get minBody => _minBody;
+  set minBody(double value) {
+    if (_minBody == value) return;
+    _minBody = value;
+    markNeedsLayout();
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _layout(constraints, ChildLayoutHelper.dryLayoutChild).size;
+
+  @override
+  ({Size size, double gap}) _layout(
+    BoxConstraints constraints,
+    ChildLayouter layoutChild,
+  ) {
+    final width = constraints.maxWidth;
+    final [head, body] = _parts;
+    final headHeight = layoutChild(
+      head,
+      BoxConstraints.tightFor(width: width),
+    ).height;
+    final room = viewport - headHeight - gap;
+    final bodyHeight = layoutChild(
+      body,
+      BoxConstraints(
+        minWidth: width,
+        maxWidth: width,
+        maxHeight: room >= minBody ? room : double.infinity,
+      ),
+    ).height;
+    final bodyGap = bodyHeight > 0 ? gap : 0.0;
+    return (
+      size: constraints.constrain(
+        Size(width, headHeight + bodyGap + bodyHeight),
+      ),
+      gap: bodyGap,
+    );
+  }
+}
+
+/// Two boxes, the first above the second, the given gap apart, as full wide
+/// as the constraints allow.
+abstract class _RenderStack extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, MultiChildLayoutParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, MultiChildLayoutParentData> {
+  _RenderStack({required this._gap});
+
   double _gap;
   double get gap => _gap;
   set gap(double value) {
@@ -408,6 +554,14 @@ class _RenderFitOrScroll extends RenderBox
     _gap = value;
     markNeedsLayout();
   }
+
+  List<RenderBox> get _parts => [firstChild!, childAfter(firstChild!)!];
+
+  /// The size of this box, and the gap between the two parts.
+  ({Size size, double gap}) _layout(
+    BoxConstraints constraints,
+    ChildLayouter layoutChild,
+  );
 
   @override
   void setupParentData(RenderBox child) {
@@ -417,59 +571,14 @@ class _RenderFitOrScroll extends RenderBox
   }
 
   @override
-  Size computeDryLayout(BoxConstraints constraints) =>
-      _layout(constraints, ChildLayoutHelper.dryLayoutChild).size;
-
-  @override
   void performLayout() {
-    final (:size, :bodyGap, :footGap) = _layout(
-      constraints,
-      ChildLayoutHelper.layoutChild,
-    );
+    final (:size, :gap) = _layout(constraints, ChildLayoutHelper.layoutChild);
     this.size = size;
-    final [head, body, foot] = _parts;
-    var top = 0.0;
-    for (final (part, before) in [
-      (head, 0.0),
-      (body, bodyGap),
-      (foot, footGap),
-    ]) {
-      top += before;
-      (part.parentData! as MultiChildLayoutParentData).offset = Offset(0, top);
-      top += part.size.height;
-    }
-  }
-
-  List<RenderBox> get _parts {
-    final head = firstChild!;
-    final body = childAfter(head)!;
-    return [head, body, childAfter(body)!];
-  }
-
-  ({Size size, double bodyGap, double footGap}) _layout(
-    BoxConstraints constraints,
-    ChildLayouter layoutChild,
-  ) {
-    final width = constraints.maxWidth;
-    final tight = BoxConstraints.tightFor(width: width);
-    final [head, body, foot] = _parts;
-    final headHeight = layoutChild(head, tight).height;
-    final footHeight = layoutChild(foot, tight).height;
-    final footGap = footHeight > 0 ? gap : 0.0;
-    final room = available - headHeight - gap - footGap - footHeight;
-    final bodyHeight = layoutChild(
-      body,
-      BoxConstraints(
-        maxWidth: width,
-        maxHeight: room >= footHeight ? room : double.infinity,
-      ).copyWith(minWidth: width),
-    ).height;
-    final bodyGap = bodyHeight > 0 ? gap : 0.0;
-    final height = headHeight + bodyGap + bodyHeight + footGap + footHeight;
-    return (
-      size: constraints.constrain(Size(width, height)),
-      bodyGap: bodyGap,
-      footGap: footGap,
+    final [first, second] = _parts;
+    (first.parentData! as MultiChildLayoutParentData).offset = Offset.zero;
+    (second.parentData! as MultiChildLayoutParentData).offset = Offset(
+      0,
+      first.size.height + gap,
     );
   }
 
