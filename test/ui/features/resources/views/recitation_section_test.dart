@@ -19,7 +19,7 @@ import 'package:holyquran/ui/core/widgets/switch.dart' as qk;
 import 'package:holyquran/ui/features/resources/view_models/recitation_section_view_model.dart';
 import 'package:holyquran/ui/features/resources/view_models/resources_view_model.dart';
 import 'package:holyquran/ui/features/resources/views/resources_screen.dart';
-import 'package:holyquran/ui/features/resources/views/sections/delete_recitation_sheet.dart';
+import 'package:holyquran/ui/features/resources/views/sections/delete_resource_sheet.dart';
 import 'package:holyquran/ui/features/resources/views/sections/recitation_header.dart';
 import 'package:holyquran/ui/features/resources/views/sections/scope_row.dart';
 import 'package:holyquran/utils/result.dart';
@@ -499,7 +499,7 @@ void main() {
       await tester.tap(inHeader(find.text(_l10n.resourceDelete)));
       await tester.pumpAndSettle();
 
-      expect(find.byType(DeleteRecitationSheet), findsOneWidget);
+      expect(find.byType(DeleteResourceSheet), findsOneWidget);
       expect(find.text(_l10n.deleteRecitationTitle), findsOneWidget);
       expect(
         find.text(_l10n.downloadSize(megabytes(_l10n, 2 * fileBytes + 700000))),
@@ -536,7 +536,7 @@ void main() {
         await tester.pumpAndSettle();
 
         final route =
-            ModalRoute.of(tester.element(find.byType(DeleteRecitationSheet)))!
+            ModalRoute.of(tester.element(find.byType(DeleteResourceSheet)))!
                 as ModalBottomSheetRoute<bool>;
         expect(route.transitionDuration, duration);
         expect(route.reverseTransitionDuration, duration);
@@ -544,7 +544,7 @@ void main() {
         expect(
           route.barrierLabel,
           MaterialLocalizations.of(
-            tester.element(find.byType(DeleteRecitationSheet)),
+            tester.element(find.byType(DeleteResourceSheet)),
           ).scrimLabel,
         );
       });
@@ -560,7 +560,7 @@ void main() {
       await tester.tap(find.text(_l10n.resourceCancel));
       await tester.pumpAndSettle();
 
-      expect(find.byType(DeleteRecitationSheet), findsNothing);
+      expect(find.byType(DeleteResourceSheet), findsNothing);
       expect(
         _downloads.calls,
         isNot(contains(('deleteAudio', recitationPackId))),

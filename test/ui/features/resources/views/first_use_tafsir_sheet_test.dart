@@ -17,6 +17,7 @@ import 'package:holyquran/ui/core/widgets/integrity_alert.dart';
 import 'package:holyquran/ui/core/widgets/resource_row.dart';
 import 'package:holyquran/ui/features/resources/view_models/first_use_tafsir_view_model.dart';
 import 'package:holyquran/ui/features/resources/views/first_use_tafsir_sheet.dart';
+import 'package:holyquran/ui/features/resources/views/sections/delete_resource_sheet.dart';
 import 'package:holyquran/ui/features/resources/views/pack_row.dart';
 import 'package:holyquran/utils/result.dart';
 import 'package:provider/provider.dart';
@@ -149,6 +150,15 @@ void main() {
     await tester.pump();
     expect(find.textContaining(_l10n.resourceDownloaded), findsOneWidget);
     await tester.tap(find.text(_l10n.resourceDelete));
+    await tester.pumpAndSettle();
+    expect(_installs.calls, isEmpty);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(DeleteResourceSheet),
+        matching: find.text(_l10n.resourceDelete),
+      ),
+    );
+    await tester.pumpAndSettle();
     expect(_installs.calls, [('delete', firstUseId)]);
   });
 

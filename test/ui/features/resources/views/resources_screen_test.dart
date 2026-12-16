@@ -22,6 +22,7 @@ import 'package:holyquran/ui/core/widgets/storage_bar.dart';
 import 'package:holyquran/ui/features/resources/view_models/resources_view_model.dart';
 import 'package:holyquran/ui/features/resources/views/pack_row.dart';
 import 'package:holyquran/ui/features/resources/views/resources_screen.dart';
+import 'package:holyquran/ui/features/resources/views/sections/delete_resource_sheet.dart';
 import 'package:holyquran/ui/features/resources/views/storage_summary.dart';
 import 'package:provider/provider.dart';
 
@@ -34,6 +35,11 @@ import '../pages_fixtures.dart';
 import '../resources_fixtures.dart';
 
 final _l10n = lookupAppLocalizations(const Locale('ar'));
+
+Finder _inSheet(String text) => find.descendant(
+  of: find.byType(DeleteResourceSheet),
+  matching: find.text(text),
+);
 
 late FakeCatalogueRepository _catalogue;
 late FakePackInstallRepository _installs;
@@ -199,6 +205,9 @@ void main() {
 
     await tester.tap(_inRow(firstUseId, find.text(_l10n.resourceDownload)));
     await tester.tap(_inRow(downloadedId, find.text(_l10n.resourceDelete)));
+    await tester.pumpAndSettle();
+    await tester.tap(_inSheet(_l10n.resourceDelete));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(
       _inRow(failedId, find.text(_l10n.resourceRedownload)),
     );
@@ -224,12 +233,41 @@ void main() {
       [_l10n.resourceCategoryTafsirs, _l10n.resourceCategoryRiwayat],
     );
     expect([for (final bar in bars) bar.usedBytes], [4000, 0]);
-    expect({for (final bar in bars) bar.totalBytes}, {viewModel.installedBytes});
+    expect(
+      {for (final bar in bars) bar.totalBytes},
+      {viewModel.installedBytes},
+    );
     expect(viewModel.installedBytes, 4000);
     expect(
       tester.getSemantics(find.byType(StorageBar).first).value,
       _l10n.percentValue('١٠٠'),
     );
+  });
+
+  testWidgets('deleting a pack asks first, and cancelling deletes nothing', (
+    tester,
+  ) async {
+    _everyState();
+    await _pump(tester);
+
+    await tester.tap(_inRow(downloadedId, find.text(_l10n.resourceDelete)));
+    await tester.pumpAndSettle();
+    expect(find.byType(DeleteResourceSheet), findsOneWidget);
+    expect(_installs.calls, isEmpty);
+    expect(
+      _inSheet(
+        _l10n.resourceDeleteNamed(
+          _catalogue.catalogue!.pack(downloadedId)!.title,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(_l10n.deletePackBody), findsOneWidget);
+
+    await tester.tap(_inSheet(_l10n.resourceCancel));
+    await tester.pumpAndSettle();
+    expect(find.byType(DeleteResourceSheet), findsNothing);
+    expect(_installs.calls, isEmpty);
   });
 
   testWidgets('says «تعذّر الاتصال» when no catalogue can be had', (
@@ -539,7 +577,10 @@ void main() {
       _catalogue.catalogue = pagesCatalogue();
       await tester.pumpAndSettle();
       await tester.tap(_inRow(pagesId, find.text(_l10n.resourceDelete)));
-      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(_installs.calls, isEmpty);
+      await tester.tap(_inSheet(_l10n.resourceDelete));
+      await tester.pumpAndSettle();
       expect(_installs.calls, [('delete', pagesId)]);
     });
   });

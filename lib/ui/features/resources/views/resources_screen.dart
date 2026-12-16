@@ -86,8 +86,7 @@ class _Body extends StatelessWidget {
   Widget build(BuildContext context) {
     // The whole every category's share is measured against: what the
     // resources use, not the device's disk, whose share would round to zero.
-    final usedBytes =
-        viewModel.installedBytes + (recitations?.audioBytes ?? 0);
+    final usedBytes = viewModel.installedBytes + (recitations?.audioBytes ?? 0);
     return ListView(
       padding: resourcesBodyPadding,
       children: [
@@ -100,10 +99,7 @@ class _Body extends StatelessWidget {
                 title: AppLocalizations.of(context).connectionFailed,
               ),
             if (viewModel.freeBytes case final freeBytes?)
-              StorageSummary(
-                usedBytes: usedBytes,
-                freeBytes: freeBytes,
-              ),
+              StorageSummary(usedBytes: usedBytes, freeBytes: freeBytes),
             if (recitations case final recitations?)
               RecitationSection(
                 viewModel: recitations,
