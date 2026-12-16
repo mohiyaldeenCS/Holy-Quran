@@ -141,7 +141,7 @@ final class CrashRecordRepository {
     final earlier = _earlier(records).length;
     if (earlier == records.length) {
       final result = await _store.delete();
-      if (result is Ok) _records = const [];
+      if (result is Ok || await _mainFileGone()) _records = const [];
       return result;
     }
     if (earlier == 0) return const Ok(null);
@@ -156,6 +156,14 @@ final class CrashRecordRepository {
         ? null
         : CrashRecord.messageBodyOf(records, separator);
   }
+
+  /// A delete can fail after the main file went, on a leftover temporary file;
+  /// the records in memory then follow the file, or the next write would bring
+  /// the deleted ones back.
+  Future<bool> _mainFileGone() async => switch (await _store.read()) {
+    Ok(value: null) => true,
+    _ => false,
+  };
 
   List<CrashRecord> _earlier(List<CrashRecord> records) =>
       records.sublist(0, records.length - min(_currentRun, records.length));

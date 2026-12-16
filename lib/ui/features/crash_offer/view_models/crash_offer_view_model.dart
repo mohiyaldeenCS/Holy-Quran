@@ -59,6 +59,8 @@ final class CrashOfferViewModel extends ChangeNotifier {
         }
       }
       _settled = true;
+      // The mail is already open, so a failed delete does not undo the send:
+      // the records stay and are offered at the next start.
       await records.deleteEarlier();
       return true;
     } finally {
@@ -75,6 +77,8 @@ final class CrashOfferViewModel extends ChangeNotifier {
     _settled = true;
     _notify();
     try {
+      // The user's choice stands when the delete fails: the records stay and
+      // are offered at the next start, and there is no wording to tell him.
       await _records?.deleteEarlier();
       return true;
     } finally {

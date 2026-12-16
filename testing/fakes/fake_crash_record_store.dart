@@ -6,12 +6,16 @@ import 'package:holyquran/utils/result.dart';
 
 /// A [CrashRecordStore] that keeps the file's text in memory. It counts the
 /// writes and how many were in flight together, fails the next [readFailures]
-/// reads or every write while [writeFails] is set, and holds a write until
+/// reads or every write while [writeFails] is set, fails a delete that has
+/// removed the file while [deleteFails] is set (it leaves the file when
+/// [keepsFileOnDeleteFailure] is also set), and holds a write until
 /// [writeGate] completes, when one is set.
 final class FakeCrashRecordStore implements CrashRecordStore {
   String? text;
   int readFailures = 0;
   bool writeFails = false;
+  bool deleteFails = false;
+  bool keepsFileOnDeleteFailure = false;
   Completer<void>? writeGate;
   int writes = 0;
   int deletes = 0;
@@ -45,7 +49,9 @@ final class FakeCrashRecordStore implements CrashRecordStore {
   @override
   Future<Result<void>> delete() async {
     deletes++;
-    text = null;
-    return const Ok(null);
+    if (!(deleteFails && keepsFileOnDeleteFailure)) text = null;
+    return deleteFails
+        ? const Failure(FileSystemException('delete failed'))
+        : const Ok(null);
   }
 }

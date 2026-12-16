@@ -8,6 +8,7 @@ import 'package:holyquran/data/repositories/report_repository.dart';
 import 'package:holyquran/data/services/crash_record_store.dart';
 import 'package:holyquran/ui/features/crash_offer/view_models/crash_offer_view_model.dart';
 
+import '../../../../testing/fakes/fake_crash_record_store.dart';
 import '../../../../testing/fakes/fake_mail_service.dart';
 
 void main() {
@@ -102,8 +103,8 @@ void main() {
     test('keeps the records and says so when no mail app opens', () async {
       await crash();
       mail.fails = true;
-      var notified = 0;
-      viewModel.addListener(() => notified++);
+      final notOpenedSeen = <bool>[];
+      viewModel.addListener(() => notOpenedSeen.add(viewModel.notOpened));
 
       expect(
         await viewModel.send(subject: 'subject', separator: ' · '),
@@ -112,7 +113,7 @@ void main() {
 
       expect(viewModel.notOpened, isTrue);
       expect(viewModel.busy, isFalse);
-      expect(notified, greaterThan(0));
+      expect(notOpenedSeen, [false, true, true]);
       expect(await records.pending(), hasLength(1));
     });
 
@@ -188,6 +189,35 @@ void main() {
       expect(sent, isFalse);
       expect(await declining, isTrue);
       expect(mail.composed, isEmpty);
+    });
+  });
+
+  group('a delete that fails', () {
+    late FakeCrashRecordStore fake;
+
+    setUp(() async {
+      fake = FakeCrashRecordStore();
+      await CrashRecordRepository(store: fake)
+          .record(StateError('x'), StackTrace.fromString('#0 a'));
+      fake
+        ..deleteFails = true
+        ..keepsFileOnDeleteFailure = true;
+      viewModel = offer(records: CrashRecordRepository(store: fake));
+    });
+
+    test('does not undo a send: it answers true and the records stay for '
+        'the next start', () async {
+      expect(await viewModel.send(subject: 's', separator: ' · '), isTrue);
+
+      expect(mail.composed, hasLength(1));
+      expect(await CrashRecordRepository(store: fake).pending(), hasLength(1));
+    });
+
+    test('does not undo a decline: it answers true and the records stay for '
+        'the next start', () async {
+      expect(await viewModel.decline(), isTrue);
+
+      expect(await CrashRecordRepository(store: fake).pending(), hasLength(1));
     });
   });
 

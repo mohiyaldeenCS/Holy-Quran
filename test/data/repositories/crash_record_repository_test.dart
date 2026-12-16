@@ -344,6 +344,34 @@ void main() {
       expect(fake.deletes, 0);
       expect(fake.text, earlier);
     });
+
+    test('a delete that removed the main file but failed after it forgets the '
+        'earlier records: a later record does not write them back', () async {
+      await over(fake).record(1, StackTrace.fromString('#0 earlier'));
+      final records = over(fake);
+      fake.deleteFails = true;
+
+      expect(await records.deleteEarlier(), isA<Failure<void>>());
+      expect(fake.text, isNull);
+      fake.deleteFails = false;
+      await records.record(1, StackTrace.fromString('#0 a'));
+
+      expect(await storedFrames(), ['#0 a']);
+    });
+
+    test(
+      'a delete that fails with the file still there keeps the records',
+      () async {
+        await over(fake).record(1, StackTrace.fromString('#0 earlier'));
+        final records = over(fake);
+        fake.deleteFails = true;
+        fake.keepsFileOnDeleteFailure = true;
+
+        expect(await records.deleteEarlier(), isA<Failure<void>>());
+
+        expect(await records.pending(), hasLength(1));
+      },
+    );
   });
 
   group('this run and earlier runs', () {

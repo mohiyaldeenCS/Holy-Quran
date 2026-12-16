@@ -12,9 +12,11 @@ import 'package:provider/provider.dart';
 /// The sheet that offers to send the crash record (NF-21, D-286): what the
 /// record holds, then «أرسل التقرير» and «احذفه». It is the identity's sheet
 /// frame, as the delete-recitation sheet uses it, with the identity's
-/// buttons, which do nothing while one of them runs. It closes, once, when the
-/// view model sent or deleted the record; leaving it any other way is the
-/// caller's to settle ([CrashOfferViewModel.dismiss]).
+/// buttons, which do nothing while one of them runs, and Back and the scrim
+/// close nothing meanwhile. It closes, once, when the view model sent or
+/// deleted the record, and only while its own route is the current one;
+/// leaving it any other way is the caller's to settle
+/// ([CrashOfferViewModel.dismiss]).
 class CrashOfferSheet extends StatelessWidget {
   const CrashOfferSheet({super.key});
 
@@ -22,37 +24,40 @@ class CrashOfferSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final viewModel = context.watch<CrashOfferViewModel>();
-    return CopySheetFrame(
-      children: [
-        CopySheetTitle(l10n.crashOfferTitle),
-        Text(
-          l10n.crashOfferBody,
-          style: AppTextStyles.body.copyWith(color: context.colors.ink),
-        ),
-        if (viewModel.notOpened)
-          IntegrityAlert(title: l10n.reportMailNotOpened),
-        CopySheetFrame.action(
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppSpacing.space2,
-            children: [
-              Button(
-                label: l10n.crashOfferSend,
-                onPressed: viewModel.busy
-                    ? null
-                    : () => _send(context, viewModel, l10n),
-              ),
-              Button(
-                label: l10n.crashOfferDecline,
-                variant: ButtonVariant.outline,
-                onPressed: viewModel.busy
-                    ? null
-                    : () => _decline(context, viewModel),
-              ),
-            ],
+    return PopScope(
+      canPop: !viewModel.busy,
+      child: CopySheetFrame(
+        children: [
+          CopySheetTitle(l10n.crashOfferTitle),
+          Text(
+            l10n.crashOfferBody,
+            style: AppTextStyles.body.copyWith(color: context.colors.ink),
           ),
-        ),
-      ],
+          if (viewModel.notOpened)
+            IntegrityAlert(title: l10n.reportMailNotOpened),
+          CopySheetFrame.action(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: AppSpacing.space2,
+              children: [
+                Button(
+                  label: l10n.crashOfferSend,
+                  onPressed: viewModel.busy
+                      ? null
+                      : () => _send(context, viewModel, l10n),
+                ),
+                Button(
+                  label: l10n.crashOfferDecline,
+                  variant: ButtonVariant.outline,
+                  onPressed: viewModel.busy
+                      ? null
+                      : () => _decline(context, viewModel),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -61,20 +66,32 @@ class CrashOfferSheet extends StatelessWidget {
     CrashOfferViewModel viewModel,
     AppLocalizations l10n,
   ) async {
+    final route = ModalRoute.of(context);
     final navigator = Navigator.of(context);
     final sent = await viewModel.send(
       subject: l10n.crashReportSubject,
       separator: l10n.dataSeparator,
     );
-    if (sent && navigator.mounted) navigator.pop();
+    _close(navigator, route, closed: sent);
   }
 
   Future<void> _decline(
     BuildContext context,
     CrashOfferViewModel viewModel,
   ) async {
+    final route = ModalRoute.of(context);
     final navigator = Navigator.of(context);
     final declined = await viewModel.decline();
-    if (declined && navigator.mounted) navigator.pop();
+    _close(navigator, route, closed: declined);
+  }
+
+  /// The navigator is the root one, so only the sheet's own route being on top
+  /// says the sheet is still there: popping otherwise would remove home.
+  void _close(
+    NavigatorState navigator,
+    ModalRoute<Object?>? route, {
+    required bool closed,
+  }) {
+    if (closed && route?.isCurrent == true) navigator.pop();
   }
 }

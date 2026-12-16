@@ -258,6 +258,90 @@ void main() {
     );
   });
 
+  void expectHomeOnScreen(WidgetTester tester) {
+    expect(tester.takeException(), isNull);
+    expect(find.byType(CrashOfferHost), findsOneWidget);
+    expect(find.byType(QuranApp), findsOneWidget);
+  }
+
+  group('leaving while an action runs does not close home under the sheet', () {
+    final leavings = <String, Future<void> Function(WidgetTester)>{
+      'the scrim': (tester) => tester.tapAt(const Offset(195, 40)),
+      'Back': (tester) => tester.binding.handlePopRoute(),
+    };
+
+    for (final MapEntry(key: name, value: leave) in leavings.entries) {
+      testWidgets('decline then $name', (tester) async {
+        final records = await crashed(tester);
+        await start(tester, records);
+
+        await tester.tap(find.text(_l10n.crashOfferDecline));
+        await tester.pump();
+        await leave(tester);
+        await io(tester);
+
+        expectHomeOnScreen(tester);
+        expect(sheet(), findsNothing);
+        expect(await pending(tester, records), isEmpty);
+      });
+
+      testWidgets('send then $name, the sheet staying until it ends', (
+        tester,
+      ) async {
+        final records = await crashed(tester);
+        mail.gate = Completer<void>();
+        await start(tester, records);
+
+        await tester.tap(find.text(_l10n.crashOfferSend));
+        await io(tester);
+        await leave(tester);
+        await io(tester);
+
+        expect(sheet(), findsOneWidget);
+        expect(await pending(tester, records), hasLength(1));
+
+        mail.gate!.complete();
+        await io(tester);
+
+        expectHomeOnScreen(tester);
+        expect(sheet(), findsNothing);
+        expect(mail.composed, hasLength(1));
+        expect(await pending(tester, records), isEmpty);
+      });
+    }
+
+    testWidgets('a sheet closed by other means while a send runs is not '
+        'closed again', (tester) async {
+      final records = await crashed(tester);
+      mail.gate = Completer<void>();
+      await start(tester, records);
+
+      await tester.tap(find.text(_l10n.crashOfferSend));
+      await io(tester);
+      Navigator.of(tester.element(sheet()), rootNavigator: true).pop();
+      await io(tester);
+      expect(sheet(), findsNothing);
+
+      mail.gate!.complete();
+      await io(tester);
+
+      expectHomeOnScreen(tester);
+    });
+
+    testWidgets('a sheet closed by other means while a decline runs is not '
+        'closed again', (tester) async {
+      final records = await crashed(tester);
+      await start(tester, records);
+      final context = tester.element(sheet());
+
+      await tester.tap(find.text(_l10n.crashOfferDecline));
+      Navigator.of(context, rootNavigator: true).pop();
+      await io(tester);
+
+      expectHomeOnScreen(tester);
+    });
+  });
+
   testWidgets('both buttons are disabled while a send runs', (tester) async {
     final semantics = tester.ensureSemantics();
     mail.gate = Completer<void>();
