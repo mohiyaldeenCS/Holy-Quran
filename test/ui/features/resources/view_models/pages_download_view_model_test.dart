@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/data/repositories/download_settings_repository.dart';
+import 'package:holyquran/domain/models/install_job.dart';
 import 'package:holyquran/domain/models/resource_state.dart';
 import 'package:holyquran/ui/features/resources/view_models/pages_download_view_model.dart';
 import 'package:holyquran/utils/result.dart';
@@ -101,6 +102,41 @@ void main() {
       expect(notified, 1);
       expect(pages.row!.state, isA<ResourceDownloading>());
       expect(pages.row!.progress, 0.6);
+    });
+
+    test('keeps the last percentage while the job waits for a network', () {
+      final pages = model();
+      final cat = catalogue.catalogue!;
+
+      installs.jobs = [jobOf(cat, pagesId, sixtyPercent)];
+      expect(pages.row!.progress, 0.6);
+
+      installs.jobs = [
+        jobOf(cat, pagesId, const InstallWaitingForNetwork(wifiOnly: false)),
+      ];
+      expect(pages.row!.progress, 0.6);
+      expect(pages.row!.waiting?.wifiOnly, isFalse);
+
+      installs.jobs = [
+        jobOf(cat, pagesId, const InstallWaitingForNetwork(wifiOnly: true)),
+      ];
+      expect(pages.row!.waiting?.wifiOnly, isTrue);
+
+      installs.jobs = [jobOf(cat, pagesId, sixtyPercent)];
+      expect(pages.row!.progress, 0.6);
+      expect(pages.row!.waiting, isNull);
+    });
+
+    test('a job that waits before anything arrived draws zero', () {
+      final pages = model();
+      installs.jobs = [
+        jobOf(
+          catalogue.catalogue!,
+          pagesId,
+          const InstallWaitingForNetwork(wifiOnly: false),
+        ),
+      ];
+      expect(pages.row!.progress, 0);
     });
 
     test('downloads with the Wi-Fi choice of the settings', () async {

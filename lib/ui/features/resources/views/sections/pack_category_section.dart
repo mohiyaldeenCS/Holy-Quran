@@ -14,17 +14,17 @@ import 'package:holyquran/ui/features/resources/views/pack_row.dart';
 import 'package:holyquran/ui/features/resources/views/sections/rollback_pack_sheet.dart';
 
 /// One category of the resource manager (`OF-01`): its name, the space its
-/// packs use out of [storageBytes] (`OF-03`), and its packs.
+/// packs use out of [resourcesBytes] (`OF-03`), and its packs.
 class PackCategorySection extends StatelessWidget {
   const PackCategorySection({
     required this.section,
-    required this.storageBytes,
+    required this.resourcesBytes,
     required this.viewModel,
     super.key,
   });
 
   final PackSection section;
-  final int storageBytes;
+  final int resourcesBytes;
   final ResourcesViewModel viewModel;
 
   @override
@@ -47,7 +47,7 @@ class PackCategorySection extends StatelessWidget {
         StorageBar(
           label: title,
           usedBytes: section.usedBytes,
-          totalBytes: storageBytes,
+          totalBytes: resourcesBytes,
         ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

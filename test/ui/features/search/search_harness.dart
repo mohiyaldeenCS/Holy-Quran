@@ -19,6 +19,7 @@ import 'package:holyquran/routing/router.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/routing/routes/feature_routes.dart';
 import 'package:holyquran/ui/core/app.dart';
+import 'package:holyquran/ui/features/search/view_models/search_view_model.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../testing/fakes/fake_address_input_repository.dart';
@@ -95,4 +96,7 @@ Future<GoRouter> pumpSearchApp(
 
 /// A fake search that finds [hits] for [query].
 FakeSearchRepository searchFinding(List<SearchHit> hits) =>
-    FakeSearchRepository(kinds: const ['word', 'bare'], hits: {query: hits});
+    FakeSearchRepository(
+      kinds: const [SearchKinds.word, SearchKinds.bare],
+      hits: {query: hits},
+    );

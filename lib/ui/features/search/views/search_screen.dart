@@ -170,6 +170,8 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
       );
     }
+    // The pack could not answer: a failure, shown as a failed search is.
+    if (viewModel.kindsFailed) return const _KindsFailed();
     // The pack has no search form this screen knows, so nothing can be
     // searched and there is nothing to show: a field with no data is not
     // shown (docs/DESIGN_SYSTEM.md, "When data is missing").
@@ -292,6 +294,21 @@ class _Controls extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The failed-search sentence where the controls would be, when the pack
+/// could not say which form kinds it has.
+class _KindsFailed extends StatelessWidget {
+  const _KindsFailed();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: SearchMetrics.controls,
+    child: Align(
+      alignment: AlignmentDirectional.topStart,
+      child: SearchNothingFound(),
+    ),
+  );
 }
 
 /// The alert of the base pack where the controls would be.
