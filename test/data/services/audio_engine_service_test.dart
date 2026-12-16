@@ -24,6 +24,156 @@ import 'package:just_audio/just_audio.dart' hide PlayerState;
 part 'audio_engine_harness.dart';
 
 void main() {
+  group('a word clip', () {
+    test('is cut from its file by its start and end, on a player of its '
+        'own, and plays', () async {
+      final e = await _started();
+
+      await e.engine.playClip(_clip(7));
+      await pumpEventQueue();
+
+      expect(e.clipPlayers, 1);
+      expect(e.clipPlayer.calls, ['load', 'speed 1.0', 'play']);
+      final source = e.clipPlayer.source;
+      expect(source, isA<ClippingAudioSource>());
+      final clipping = source! as ClippingAudioSource;
+      expect(clipping.start, const Duration(milliseconds: 1200));
+      expect(clipping.end, const Duration(milliseconds: 1800));
+      expect(
+        (clipping.child as ProgressiveAudioSource).uri,
+        Uri.parse('https://audio.test/clip-7'),
+      );
+    });
+
+    test('leaves the main player and its tracks alone', () async {
+      final e = await _started();
+      await e.playing(_track(1), next: _track(2));
+      await e.engine.pause();
+      e.player.calls.clear();
+
+      await e.engine.playClip(_clip(7));
+      await e.send(ProcessingState.ready);
+      e.clipPlayer.send(ProcessingState.completed);
+      await pumpEventQueue();
+
+      expect(e.player.calls, isEmpty);
+      expect(e.clipsEnded, [7]);
+      expect(e.ended, isEmpty);
+      expect(e.events.whereType<PositionChanged>(), isEmpty);
+    });
+
+    test('is reported as ended once, and its player released', () async {
+      final e = await _started();
+      await e.engine.playClip(_clip(7));
+      e.clipPlayer.calls.clear();
+
+      e.clipPlayer.send(ProcessingState.completed);
+      await pumpEventQueue();
+
+      expect(e.clipsEnded, [7]);
+      expect(e.clipPlayer.calls, ['stop']);
+      e.clipPlayer.send(ProcessingState.completed);
+      await pumpEventQueue();
+      expect(e.clipsEnded, [7]);
+    });
+
+    test('plays at the speed set, which the main player has too', () async {
+      final e = await _started();
+      await e.engine.setSpeed(1.5);
+
+      await e.engine.playClip(_clip(7));
+
+      expect(e.clipPlayer.speedSet, 1.5);
+    });
+
+    test('is replaced by a later clip, whose end alone is reported', () async {
+      final e = await _started();
+      e.clipPlayer.hold();
+      final first = e.engine.playClip(_clip(7));
+      final second = e.engine.playClip(_clip(8));
+      e.clipPlayer.release();
+      await Future.wait([first, second]);
+      await pumpEventQueue();
+      e.clipPlayer.send(ProcessingState.completed);
+      await pumpEventQueue();
+
+      expect(e.clipPlayers, 1);
+      expect(e.clipsEnded, [8]);
+      expect(e.clipPlayer.calls.where((c) => c == 'play'), hasLength(1));
+    });
+
+    test('that was stopped reports nothing', () async {
+      final e = await _started();
+      await e.engine.playClip(_clip(7));
+
+      await e.engine.stopClip();
+      e.clipPlayer.send(ProcessingState.completed);
+      await pumpEventQueue();
+
+      expect(e.clipPlayer.calls.last, 'stop');
+      expect(e.clipsEnded, isEmpty);
+      expect(e.clipFailures, isEmpty);
+    });
+
+    test('that is stopped before it loads is never played', () async {
+      final e = await _started();
+      e.clipPlayer.hold();
+      final playing = e.engine.playClip(_clip(7));
+      await e.engine.stopClip();
+      e.clipPlayer.release();
+      await playing;
+
+      expect(e.clipPlayer.calls, isNot(contains('play')));
+    });
+
+    test('that fails to load while streaming is a lost connection, from '
+        'the device a playback failure', () async {
+      final e = await _started();
+      e.clipPlayer.loadFailure = PlayerException(0, 'no', null);
+
+      await e.engine.playClip(_clip(7));
+      await e.engine.playClip(_clip(8, streamed: false));
+      await pumpEventQueue();
+
+      expect(e.clipFailures, [
+        (7, EngineFailure.connection),
+        (8, EngineFailure.playback),
+      ]);
+      expect(e.clipsEnded, isEmpty);
+    });
+
+    test('that fails while playing is reported once', () async {
+      final e = await _started();
+      await e.engine.playClip(_clip(7));
+
+      e.clipPlayer.fail();
+      e.clipPlayer.fail();
+      await pumpEventQueue();
+
+      expect(e.clipFailures, [(7, EngineFailure.connection)]);
+    });
+
+    test('is not heard as a failure of the playlist', () async {
+      final e = await _started();
+      await e.playing(_track(1));
+      await e.engine.playClip(_clip(7));
+
+      e.clipPlayer.fail();
+      await pumpEventQueue();
+
+      expect(e.failures, isEmpty);
+    });
+
+    test('is released with the engine', () async {
+      final e = await _started();
+      await e.engine.playClip(_clip(7));
+
+      await e.engine.dispose();
+
+      expect(e.clipPlayer.disposed, isTrue);
+    });
+  });
+
   group('a track that ends before its successor is queued', () {
     test('is reported as itself, and the successor then plays', () async {
       final e = await _started();

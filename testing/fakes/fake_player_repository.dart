@@ -4,6 +4,8 @@ import 'package:holyquran/domain/models/playback_rules.dart';
 import 'package:holyquran/domain/models/player_state.dart';
 import 'package:holyquran/domain/models/sleep_timer.dart';
 import 'package:holyquran/domain/models/stop_after.dart';
+import 'package:holyquran/domain/models/word_clip.dart';
+import 'package:holyquran/domain/models/word_clip_state.dart';
 
 /// A [PlayerRepository] for view and widget tests: it plays nothing, shows
 /// whatever [state] is set to and records every command in [commands].
@@ -78,6 +80,32 @@ final class FakePlayerRepository extends PlayerRepository {
   Future<void> seek(Duration position) async {
     commands.add('seek ${position.inMilliseconds}');
     state = _state.copyWith(position: position);
+  }
+
+  @override
+  WordClipState? clip;
+
+  /// When set, the next [playClip] ends as failed with this error.
+  PlayerError? clipFailure;
+
+  @override
+  Future<void> playClip(WordClip clip) async {
+    commands.add('clip ${clip.word}');
+    final failure = clipFailure;
+    clipFailure = null;
+    this.clip = failure == null
+        ? WordClipState(clip, WordClipStatus.playing)
+        : WordClipState(clip, WordClipStatus.failed, error: failure);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> stopClip() async {
+    commands.add('stopClip');
+    if (clip case final current?) {
+      clip = WordClipState(current.clip, WordClipStatus.ended);
+      notifyListeners();
+    }
   }
 
   @override

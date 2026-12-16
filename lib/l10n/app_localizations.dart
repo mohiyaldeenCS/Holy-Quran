@@ -412,6 +412,18 @@ abstract class AppLocalizations {
   /// **'الكلمة {n} من {m}'**
   String wordSheetPosition(String n, String m);
 
+  /// AU-20. The tooltip and spoken name of the word sheet's play button, which plays that one word in the chosen recitation (D-243 (7)). Worded by the lead under D-128 (5), D-243 (7).
+  ///
+  /// In ar, this message translates to:
+  /// **'استمع إلى الكلمة'**
+  String get wordClipPlay;
+
+  /// AU-20. The short line the word sheet shows when the word's clip could not be played (D-243 (7)). Worded by the lead under D-128 (5), D-243 (7).
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر تشغيل الكلمة'**
+  String get wordClipFailed;
+
   /// The memorisation category of Tag, as the identity's preview names it.
   ///
   /// In ar, this message translates to:
@@ -2405,6 +2417,36 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'نسخة تجريبية غير معتمدة'**
   String get unapprovedTestCopy;
+
+  /// Worded by the lead under D-286 (NF-21, D-243 (4)). The title of the sheet offered once on the next start after the app stopped, to send the local crash record.
+  ///
+  /// In ar, this message translates to:
+  /// **'توقّف التطبيق في المرة السابقة'**
+  String get crashOfferTitle;
+
+  /// Worded by the lead under D-286 (NF-21, D-243 (4)). What the crash offer sheet says the record holds and that the user sees the mail before sending it.
+  ///
+  /// In ar, this message translates to:
+  /// **'حُفظ على جهازك تقرير عن العطل فيه نوع الخطأ وموضعه ووقته وإصدار التطبيق والنظام، بلا ملاحظاتك ولا قراءتك. يمكنك إرساله بالبريد لنصلحه، وتراه قبل أن ترسله.'**
+  String get crashOfferBody;
+
+  /// Worded by the lead under D-286 (NF-21). The crash offer sheet's action that opens the user's mail app with the prepared message; the records are deleted after it opens.
+  ///
+  /// In ar, this message translates to:
+  /// **'أرسل التقرير'**
+  String get crashOfferSend;
+
+  /// Worded by the lead under D-286 (NF-21). The crash offer sheet's action that deletes the crash record without sending it.
+  ///
+  /// In ar, this message translates to:
+  /// **'احذفه'**
+  String get crashOfferDecline;
+
+  /// Worded by the lead under D-286 (NF-21). The subject of the prepared mail that carries the crash record, as reportError is the subject of an error report.
+  ///
+  /// In ar, this message translates to:
+  /// **'تقرير عطل في التطبيق'**
+  String get crashReportSubject;
 
   /// Lead, D-283 (SH-01, D-243 (6)). The label of the copy sheet's Stepper: how many consecutive ayat, from the selected one, are copied.
   ///

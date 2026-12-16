@@ -165,6 +165,8 @@ if [ -z "$DRY_RUN" ]; then
   # The release build is signed with the debug key (android/app/build.gradle.kts).
   flutter build apk --release --dart-define=HOLYQURAN_BASE_PACK="$PACK_FOLDER_NAME" \
     --build-name="$APK_VERSION" --build-number="$APK_BUILD_NUMBER" \
+    --dart-define=HOLYQURAN_APP_VERSION="$APK_VERSION" \
+    --dart-define=HOLYQURAN_APP_BUILD="$APK_BUILD_NUMBER" \
     || fail "the Flutter build failed"
 else
   step "7/11 integrity suite skipped (dry run)"

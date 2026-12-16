@@ -11,6 +11,8 @@ import 'package:holyquran/domain/models/player_state.dart';
 import 'package:holyquran/domain/models/recitation.dart';
 import 'package:holyquran/domain/models/sleep_timer.dart';
 import 'package:holyquran/domain/models/stop_after.dart';
+import 'package:holyquran/domain/models/word_clip.dart';
+import 'package:holyquran/domain/models/word_clip_state.dart';
 
 /// Where a recitation's file is played from: its verified download, or its
 /// address on the network when its rights record allows streaming.
@@ -103,6 +105,22 @@ abstract class PlayerRepository extends ChangeNotifier {
   /// Fails as [setSleepTimer] does.
   Future<void> setStopAfter(StopAfter? stopAfter);
 
+  /// The last word clip asked for and how it went; null before any.
+  WordClipState? get clip;
+
+  /// Plays [clip] (`AU-20`, D-243 (7)): the stretch of the ayah's own file in
+  /// its recitation, from its start to its end, from the device when the file
+  /// is there and as the player streams otherwise. A recitation playing is
+  /// paused first, and is otherwise left as it is: its plan, queue, repeat,
+  /// silence and position stay, and the listening position is not touched, so
+  /// [resume] goes on from where it paused. A clip replaces the one playing,
+  /// and [clip] says how it ends. Playing, resuming or starting a recitation
+  /// ends a clip.
+  Future<void> playClip(WordClip clip);
+
+  /// Ends the clip playing, if any; [clip] then reads ended.
+  Future<void> stopClip();
+
   /// Adds [plan] at the end of the queue (`AU-17`).
   void enqueue(PlaybackPlan plan);
 
@@ -150,6 +168,12 @@ final class EnginePlayerRepository extends PlayerRepository {
   int _serial = 0;
   int _trackIds = 0;
   int? _playingTrack;
+  WordClipState? _clip;
+
+  /// Counts the clips asked for, so that one replaced while it waited for its
+  /// file does not play; and the engine track of the clip playing.
+  int _clipsAsked = 0;
+  int? _clipTrack;
 
   /// The lengths the engine reported, by track, for the playing track and
   /// those loaded after it.
@@ -195,6 +219,27 @@ final class EnginePlayerRepository extends PlayerRepository {
     int startAt = 0,
     Duration from = Duration.zero,
   }) => _serially(() => _start(plan, startAt, from: from), replaces: true);
+
+  @override
+  WordClipState? get clip => _clip;
+
+  /// The state shows the clip as playing at once, before its file is found,
+  /// and what the engine reports of the clip that it replaces no longer
+  /// counts.
+  @override
+  Future<void> playClip(WordClip clip) {
+    final asked = ++_clipsAsked;
+    _clipTrack = null;
+    _setClip(WordClipState(clip, WordClipStatus.playing));
+    return _serially(() => _playClip(clip, asked), replaces: true);
+  }
+
+  @override
+  Future<void> stopClip() {
+    _clipsAsked++;
+    _clipTrack = null;
+    return _serially(_endClip);
+  }
 
   @override
   Future<void> pause() => _serially(_pause, replaces: true);
@@ -327,6 +372,55 @@ final class EnginePlayerRepository extends PlayerRepository {
     notifyListeners();
   }
 
+  void _setClip(WordClipState? next) {
+    if (_disposed) return;
+    _clip = next;
+    notifyListeners();
+  }
+
+  /// A recitation that is playing is paused; nothing else of it changes. A
+  /// file wait of a recitation starting is ended, as a pause ends it.
+  Future<void> _playClip(WordClip clip, int asked) async {
+    if (asked != _clipsAsked) return;
+    await _pause();
+    final LocatedAudio? located;
+    try {
+      located = await _locate(clip.recitation, AyahFile(clip.ayah));
+    } on AudioUnavailable catch (unavailable) {
+      return _clipFailed(clip, asked, unavailable.error);
+    }
+    if (asked != _clipsAsked || _disposed) return;
+    if (located == null) {
+      return _clipFailed(clip, asked, PlayerError.fileMissing);
+    }
+    final track = EngineTrack(
+      id: ++_trackIds,
+      uri: located.uri,
+      streamed: located.streamed,
+      start: clip.start,
+      end: clip.end,
+    );
+    _clipTrack = track.id;
+    await _engine.playClip(track);
+  }
+
+  void _clipFailed(WordClip clip, int asked, PlayerError error) {
+    if (asked != _clipsAsked) return;
+    _setClip(WordClipState(clip, WordClipStatus.failed, error: error));
+  }
+
+  bool get _clipPlaying => _clip?.status == WordClipStatus.playing;
+
+  /// Silences the clip, when one is playing.
+  Future<void> _endClip() async {
+    final current = _clip;
+    if (current == null || current.status != WordClipStatus.playing) return;
+    _clipsAsked++;
+    _clipTrack = null;
+    await _engine.stopClip();
+    _setClip(WordClipState(current.clip, WordClipStatus.ended));
+  }
+
   /// A plan that starts [paused] readies its first segment for [resume].
   Future<void> _start(
     PlaybackPlan plan,
@@ -334,6 +428,7 @@ final class EnginePlayerRepository extends PlayerRepository {
     Duration from = Duration.zero,
     bool paused = false,
   }) async {
+    if (_clipPlaying) await _endClip();
     final rules =
         _rules?.handOver(plan, startAt: startAt) ??
         PlaybackRules(plan, clock: _now, startAt: startAt);
@@ -795,6 +890,7 @@ final class EnginePlayerRepository extends PlayerRepository {
       return _start(plan, _state.segmentIndex ?? 0);
     }
     if (_state.playing) return;
+    if (_clipPlaying) await _endClip();
     _update(_state.copyWith(playing: true, error: () => null));
     if (_failed) return _reload();
     if (_state.inSilence) {
@@ -912,6 +1008,27 @@ final class EnginePlayerRepository extends PlayerRepository {
           _showLength();
           await _holdStartWithin(id, duration);
         }
+      case ClipEnded(:final id) when id == _clipTrack:
+        _clipTrack = null;
+        if (_clip case final current?) {
+          _setClip(WordClipState(current.clip, WordClipStatus.ended));
+        }
+      case ClipFailed(:final id, :final failure) when id == _clipTrack:
+        _clipTrack = null;
+        if (_clip case final current?) {
+          _setClip(
+            WordClipState(
+              current.clip,
+              WordClipStatus.failed,
+              error: switch (failure) {
+                EngineFailure.connection => PlayerError.connectionFailed,
+                EngineFailure.playback => PlayerError.playbackFailed,
+              },
+            ),
+          );
+        }
+      case ClipEnded() || ClipFailed():
+        break;
       case BufferingChanged(:final buffering):
         _update(_state.copyWith(buffering: buffering));
       case EngineFailed(:final failure):

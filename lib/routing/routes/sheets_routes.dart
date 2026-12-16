@@ -10,6 +10,7 @@ import 'package:holyquran/data/repositories/quran_index_repository.dart';
 import 'package:holyquran/data/repositories/quran_text_repository.dart';
 import 'package:holyquran/data/repositories/tafsir_repository.dart';
 import 'package:holyquran/data/repositories/tag_repository.dart';
+import 'package:holyquran/data/repositories/word_clip_repository.dart';
 import 'package:holyquran/domain/models/playback_plan_builder.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/routing/routes/feature_routes.dart';
@@ -24,7 +25,8 @@ import 'package:provider/provider.dart';
 /// levels, and the mini ayah sheet (`ST-01`), which the toolbar's study
 /// button opens. Both read the text pack and close at once without one. The
 /// tafsir repository, the user's notes and the player are read as optional:
-/// a section whose data the app does not provide is not shown.
+/// a section whose data the app does not provide is not shown. The word's
+/// play action needs the clip repository and the player (`AU-20`).
 final sheetsRoutes = FeatureRoutes(
   sheets: [
     SheetRoute(
@@ -52,6 +54,9 @@ Widget _word(BuildContext context, GoRouterState state) {
         tafsirs: context.read<TafsirRepository?>(),
         integrity: context.read<PackIntegrityRepository?>(),
         settings: context.read<AppSettingsRepository?>(),
+        clips: context.read<WordClipRepository?>(),
+        player: context.read<PlayerRepository?>(),
+        chosen: context.read<ChosenRecitationRepository?>(),
       ),
       builder: (context, _) => WordSheetView(viewModel: context.read()),
     ),

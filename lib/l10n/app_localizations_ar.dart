@@ -225,6 +225,12 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get wordClipPlay => 'استمع إلى الكلمة';
+
+  @override
+  String get wordClipFailed => 'تعذّر تشغيل الكلمة';
+
+  @override
   String get tagMemorise => 'حفظ';
 
   @override
@@ -1357,6 +1363,22 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get unapprovedTestCopy => 'نسخة تجريبية غير معتمدة';
+
+  @override
+  String get crashOfferTitle => 'توقّف التطبيق في المرة السابقة';
+
+  @override
+  String get crashOfferBody =>
+      'حُفظ على جهازك تقرير عن العطل فيه نوع الخطأ وموضعه ووقته وإصدار التطبيق والنظام، بلا ملاحظاتك ولا قراءتك. يمكنك إرساله بالبريد لنصلحه، وتراه قبل أن ترسله.';
+
+  @override
+  String get crashOfferSend => 'أرسل التقرير';
+
+  @override
+  String get crashOfferDecline => 'احذفه';
+
+  @override
+  String get crashReportSubject => 'تقرير عطل في التطبيق';
 
   @override
   String get copyRangeCount => 'عدد الآيات';
