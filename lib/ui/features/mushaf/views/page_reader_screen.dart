@@ -8,7 +8,6 @@ import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/route_table.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/ui/core/metrics/reader_screen_metrics.dart';
-import 'package:holyquran/ui/core/reader/page_mark.dart';
 import 'package:holyquran/ui/core/reader/position_bar_button.dart';
 import 'package:holyquran/ui/core/shell_chrome.dart';
 import 'package:holyquran/ui/core/theme/theme_context.dart';
@@ -16,23 +15,28 @@ import 'package:holyquran/ui/core/widgets/position_bar.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/reader_mode_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_deck.dart';
-import 'package:holyquran/ui/features/mushaf/views/page_reader_controls.dart';
+import 'package:holyquran/ui/features/mushaf/views/page_reader_foot.dart';
 import 'package:holyquran/ui/features/mushaf/views/pages_pack_alert.dart';
 import 'package:holyquran/ui/features/mushaf/views/reader_mode_switch.dart';
+import 'package:holyquran/ui/features/mushaf/views/recitation_player_bar.dart';
 import 'package:provider/provider.dart';
 
 /// The reader in page mode (`RD-03`): the mushaf's page as drawn by the pages
 /// pack, one at a time, turned by a horizontal swipe (`RD-11`), under the
-/// position bar (`RD-05`) and above the page number, on the reading theme's
-/// ground. A tap off the ayat hides everything but the page, and shows it
-/// again (`RD-09`), as in surah mode, and hides the shell's tab bar and mini
-/// player with it. The bar and the page number keep their places while
-/// hidden, so that the page does not move. A tap on an ayah selects it
-/// (D-262) and shows the toolbar the surah reader shows for its selected
-/// ayah, under the page so that the page and its number stay in view; a tap
-/// elsewhere, a turn of the page, and leaving the reader end the selection
-/// (D-262). The position bar opens «اذهب
-/// إلى» where that sheet has a route, as in surah mode (D-140, 11).
+/// position bar (`RD-05`), on the reading theme's ground. A tap off the ayat
+/// hides everything but the page, and shows it again (`RD-09`), as in surah
+/// mode, and hides the shell's tab bar with it. The bar, the mode switch and
+/// the player bar keep their places while hidden, so that the page does not
+/// move. A tap on an ayah selects it (D-262); a tap elsewhere, a turn of the
+/// page, and leaving the reader end the selection (D-262). The position bar
+/// opens «اذهب إلى» where that sheet has a route, as in surah mode (D-140,
+/// 11).
+///
+/// Under the page stands its foot, a band of one height that shows the
+/// selected ayah's toolbar, else «عُد إلى موضع التلاوة», else the page number
+/// (D-292): nothing floats over the page and nothing moves it. Under the foot
+/// the reader draws the player bar while a recitation it can name plays or is
+/// paused, and holds the shell's mini player hidden for as long (D-290).
 ///
 /// The mode switch of `RD-04` sits under the position bar. With no pages pack
 /// to draw from it shows what the routes give (the offer to download the pack,
@@ -63,7 +67,8 @@ class PageReaderScreen extends StatefulWidget {
 class _PageReaderScreenState extends State<PageReaderScreen> {
   ShellChrome? _chrome;
   bool _shown = true;
-  bool _hiding = false;
+  bool _tabBarHidden = false;
+  bool _miniHidden = false;
   bool _unplacedHandled = false;
 
   PageReaderViewModel get _model => widget.viewModel;
@@ -100,9 +105,13 @@ class _PageReaderScreenState extends State<PageReaderScreen> {
     _model.removeListener(_syncChrome);
     _model.removeListener(_handleUnplaced);
     final chrome = _chrome;
-    if (_hiding && chrome != null) {
+    if ((_tabBarHidden || _miniHidden) && chrome != null) {
       // The shell is built from the same frame as this reader is removed from.
-      WidgetsBinding.instance.addPostFrameCallback((_) => _hold(chrome, false));
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => chrome
+          ..holdTabBarHidden(this, false)
+          ..holdMiniPlayerHidden(this, false),
+      );
     }
     super.dispose();
   }
@@ -115,19 +124,24 @@ class _PageReaderScreenState extends State<PageReaderScreen> {
   }
 
   // The tab bar and the mini player are the shell's, which keeps them hidden
-  // while any holder asks; this reader asks only while it is shown with its
-  // interface hidden, and always lets go.
+  // while any holder asks. This reader hides the tab bar while it is shown
+  // with its interface hidden (`RD-09`), and the mini player then too and
+  // while it is shown with a recitation to control, whose controls it draws
+  // itself (D-290). It always lets go.
   void _syncChrome() {
     final chrome = _chrome;
+    if (chrome == null) return;
     final hide = _shown && _model.distractionFree;
-    if (chrome == null || hide == _hiding) return;
-    _hiding = hide;
-    _hold(chrome, hide);
+    if (hide != _tabBarHidden) {
+      _tabBarHidden = hide;
+      chrome.holdTabBarHidden(this, hide);
+    }
+    final hideMini = _shown && (hide || _model.hasPlayerBar);
+    if (hideMini != _miniHidden) {
+      _miniHidden = hideMini;
+      chrome.holdMiniPlayerHidden(this, hideMini);
+    }
   }
-
-  void _hold(ShellChrome chrome, bool hide) => chrome
-    ..holdTabBarHidden(this, hide)
-    ..holdMiniPlayerHidden(this, hide);
 
   @override
   Widget build(BuildContext context) => ColoredBox(
@@ -208,17 +222,22 @@ class _Reader extends StatelessWidget {
             child: PageDeck(viewModel: viewModel, onTap: viewModel.tap),
           ),
         ),
-        // Under the page, not over it: the page's lower frame and its printed
-        // number stay in view while the toolbar shows.
-        PageReaderControls(viewModel: viewModel),
-        _Kept(
-          key: const ValueKey('footer'),
-          shown: chrome,
-          child: Padding(
-            padding: ReaderScreenMetrics.footerPadding,
-            child: PageMark(page: viewModel.page),
+        // The page's foot: one thing at a time in a band that never changes
+        // its height, so that nothing floats over the page or moves it
+        // (D-292).
+        PageReaderFoot(viewModel: viewModel),
+        if (viewModel.hasPlayerBar)
+          _Kept(
+            key: const ValueKey('player'),
+            shown: viewModel.showPlayerBar,
+            child: Padding(
+              padding: ReaderScreenMetrics.playerBarPadding,
+              child: RecitationPlayerBar(
+                follow: viewModel.follow,
+                surah: viewModel.playerSurahName!,
+              ),
+            ),
           ),
-        ),
       ],
     );
   }

@@ -55,8 +55,14 @@ FakeMushafPageRepository fakeWithAyat() {
 
 /// The reader in a router, with the ayah sheet and «اذهب إلى» as stub routes
 /// that record where they were opened; [withSheet] false leaves out both.
+/// [around] puts the reader in what the shell puts it in, as the tab bar
+/// under it.
 final class PageReaderTouch {
-  PageReaderTouch(this.model, {bool withSheet = true}) {
+  PageReaderTouch(
+    this.model, {
+    bool withSheet = true,
+    Widget Function(BuildContext context, Widget reader)? around,
+  }) {
     router = GoRouter(
       routes: [
         // The reader sits in a navigator of its own, as the tab's reader
@@ -64,7 +70,8 @@ final class PageReaderTouch {
         // that leave it on stage: the reader stays shown while a sheet is
         // open.
         ShellRoute(
-          builder: (context, state, child) => child,
+          builder: (context, state, child) =>
+              around == null ? child : around(context, child),
           routes: [
             GoRoute(
               path: '/',

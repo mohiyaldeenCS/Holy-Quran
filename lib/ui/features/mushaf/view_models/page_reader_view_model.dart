@@ -159,6 +159,7 @@ class PageReaderViewModel extends ChangeNotifier {
   FollowRequest? _answered;
   QuranAddress? _recitedShown;
   bool _returnShown = false;
+  (QuranAddress?, bool, String?) _barShown = (null, false, null);
   int _turns = 0;
 
   PageReaderStatus get status => _status;
@@ -254,6 +255,27 @@ class PageReaderViewModel extends ChangeNotifier {
   /// Whether «عُد إلى موضع التلاوة» is offered: a recitation runs and the
   /// reader no longer follows it (`SY-03`).
   bool get showReturn => follow.showReturn;
+
+  /// The name of the surah being recited, for the player bar; null when
+  /// nothing is recited, as with a plan of whole surahs, or the pack's
+  /// surahs cannot be read.
+  PackText? get playerSurahName {
+    final heard = follow.heard;
+    final names = _index?.surahs;
+    if (heard == null || names == null || heard.surah > names.length) {
+      return null;
+    }
+    return names[heard.surah - 1].name;
+  }
+
+  /// Whether the reader owns the player controls while a recitation plays or
+  /// is paused: it draws the player bar in place of the shell's mini player.
+  bool get hasPlayerBar =>
+      _status == PageReaderStatus.ready && playerSurahName != null;
+
+  /// Whether the player bar is drawn: the distraction-free state hides it
+  /// with the rest of the interface.
+  bool get showPlayerBar => hasPlayerBar && !_distractionFree;
 
   /// The rectangles of the ayah being recited on [page], in the drawing's own
   /// units; empty when none is recited or it has no part on that page.
@@ -360,7 +382,8 @@ class PageReaderViewModel extends ChangeNotifier {
   }
 
   // The recitation's changes: the page it moved to is shown while it is
-  // followed, and the highlight and the way back follow what it holds.
+  // followed, and the highlight, the way back and the player bar follow what
+  // it holds.
   void _onFollow() {
     if (_disposed) return;
     final request = follow.request;
@@ -370,9 +393,13 @@ class PageReaderViewModel extends ChangeNotifier {
     }
     final recited = follow.recited;
     final showReturn = follow.showReturn;
-    if (recited != _recitedShown || showReturn != _returnShown) {
+    final bar = (follow.heard, follow.playing, follow.reciter);
+    if (recited != _recitedShown ||
+        showReturn != _returnShown ||
+        bar != _barShown) {
       _recitedShown = recited;
       _returnShown = showReturn;
+      _barShown = bar;
       notifyListeners();
     }
   }

@@ -39,6 +39,19 @@ abstract final class ReaderScreenMetrics {
     bottom: 10,
   );
 
+  /// The page reader's foot band, under the page (D-292): sides `space-3`,
+  /// top `space-2`, and below it `padding-bottom: 10px`, the footer's
+  /// (`Screens.dc.html` l.87). The boards draw no page-mode reader: the sides
+  /// and top are readings from the tokens, as the toolbar's room is
+  /// ([toolbarPadding]).
+  static const EdgeInsetsDirectional pageFootPadding =
+      EdgeInsetsDirectional.fromSTEB(
+        AppSpacing.space3,
+        AppSpacing.space2,
+        AppSpacing.space3,
+        10,
+      );
+
   /// A surah's header and its text, each inset by the column's sides and
   /// followed by the gap between the column's parts (`Screens.dc.html`,
   /// `gap: 22px`); the gap after the text, before the next surah's header,
@@ -73,7 +86,7 @@ abstract final class ReaderScreenMetrics {
   /// draws no note mark.
   static const double noteMarkGap = AppSpacing.space1;
 
-  /// Where the ayah toolbar floats over the text: `space-3` from the edges of
+  /// Where the ayah toolbar floats over the text in surah mode: `space-3` from the edges of
   /// the reading area. The boards draw no toolbar (PRD §7.6 names it
   /// described, not drawn), so this is a reading from the tokens.
   static const EdgeInsets toolbarPadding = EdgeInsets.all(AppSpacing.space3);

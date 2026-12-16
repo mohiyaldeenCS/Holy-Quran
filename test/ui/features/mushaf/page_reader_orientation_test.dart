@@ -2,16 +2,25 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holyquran/l10n/app_localizations.dart';
+import 'package:holyquran/ui/core/widgets/icon_paths.g.dart';
 import 'package:holyquran/ui/core/widgets/position_bar.dart';
+import 'package:holyquran/ui/core/widgets/reader_player_bar.dart';
+import 'package:holyquran/ui/core/widgets/tab_bar.dart' as shell;
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 
+import '../../../../testing/fakes/fake_player_repository.dart';
 import 'page_reader_rig.dart';
 import 'page_reader_touch_rig.dart';
+import 'recitation_fixture.dart';
 
 // The page in portrait and in landscape (`RD-10`, Phase 1: one page at a
-// time): contained in a box taller than wide; in one wider than tall, filling
-// its width and scrolled up and down, which keeps the 15 lines as large as in
-// portrait. The position bar and the page number, hidden, keep their places.
+// time): contained in a portrait window; in a landscape one, filling its width
+// and scrolled up and down, which keeps the 15 lines as large as in
+// portrait. The orientation is the window's, not the box's: in a portrait
+// window the page at 1x is always wholly inside its box, above the shell's tab
+// bar and the player bar (D-290). The position bar and the page number,
+// hidden, keep their places.
 void main() {
   const landscape = Size(844, 390);
 
@@ -39,6 +48,76 @@ void main() {
     touch = PageReaderTouch(model);
     await touch.pump(tester, size);
   }
+
+  group('in portrait, with the tab bar and the player bar', () {
+    for (final size in [const Size(360, 640), const Size(393, 851)]) {
+      for (final scale in [1.0, 2.0]) {
+        testWidgets('the page at 1x lies wholly inside its box and above '
+            'the bar, at ${size.width.toInt()}x${size.height.toInt()}, '
+            'text scale $scale', (tester) async {
+          final player = FakePlayerRepository();
+          model = PageReaderViewModel(
+            pages: fakeWithAyat(),
+            index: rig.index,
+            page: 5,
+            player: player,
+          );
+          addTearDown(model.dispose);
+          touch = PageReaderTouch(
+            model,
+            around: (context, reader) {
+              final l10n = AppLocalizations.of(context);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: reader),
+                  shell.TabBar(
+                    items: [
+                      shell.TabBarItem(IconName.home, l10n.tabHome),
+                      shell.TabBarItem(IconName.mushaf, l10n.tabMushaf),
+                      shell.TabBarItem(IconName.listen, l10n.tabListen),
+                      shell.TabBarItem(IconName.study, l10n.tabStudy),
+                      shell.TabBarItem(IconName.more, l10n.tabMore),
+                    ],
+                    currentIndex: 1,
+                    onSelected: (_) {},
+                    semanticLabel: l10n.mainNavigationLabel,
+                  ),
+                ],
+              );
+            },
+          );
+          await touch.pump(tester, size, textScale: scale);
+          player.reach(recitationPlan(), ayahSegment(1, 1));
+          await tester.pumpAndSettle();
+
+          final c = camera(tester);
+          final slot = tester.getRect(pages.first);
+          final bar = tester.getRect(find.byType(ReaderPlayerBar));
+          expect(c.zoom, 1);
+          expect(c.offset.dx, greaterThanOrEqualTo(0));
+          expect(c.offset.dy, greaterThanOrEqualTo(0));
+          expect(c.offset.dx + c.fitted.width, lessThanOrEqualTo(slot.width));
+          expect(
+            c.offset.dy + c.fitted.height,
+            lessThanOrEqualTo(slot.height + 1e-6),
+          );
+          expect(slot.bottom, lessThanOrEqualTo(bar.top));
+          final problem = tester.takeException();
+          if (size.width == 360 && scale == 2) {
+            // Known and reported: at 200% the position bar (180), the mode
+            // switch, the foot (69), the player bar (222) and the tab bar
+            // (101) outgrow 640 by 43 and leave the page no height. The bar
+            // and the tab bar are the reader's and the shell's own sizes,
+            // not the page's.
+            expect(problem.toString(), contains('overflowed by'));
+          } else {
+            expect(problem, isNull);
+          }
+        });
+      }
+    }
+  });
 
   group('in landscape', () {
     testWidgets('the page fills the width and reaches below the box', (

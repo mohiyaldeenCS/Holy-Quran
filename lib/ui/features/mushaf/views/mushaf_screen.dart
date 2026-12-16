@@ -16,11 +16,11 @@ import 'package:holyquran/ui/core/shell_chrome.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
 import 'package:holyquran/ui/core/widgets/base_pack_alert.dart';
 import 'package:holyquran/ui/core/widgets/position_bar.dart';
-import 'package:holyquran/ui/core/widgets/reader_player_bar.dart';
 import 'package:holyquran/ui/core/widgets/small_button.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/mushaf_scroll_view.dart';
 import 'package:holyquran/ui/features/mushaf/views/reader_mode_switch.dart';
+import 'package:holyquran/ui/features/mushaf/views/recitation_player_bar.dart';
 import 'package:holyquran/ui/features/mushaf/views/selected_ayah_toolbar.dart';
 import 'package:provider/provider.dart';
 
@@ -257,31 +257,13 @@ class _Reader extends StatelessWidget {
         if (viewModel.showPlayerBar)
           Padding(
             padding: ReaderScreenMetrics.playerBarPadding,
-            child: _PlayerBar(viewModel: viewModel),
+            child: RecitationPlayerBar(
+              follow: viewModel.follow,
+              surah: viewModel.playerSurahName!,
+              onStandMode: () => viewModel.setStandMode(true),
+            ),
           ),
       ],
-    );
-  }
-}
-
-/// The floating player bar the Screens board draws under the reader while a
-/// recitation plays or is paused.
-class _PlayerBar extends StatelessWidget {
-  const _PlayerBar({required this.viewModel});
-
-  final MushafViewModel viewModel;
-
-  @override
-  Widget build(BuildContext context) {
-    final follow = viewModel.follow;
-    return ReaderPlayerBar(
-      surah: viewModel.playerSurahName!,
-      ayah: follow.heard!.ayah,
-      reciter: follow.reciter,
-      playing: follow.playing,
-      onPlayPause: follow.playPause,
-      onNext: follow.nextAyah,
-      onStandMode: () => viewModel.setStandMode(true),
     );
   }
 }
