@@ -14,6 +14,7 @@ import 'package:holyquran/domain/models/note.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/ui/features/resources/views/pack_row.dart';
 import 'package:holyquran/ui/features/resources/views/resources_screen.dart';
+import 'package:holyquran/ui/features/resources/views/sections/delete_resource_sheet.dart';
 import 'package:holyquran/utils/result.dart';
 
 import '../../testing/flows/flow_driver.dart';
@@ -122,9 +123,12 @@ void main() {
       );
       await expectUserDataUnchanged(bookmarks, notes);
 
+      await tapNamed(tester, flowL10n.resourceDelete, within: tafsirRow);
+      expect(installs.installed, isNotEmpty);
       await tapNamed(
         tester,
         flowL10n.resourceDelete,
+        within: find.byType(DeleteResourceSheet),
         done: () => installs.installed.isEmpty,
       );
       expect(Directory(installedFile('')).existsSync(), isFalse);
