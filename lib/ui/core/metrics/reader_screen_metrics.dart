@@ -67,7 +67,9 @@ abstract final class ReaderScreenMetrics {
   static const double ribbonOutset = ReaderMetrics.textInset;
 
   /// Between the bookmark ribbon and the note mark when an ayah has both,
-  /// the mark standing under the ribbon in the same margin (D-250, 4): `space-1`,
+  /// the mark standing under the ribbon in the same margin (D-250, 4), and
+  /// between the columns of marks of two ayat that would meet at the smaller
+  /// text steps: `space-1`,
   /// the token the board's own `gap: 4px` in `.qk-result` and its kin is. The
   /// Mushaf board draws no note mark.
   static const double noteMarkGap = AppSpacing.space1;

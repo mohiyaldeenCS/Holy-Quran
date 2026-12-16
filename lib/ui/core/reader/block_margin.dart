@@ -8,6 +8,7 @@ import 'package:holyquran/ui/core/metrics/reader_screen_metrics.dart';
 import 'package:holyquran/ui/core/widgets/bookmark_ribbon.dart';
 
 import 'block_layout.dart';
+import 'end_marks.dart';
 import 'margin_mark.dart';
 import 'note_mark.dart';
 import 'reader_block.dart';
@@ -18,8 +19,9 @@ import 'ribbon_category.dart';
 /// of the text column, in the rows the plan left for them above the line
 /// their ayah begins in, so that they never cover the text (D-181, D-183);
 /// and a [BookmarkRibbon] at the end side beside the first line of each
-/// bookmarked ayah that begins in the block, with a [NoteMark] after it, in
-/// the same place, for an ayah that has a note (D-250, 4).
+/// bookmarked ayah that begins in the block, with a [NoteMark] under it for an
+/// ayah that has a note (D-250, 4); [endMarkTops] says where, so that no two
+/// marks meet at any text step.
 ///
 /// It takes no part in taps. A screen reader reads a mark before the ayah it
 /// belongs to, and a ribbon and a note mark after it.
@@ -45,6 +47,14 @@ final class BlockMargin extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final text = layout.plan.text;
     final firstLine = layout.block.firstLine;
+    bool inSurah(QuranAddress a) =>
+        a.riwaya == text.riwaya && a.surah == text.surah;
+    final tops = endMarkTops(
+      layout.plan,
+      ribbons: {for (final a in bookmarks.keys.where(inSurah)) a.ayah},
+      notes: {for (final a in notes.where(inSurah)) a.ayah},
+      lastLine: layout.block.endLine - 1,
+    );
     return IgnorePointer(
       child: Stack(
         clipBehavior: Clip.none,
@@ -68,19 +78,10 @@ final class BlockMargin extends StatelessWidget {
               ),
             ),
           for (final address in {...bookmarks.keys, ...notes})
-            if (address.riwaya == text.riwaya &&
-                address.surah == text.surah &&
-                _beginsHere(address.ayah, firstLine))
+            if (inSurah(address) && _beginsHere(address.ayah, firstLine))
               PositionedDirectional(
                 end: -ReaderScreenMetrics.ribbonOutset,
-                top:
-                    layout.topOfAyah(address.ayah)! +
-                    (layout.plan.lineHeight -
-                            _heightOf(
-                              ribbon: bookmarks.containsKey(address),
-                              note: notes.contains(address),
-                            )) /
-                        2,
+                top: tops[address.ayah]! - layout.plan.blockTop(layout.index),
                 child: SizedBox(
                   width: BookmarkRibbon.size.width,
                   child: Column(
@@ -119,16 +120,6 @@ final class BlockMargin extends StatelessWidget {
       ),
     );
   }
-
-  static double _heightOf({required bool ribbon, required bool note}) =>
-      switch ((ribbon, note)) {
-        (true, true) =>
-          BookmarkRibbon.size.height +
-              ReaderScreenMetrics.noteMarkGap +
-              NoteMark.size.height,
-        (true, false) => BookmarkRibbon.size.height,
-        _ => NoteMark.size.height,
-      };
 
   bool _beginsHere(int ayah, int firstLine) {
     if (ayah < 1 || ayah > layout.plan.text.ayat.length) return false;
