@@ -360,8 +360,16 @@ void main() {
           final band = tester.getRect(foot());
           expect(tester.takeException(), isNull);
           expect(tester.getRect(pages.first).height, greaterThan(0));
-          expect(band.overlaps(bar), isFalse);
-          expect(band.bottom, lessThanOrEqualTo(bar.top));
+          if (size.height < ReaderScreenMetrics.pageShortHeight) {
+            // The bar stands in the band, which shows the toolbar (D-295).
+            expect(band.contains(bar.topLeft), isTrue);
+            expect(band.contains(bar.bottomRight), isTrue);
+            expect(find.byType(ReaderPlayerBar).hitTestable(), findsNothing);
+            expect(find.byType(AyahToolbar).hitTestable(), findsOneWidget);
+          } else {
+            expect(band.overlaps(bar), isFalse);
+            expect(band.bottom, lessThanOrEqualTo(bar.top));
+          }
         });
       });
     }

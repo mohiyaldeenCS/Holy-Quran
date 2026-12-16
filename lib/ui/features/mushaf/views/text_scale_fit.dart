@@ -8,9 +8,13 @@ import 'package:holyquran/ui/core/metrics/reader_screen_metrics.dart';
 /// any text scale.
 ///
 /// The factor is found by measuring [child] as laid out and trying a smaller
-/// one, a frame at a time, until it fits; until then what does not fit is
-/// clipped, not reported as an overflow. A new [maxHeight], system scale or
-/// [basis] starts the search again.
+/// one, a frame at a time, until it fits. While the factor in use is above 1
+/// [child] is held to that room, so that no frame shows the page under half,
+/// and what does not fit is clipped, not reported as an overflow; at 1 it is
+/// held to [maxHeight] alone, so that nothing is clipped at the least text
+/// scale (D-295). A new system scale, window width or [basis] starts the
+/// search again; a new [maxHeight], as when the shell's tab bar hides, goes
+/// on from the factor found, down.
 class TextScaleFit extends StatefulWidget {
   const TextScaleFit({
     required this.maxHeight,
@@ -36,7 +40,8 @@ class _TextScaleFitState extends State<TextScaleFit> {
   final _measured = GlobalKey();
 
   // The cap in force, null while the system scale fits, and what it was found
-  // for.
+  // for. The height is not part of it: a box that only changes in height
+  // would show a frame at the system scale before the search was done.
   double? _cap;
   Object? _basis;
 
@@ -59,15 +64,20 @@ class _TextScaleFitState extends State<TextScaleFit> {
     final media = MediaQuery.of(context);
     final system = media.textScaler;
     final factor = system.scale(1);
-    final basis = (widget.maxHeight, factor, widget.basis);
+    final basis = (media.size.width, factor, widget.basis);
     if (basis != _basis) {
       _basis = basis;
       _cap = null;
     }
     final cap = _cap;
     WidgetsBinding.instance.addPostFrameCallback((_) => _fit(factor));
+    final held = (cap ?? factor) > 1;
     return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: widget.maxHeight),
+      constraints: BoxConstraints(
+        maxHeight: held
+            ? widget.maxHeight * (1 - ReaderScreenMetrics.pageBoxMinShare)
+            : widget.maxHeight,
+      ),
       child: UnconstrainedBox(
         constrainedAxis: Axis.horizontal,
         clipBehavior: Clip.hardEdge,

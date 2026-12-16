@@ -40,6 +40,12 @@ import 'package:provider/provider.dart';
 /// the player bar, at the system text scale, are held to the rest by capping
 /// their text scale (D-293); the header itself is held to half the column.
 ///
+/// In a short window (D-295), one under [ReaderScreenMetrics.pageShortHeight]
+/// below the status bar, that is not enough: while it shows a page the reader
+/// holds the shell's tab bar hidden, and the mini player with it, and the
+/// player bar stands in the foot band instead of under it, so that the page
+/// keeps its half.
+///
 /// The mode switch of `RD-04` sits under the position bar. With no pages pack
 /// to draw from it shows what the routes give (the offer to download the pack,
 /// or to go back to surah mode), else nothing; a pack
@@ -69,6 +75,7 @@ class PageReaderScreen extends StatefulWidget {
 class _PageReaderScreenState extends State<PageReaderScreen> {
   ShellChrome? _chrome;
   bool _shown = true;
+  bool _short = false;
   bool _tabBarHidden = false;
   bool _miniHidden = false;
   bool _unplacedHandled = false;
@@ -87,6 +94,13 @@ class _PageReaderScreenState extends State<PageReaderScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _chrome = context.read<ShellChrome?>();
+    // Read here, above the safe area, from the window and its top inset
+    // alone: the bottom inset and the box's own height change when the tab
+    // bar hides, and the reader would then give it back (D-295).
+    _short =
+        MediaQuery.sizeOf(context).height -
+            MediaQuery.viewPaddingOf(context).top <
+        ReaderScreenMetrics.pageShortHeight;
     // A screen outside a navigator is shown.
     _shown =
         (ModalRoute.isCurrentOf(context) ?? true) &&
@@ -129,11 +143,15 @@ class _PageReaderScreenState extends State<PageReaderScreen> {
   // while any holder asks. This reader hides the tab bar while it is shown
   // with its interface hidden (`RD-09`), and the mini player then too and
   // while it is shown with a recitation to control, whose controls it draws
-  // itself (D-290). It always lets go.
+  // itself (D-290). In a short window it hides the tab bar, and the mini
+  // player with it, while it shows a page (D-295). It always lets go.
   void _syncChrome() {
     final chrome = _chrome;
     if (chrome == null) return;
-    final hide = _shown && _model.distractionFree;
+    final hide =
+        _shown &&
+        (_model.distractionFree ||
+            (_short && _model.status == PageReaderStatus.ready));
     if (hide != _tabBarHidden) {
       _tabBarHidden = hide;
       chrome.holdTabBarHidden(this, hide);
@@ -156,7 +174,10 @@ class _PageReaderScreenState extends State<PageReaderScreen> {
           PageReaderStatus.unavailable =>
             widget.unavailableBuilder?.call(context) ?? const SizedBox.expand(),
           PageReaderStatus.failed => const PagesPackAlert(),
-          PageReaderStatus.ready => _Reader(viewModel: _model),
+          PageReaderStatus.ready => _Reader(
+            viewModel: _model,
+            shortWindow: _short,
+          ),
         },
       ),
     ),
@@ -164,9 +185,10 @@ class _PageReaderScreenState extends State<PageReaderScreen> {
 }
 
 class _Reader extends StatelessWidget {
-  const _Reader({required this.viewModel});
+  const _Reader({required this.viewModel, required this.shortWindow});
 
   final PageReaderViewModel viewModel;
+  final bool shortWindow;
 
   // The bar opens «اذهب إلى» where that sheet has a route (D-140, 11).
   Widget _positionBar(BuildContext context, PageBarData bar) {
@@ -227,7 +249,12 @@ class _Reader extends StatelessWidget {
               ],
             ),
           ),
-          Expanded(child: PageReaderStage(viewModel: viewModel)),
+          Expanded(
+            child: PageReaderStage(
+              viewModel: viewModel,
+              shortWindow: shortWindow,
+            ),
+          ),
         ],
       ),
     );

@@ -5,8 +5,10 @@ import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.
 import 'package:holyquran/ui/features/mushaf/view_models/page_reading_position.dart';
 import 'package:holyquran/utils/result.dart';
 
+import '../../../../testing/fakes/fake_player_repository.dart';
 import '../../../../testing/fakes/fake_reading_position_repository.dart';
 import 'page_reader_fakes.dart';
+import 'recitation_fixture.dart';
 
 QuranAddress _at(int surah, int ayah) => QuranAddress('hafs', surah, ayah);
 
@@ -156,6 +158,31 @@ void main() {
 
       expect(positions.saved, isEmpty);
     });
+
+    test(
+      'saves nothing when the page shown is not the one the ayah is on, '
+      'as when a recitation in stand mode takes the reader elsewhere',
+      () async {
+        pages.pages[_at(2, 11)] = const Ok(5);
+        pages.pages[_at(1, 1)] = const Ok(6);
+        final player = FakePlayerRepository();
+        player.reach(recitationPlan(), ayahSegment(1, 1));
+        disposed = false;
+        model = PageReaderViewModel(
+          pages: pages,
+          address: _at(2, 11),
+          position: position,
+          savesOpening: true,
+          player: player,
+        );
+        model.follow.stand = true;
+        await model.open();
+        await _settle();
+
+        expect(model.page, 6);
+        expect(positions.saved, isEmpty);
+      },
+    );
 
     test('saves the page the user turns to', () async {
       await open(5);

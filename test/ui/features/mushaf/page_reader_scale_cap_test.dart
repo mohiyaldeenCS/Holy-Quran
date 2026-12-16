@@ -63,14 +63,18 @@ void main() {
     );
   }
 
-  for (final size in [const Size(360, 640), const Size(640, 360)]) {
+  for (final size in [
+    const Size(360, 640),
+    const Size(640, 360),
+    const Size(844, 390),
+    const Size(915, 412),
+  ]) {
     for (final scale in [1.0, 2.0, 3.0]) {
       for (final playing in [false, true]) {
         testWidgets('at ${size.width.toInt()}x${size.height.toInt()}, text '
             'scale ${scale.toInt()}, ${playing ? 'with' : 'without'} the '
-            'player bar: nothing overflows, the page box keeps its half '
-            'unless the band is already at scale 1, and the band and the bar '
-            'stay readable', (tester) async {
+            'player bar: nothing overflows, the page box keeps its half, and '
+            'the band and the bar stay readable', (tester) async {
           final got = await open(tester, size, scale, playing: playing);
 
           final half = got.stage * ReaderScreenMetrics.pageBoxMinShare;
@@ -80,8 +84,8 @@ void main() {
             expect(shown, lessThanOrEqualTo(scale));
           }
           expect(
-            got.box >= half - 0.5 || scales.every((shown) => shown == 1),
-            isTrue,
+            got.box,
+            greaterThanOrEqualTo(half - 0.5),
             reason: 'box ${got.box} of ${got.stage}, scales $scales',
           );
           expect(got.box, greaterThan(0));

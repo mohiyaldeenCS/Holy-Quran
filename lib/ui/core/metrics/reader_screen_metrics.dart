@@ -104,6 +104,14 @@ abstract final class ReaderScreenMetrics {
   /// drawn value.
   static const double pageBoxMinShare = 0.5;
 
+  /// The height of the window, under the status bar, below which the page
+  /// reader is short (D-295): 538 = header 132 + tab bar 92 + 2 × (foot band
+  /// 69 + padded player bar 88), at text scale 1 and with no insets. Under
+  /// it the page box cannot keep its half with the tab bar and the player
+  /// bar under the foot, so the tab bar is held hidden and the player bar
+  /// stands in the foot band. An engineering value, not a drawn one.
+  static const double pageShortHeight = 538;
+
   /// How much further than the proportion says each try goes while a text
   /// scale is capped to fit, so that the search ends in a few frames: heights
   /// grow in jumps as text wraps. An engineering choice, not a drawn value.
