@@ -20,6 +20,7 @@ import '../../../../testing/golden.dart';
 const _value = ' اسمَ  تجريبي‏ ';
 const _name = PackText.fromPack(_value);
 const _ayah = 255;
+const _lastAyah = 258;
 
 final _style = AppTextStyles.surahHeader.copyWith(
   color: AppColors.paper.primary,
@@ -33,7 +34,8 @@ final _templates = jsonDecode(
 // The copy reference names its placeholders as the copy format does.
 String _filled(String key) => (_templates[key]! as String)
     .replaceAll(RegExp(r'\{(name|surah)\}'), _value)
-    .replaceAll(RegExp(r'\{(ayah|number)\}'), arabicDigits(_ayah));
+    .replaceAll(RegExp(r'\{(ayah|number|first)\}'), arabicDigits(_ayah))
+    .replaceAll('{last}', arabicDigits(_lastAyah));
 
 final _expected = {
   SurahNameFormat.name: _value,
@@ -42,12 +44,14 @@ final _expected = {
   SurahNameFormat.titledWithAyah: _filled('surahTitleAyahReference'),
   SurahNameFormat.copyReference: _filled('copyReferenceFull'),
   SurahNameFormat.copyReferenceSurah: _filled('copyReferenceSurah'),
+  SurahNameFormat.copyReferenceRange: _filled('copyReferenceRange'),
 };
 
 bool _hasAyah(SurahNameFormat format) => switch (format) {
   SurahNameFormat.withAyah ||
   SurahNameFormat.titledWithAyah ||
-  SurahNameFormat.copyReference => true,
+  SurahNameFormat.copyReference ||
+  SurahNameFormat.copyReferenceRange => true,
   SurahNameFormat.name ||
   SurahNameFormat.titled ||
   SurahNameFormat.copyReferenceSurah => false,
@@ -58,6 +62,7 @@ SurahName _surahName(SurahNameFormat format) => SurahName(
   style: _style,
   format: format,
   ayah: _hasAyah(format) ? _ayah : null,
+  lastAyah: format == SurahNameFormat.copyReferenceRange ? _lastAyah : null,
 );
 
 Future<void> _pump(WidgetTester tester, Widget child) =>
@@ -86,6 +91,14 @@ void main() {
         expect(ayah.allMatches(template), hasLength(1), reason: key);
       }
     }
+  });
+
+  test('the range reference holds the name, the first and the last ayah', () {
+    final template = _templates['copyReferenceRange']! as String;
+    for (final placeholder in ['{surah}', '{first}', '{last}']) {
+      expect(placeholder.allMatches(template), hasLength(1));
+    }
+    expect(RegExp(r'\{\w+\}').allMatches(template), hasLength(3));
   });
 
   for (final format in SurahNameFormat.values) {
@@ -185,9 +198,28 @@ void main() {
         reason: format.name,
       );
       expect(
-        () => SurahName(_name, style: _style, format: format, ayah: 1),
+        () => SurahName(
+          _name,
+          style: _style,
+          format: format,
+          ayah: 1,
+          lastAyah: format == SurahNameFormat.copyReferenceRange ? 2 : null,
+        ),
         _hasAyah(format) ? returnsNormally : throwsAssertionError,
         reason: format.name,
+      );
+      expect(
+        () => SurahName(
+          _name,
+          style: _style,
+          format: format,
+          ayah: _hasAyah(format) ? 1 : null,
+          lastAyah: 2,
+        ),
+        format == SurahNameFormat.copyReferenceRange
+            ? returnsNormally
+            : throwsAssertionError,
+        reason: '${format.name} with a last ayah',
       );
     }
   });
@@ -202,6 +234,9 @@ void main() {
           _name,
           format: format,
           ayah: _hasAyah(format) ? _ayah : null,
+          lastAyah: format == SurahNameFormat.copyReferenceRange
+              ? _lastAyah
+              : null,
           style: style,
           l10n: l10n,
         );

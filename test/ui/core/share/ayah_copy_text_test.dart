@@ -68,6 +68,106 @@ List<int> _expected(
   return bytes..addAll(utf8.encode(template.substring(at)));
 }
 
+/// The bytes of the ARB template [key] with each placeholder filled by the
+/// bytes [parts] gives it.
+List<int> _fill(String key, Map<String, List<int>> parts) {
+  final template = _templates[key]! as String;
+  final bytes = <int>[];
+  var at = 0;
+  for (final match in _placeholder.allMatches(template)) {
+    bytes
+      ..addAll(utf8.encode(template.substring(at, match.start)))
+      ..addAll(parts[match[1]] ?? fail('$key has the placeholder ${match[1]}'));
+    at = match.end;
+  }
+  return bytes..addAll(utf8.encode(template.substring(at)));
+}
+
+const _rangeFormatKeys = {
+  CopyForm.ayahOnly: 'copyFormatRangeAyahOnly',
+  CopyForm.withSurah: 'copyFormatRangeWithSurah',
+  CopyForm.withSurahAndNumber: 'copyFormatRangeFull',
+};
+
+/// The ayat of a range as the copy holds them: each stored ayah, then its
+/// number, the ayat one space apart.
+List<int> _expectedAyat(List<PackAyah> range) => [
+  for (final (index, ayah) in range.indexed) ...[
+    if (index > 0) 0x20,
+    ...ayah.stored,
+    ..._fill('copyRangeAyahNumber', {
+      'number': utf8.encode(arabicDigits(ayah.address.ayah)),
+    }),
+  ],
+];
+
+/// The stored bytes of [range], consecutive ayat of one surah, in [form]'s
+/// ARB format.
+List<int> _expectedRange(CopyForm form, List<PackAyah> range) =>
+    _fill(_rangeFormatKeys[form]!, {
+      'ayat': _expectedAyat(range),
+      'surah': range.first.storedName,
+      'first': utf8.encode(arabicDigits(range.first.address.ayah)),
+      'last': utf8.encode(arabicDigits(range.last.address.ayah)),
+    });
+
+/// The counts to try from the ayah at [index] of a surah of [length] ayat:
+/// 2, 3 and everything to the end of the surah.
+Set<int> _counts(int index, int length) => {
+  for (final count in [2, 3, length - index])
+    if (count > 1 && index + count <= length) count,
+};
+
+Future<void> _copiesRanges(
+  PackUnderTest pack,
+  PackQuranTextRepository repository, {
+  required bool everyStart,
+}) async {
+  final copyText = AyahCopyText(repository, _l10n);
+  final ayat = await packAyat(pack, repository);
+  final bySurah = <int, List<PackAyah>>{};
+  for (final ayah in ayat) {
+    (bySurah[ayah.address.surah] ??= []).add(ayah);
+  }
+  final problems = <String>[];
+  var copies = 0;
+  for (final surah in bySurah.values) {
+    // A real pack is read from the first ayah and from the last two, so every
+    // surah is copied whole and ends on its last ayah.
+    final starts = everyStart
+        ? [for (var i = 0; i < surah.length - 1; i++) i]
+        : {0, surah.length - 2}.where((i) => i >= 0);
+    for (final index in starts) {
+      for (final count
+          in everyStart
+              ? _counts(index, surah.length)
+              : {surah.length - index}) {
+        final range = surah.sublist(index, index + count);
+        for (final form in CopyForm.values) {
+          final where = '${range.first.address} x$count ${form.name}';
+          switch (await copyText.compose(
+            range.first.address,
+            form,
+            count: count,
+          )) {
+            case Ok(:final value):
+              copies++;
+              final mismatch = byteMismatch(
+                utf8.encode(value),
+                _expectedRange(form, range),
+              );
+              if (mismatch != null) problems.add('$where: $mismatch');
+            case Failure(:final error):
+              problems.add('$where: $error');
+          }
+        }
+      }
+    }
+  }
+  expect(copies, isPositive);
+  expectNoProblems(problems);
+}
+
 void _copiesEveryAyah(String description, Future<String> Function() directory) {
   test('$description: every ayah is copied as its stored bytes in each '
       'form', () async {
@@ -94,6 +194,17 @@ void _copiesEveryAyah(String description, Future<String> Function() directory) {
       }
     }
     expectNoProblems(problems);
+  });
+
+  test('$description: a range of ayat is copied as each stored ayah, whole, '
+      'then its number, in each form, to the last ayah of its surah', () async {
+    final pack = await PackUnderTest.load(await directory());
+    addTearDown(pack.close);
+    await _copiesRanges(
+      pack,
+      pack.openRepository(),
+      everyStart: pack.manifest.counts.ayat < 1000,
+    );
   });
 }
 
@@ -233,6 +344,163 @@ void main() {
             problems.add('$where: not composed');
           }
         }
+      }
+      expectNoProblems(problems);
+    });
+
+    test('copies a range as the ayat, each followed by its number, joined by '
+        'one space, in the three forms', () async {
+      final ayat = await packAyat(pack, repository);
+      final range = ayat.where((a) => a.address.surah == 2).take(3).toList();
+      expect(range, hasLength(3));
+      String number(PackAyah ayah) =>
+          _l10n.copyRangeAyahNumber(arabicDigits(ayah.address.ayah));
+      final joined = [
+        for (final ayah in range) ayah.text.verbatim + number(ayah),
+      ].join(' ');
+      final surah = range.first.surahName.verbatim;
+      final first = arabicDigits(range.first.address.ayah);
+      final last = arabicDigits(range.last.address.ayah);
+      for (final (form, expected) in [
+        (CopyForm.ayahOnly, _l10n.copyFormatRangeAyahOnly(joined)),
+        (CopyForm.withSurah, _l10n.copyFormatRangeWithSurah(joined, surah)),
+        (
+          CopyForm.withSurahAndNumber,
+          _l10n.copyFormatRangeFull(joined, surah, first, last),
+        ),
+      ]) {
+        final copy = await copyText.compose(
+          range.first.address,
+          form,
+          count: 3,
+        );
+        expect((copy as Ok<String>).value, expected, reason: form.name);
+      }
+    });
+
+    test(
+      'a range in the unapproved test copy ends with the marking line',
+      () async {
+        final marked = AyahCopyText(repository, _l10n, unapprovedCopy: true);
+        final address = QuranAddress(repository.riwaya, 1, 1);
+        final approved = await copyText.compose(
+          address,
+          CopyForm.withSurah,
+          count: 2,
+        );
+        final copy = await marked.compose(
+          address,
+          CopyForm.withSurah,
+          count: 2,
+        );
+        expect(
+          (copy as Ok<String>).value,
+          '${(approved as Ok<String>).value}\n${_l10n.unapprovedTestCopy}',
+        );
+      },
+    );
+
+    test('a range of a word address starts at its ayah', () async {
+      final ayah = QuranAddress(repository.riwaya, 2, 2);
+      final word = QuranAddress(repository.riwaya, 2, 2, 1);
+      final ofAyah = await copyText.compose(
+        ayah,
+        CopyForm.withSurahAndNumber,
+        count: 2,
+      );
+      final ofWord = await copyText.compose(
+        word,
+        CopyForm.withSurahAndNumber,
+        count: 2,
+      );
+      expect((ofWord as Ok<String>).value, (ofAyah as Ok<String>).value);
+    });
+
+    test('no range crosses a surah: ayatFrom counts to its last ayah, and a '
+        'longer range fails', () async {
+      final ayat = await packAyat(pack, repository);
+      final inFirst = ayat.where((a) => a.address.surah == 1).toList();
+      for (final (index, ayah) in inFirst.indexed) {
+        final left = await copyText.ayatFrom(ayah.address);
+        expect((left as Ok<int>).value, inFirst.length - index);
+      }
+      final last = inFirst.last.address;
+      expect(
+        await copyText.compose(last, CopyForm.ayahOnly, count: 2),
+        isA<Failure<String>>().having(
+          (failure) => failure.error,
+          'error',
+          isA<AddressNotInPack>(),
+        ),
+      );
+      expect(
+        await copyText.ayatFrom(
+          QuranAddress(repository.riwaya, 1, inFirst.length + 1),
+        ),
+        isA<Failure<int>>(),
+      );
+      expect(
+        await copyText.ayatFrom(QuranAddress(repository.riwaya, 99, 1)),
+        isA<Failure<int>>(),
+      );
+    });
+
+    testWidgets('previews a range as the pack holds it, and the preview laid '
+        'out is the copied text', (tester) async {
+      final ayat = await packAyat(pack, repository);
+      final range = ayat.where((a) => a.address.surah == 2).take(3).toList();
+      final previews = await copyText.previewRange(range.first.address, 3);
+      final byForm = (previews as Ok<Map<CopyForm, CopyRangePreview>>).value;
+      final problems = <String>[];
+      for (final form in CopyForm.values) {
+        final preview = byForm[form]!;
+        final where = form.name;
+        expect(preview.first, range.first.address.ayah);
+        expect(preview.ayat, hasLength(3));
+        for (final (index, ayah) in preview.ayat.indexed) {
+          final mismatch = byteMismatch(
+            utf8.encode(ayah.verbatim),
+            range[index].stored,
+          );
+          if (mismatch != null) problems.add('$where $index: $mismatch');
+        }
+        expect(preview.surahName == null, form == CopyForm.ayahOnly);
+        await tester.pumpWidget(
+          goldenApp(
+            ReadingTheme.paper,
+            CopySheet(
+              forms: CopyForm.values,
+              selected: form,
+              onSelected: (_) {},
+              onCopy: null,
+              count: 3,
+              maxCount: 5,
+              onCountChanged: (_) {},
+              ayat: preview.ayat,
+              firstAyah: preview.first,
+              surahName: preview.surahName,
+            ),
+          ),
+        );
+        final laidOut = tester
+            .renderObject<RenderParagraph>(
+              find.descendant(
+                of: find.byType(QuranText),
+                matching: find.byType(RichText),
+              ),
+            )
+            .text
+            .toPlainText();
+        final copied = await copyText.compose(
+          range.first.address,
+          form,
+          count: 3,
+        );
+        final mismatch = byteMismatch(
+          utf8.encode(laidOut),
+          utf8.encode((copied as Ok<String>).value),
+        );
+        if (mismatch != null) problems.add('$where: $mismatch');
       }
       expectNoProblems(problems);
     });

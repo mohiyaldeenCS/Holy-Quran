@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Stepper;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +16,7 @@ import 'package:holyquran/ui/core/theme/tokens.g.dart';
 import 'package:holyquran/ui/core/widgets/button.dart';
 import 'package:holyquran/ui/core/widgets/copy_sheet.dart';
 import 'package:holyquran/ui/core/widgets/quran_text.dart';
+import 'package:holyquran/ui/core/widgets/stepper.dart';
 import 'package:holyquran/ui/core/widgets/surah_name.dart';
 
 import '../../../../testing/golden.dart';
@@ -360,6 +361,185 @@ void main() {
       });
     }
   }
+
+  for (final theme in ReadingTheme.values) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('lays out the range and its stepper without overflow in '
+          '${theme.name} at ${(scale * 100).round()}% on 360 wide', (
+        tester,
+      ) async {
+        await _pump(
+          tester,
+          CopySheet(
+            forms: CopyForm.values,
+            selected: CopyForm.withSurahAndNumber,
+            onSelected: (_) {},
+            onCopy: () {},
+            count: 3,
+            maxCount: 40,
+            onCountChanged: (_) {},
+            ayat: [_longAyah, _ayah, _longAyah],
+            firstAyah: 255,
+            surahName: _name,
+          ),
+          theme: theme,
+          textScale: scale,
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.byType(Stepper), findsOneWidget);
+        for (final target in [
+          find.bySemanticsLabel(_l10n.stepperIncrease(_l10n.copyRangeCount)),
+          find.bySemanticsLabel(_l10n.stepperDecrease(_l10n.copyRangeCount)),
+        ]) {
+          expect(tester.getSize(target).shortestSide, greaterThanOrEqualTo(48));
+        }
+      });
+    }
+  }
+
+  group('the number of ayat', () {
+    // Synthetic ayat, as uncommon as the one above.
+    final ayat = [
+      const PackText.fromPack(' نص تجريبي  أول '),
+      const PackText.fromPack('نص تجريبي ثان'),
+      const PackText.fromPack('نص تجريبي ثالث '),
+    ];
+
+    Widget sheet({
+      int count = 1,
+      int maxCount = 3,
+      ValueChanged<int>? onCountChanged,
+      bool range = false,
+      CopyForm selected = CopyForm.withSurahAndNumber,
+    }) => CopySheet(
+      forms: CopyForm.values,
+      selected: selected,
+      onSelected: (_) {},
+      onCopy: () {},
+      count: count,
+      maxCount: maxCount,
+      onCountChanged: onCountChanged,
+      ayah: range ? null : _ayah,
+      ayat: range ? ayat : null,
+      firstAyah: range ? 7 : null,
+      surahName: selected == CopyForm.ayahOnly ? null : _name,
+      ayahNumber: !range && selected == CopyForm.withSurahAndNumber
+          ? _ayahNumber
+          : null,
+    );
+
+    testWidgets('a stepper sits after the forms, labelled «عدد الآيات», and '
+        'steps the count', (tester) async {
+      final counts = <int>[];
+      await _pump(tester, sheet(onCountChanged: counts.add));
+      expect(find.text(_l10n.copyRangeCount), findsOneWidget);
+      expect(find.text(arabicDigits(1)), findsOneWidget);
+      expect(find.byType(Stepper), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byType(Stepper)).dy,
+        greaterThan(tester.getBottomLeft(_row(CopyForm.withSurahAndNumber)).dy),
+      );
+      await tester.tap(
+        find.bySemanticsLabel(_l10n.stepperIncrease(_l10n.copyRangeCount)),
+      );
+      expect(counts, [2]);
+    });
+
+    testWidgets('the stepper is bounded by 1 and the ayat left', (
+      tester,
+    ) async {
+      await _pump(tester, sheet(onCountChanged: (_) {}));
+      var stepper = tester.widget<Stepper>(find.byType(Stepper));
+      expect((stepper.min, stepper.max, stepper.value), (1, 3, 1));
+      await _pump(tester, sheet(count: 3, onCountChanged: (_) {}));
+      stepper = tester.widget<Stepper>(find.byType(Stepper));
+      expect(stepper.value, 3);
+    });
+
+    testWidgets('no stepper when one ayah is all there is, or while no '
+        'change is wanted', (tester) async {
+      await _pump(tester, sheet(maxCount: 1, onCountChanged: (_) {}));
+      expect(find.byType(Stepper), findsNothing);
+      await _pump(tester, sheet());
+      expect(find.byType(Stepper), findsNothing);
+    });
+
+    testWidgets('the title and the radio group are «نسخ الآيات» above 1, '
+        '«نسخ الآية» at 1', (tester) async {
+      await _pump(tester, sheet(onCountChanged: (_) {}));
+      expect(find.text(_l10n.copySheetTitle), findsOneWidget);
+      expect(find.text(_l10n.copySheetTitleRange), findsNothing);
+      await _pump(tester, sheet(count: 2, onCountChanged: (_) {}, range: true));
+      expect(find.text(_l10n.copySheetTitleRange), findsOneWidget);
+      expect(find.text(_l10n.copySheetTitle), findsNothing);
+    });
+
+    testWidgets('the preview of a range holds every ayah whole, its number '
+        'after it, one space between, and the reference of each form', (
+      tester,
+    ) async {
+      String number(int n) => _l10n.copyRangeAyahNumber(arabicDigits(n));
+      final joined = [
+        for (final (index, ayah) in ayat.indexed)
+          ayah.verbatim + number(7 + index),
+      ].join(' ');
+      final surah = _name.verbatim;
+      for (final (form, expected) in [
+        (CopyForm.ayahOnly, _l10n.copyFormatRangeAyahOnly(joined)),
+        (CopyForm.withSurah, _l10n.copyFormatRangeWithSurah(joined, surah)),
+        (
+          CopyForm.withSurahAndNumber,
+          _l10n.copyFormatRangeFull(
+            joined,
+            surah,
+            arabicDigits(7),
+            arabicDigits(9),
+          ),
+        ),
+      ]) {
+        await _pump(
+          tester,
+          sheet(count: 3, onCountChanged: (_) {}, range: true, selected: form),
+        );
+        final laidOut = tester
+            .renderObject<RenderParagraph>(
+              find.descendant(
+                of: find.byType(QuranText),
+                matching: find.byType(RichText),
+              ),
+            )
+            .text
+            .toPlainText();
+        expect(utf8.encode(laidOut), utf8.encode(expected), reason: form.name);
+      }
+    });
+
+    testWidgets('the numbers of the preview are not in the Quran style; the '
+        'ayat are, in quran-ink', (tester) async {
+      await _pump(tester, sheet(count: 3, onCountChanged: (_) {}, range: true));
+      final spans = _previewSpans(tester).cast<TextSpan>();
+      const colors = AppColors.paper;
+      for (final span in spans) {
+        final text = span.text;
+        if (text == null) continue;
+        if (ayat.any((ayah) => ayah.verbatim == text)) {
+          expect(span.style, isNull);
+        } else if (text.startsWith(' (')) {
+          expect(span.style!.fontFamily, AppFonts.sans);
+          expect(span.style!.color, colors.inkMuted);
+        }
+      }
+      final root = tester
+          .renderObject<RenderParagraph>(
+            find.descendant(
+              of: find.byType(QuranText),
+              matching: find.byType(RichText),
+            ),
+          )
+          .text;
+      expect(root.style!.color, colors.quranInk);
+    });
+  });
 
   group('CopySheetTitle', () {
     Future<void> pumpTitle(WidgetTester tester, Widget title) =>

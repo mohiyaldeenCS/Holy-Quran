@@ -83,6 +83,33 @@ void main() {
     );
   });
 
+  testWidgets('the copy sheet of a range with its stepper, the full form '
+      'and the surah name alone selected, each with its preview, in each '
+      'theme', (tester) async {
+    await expectGoldensInThemes(
+      tester,
+      'copy_sheet_range',
+      (context) => goldenColumn([
+        for (final form in [CopyForm.withSurahAndNumber, CopyForm.withSurah])
+          _sized(
+            CopySheet(
+              forms: CopyForm.values,
+              selected: form,
+              onSelected: (_) {},
+              onCopy: () {},
+              count: 3,
+              maxCount: 12,
+              onCountChanged: (_) {},
+              ayat: const [_text, _text, _text],
+              firstAyah: 5,
+              surahName: _name,
+            ),
+          ),
+      ]),
+      surfaceSize: const Size(400, 1300),
+    );
+  });
+
   testWidgets('the share sheet with a card and too long, in each theme', (
     tester,
   ) async {

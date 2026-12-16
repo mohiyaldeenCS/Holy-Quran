@@ -96,6 +96,19 @@ const _leadKeys = [
   'minutesCount',
 ];
 
+/// The keys SH-01 added for copying several consecutive ayat, worded by the
+/// lead (D-283, D-243 (6)).
+const _rangeKeys = [
+  'copyRangeCount',
+  'copySheetTitleRange',
+  'copyConfirmedRange',
+  'copyRangeAyahNumber',
+  'copyFormatRangeAyahOnly',
+  'copyFormatRangeWithSurah',
+  'copyFormatRangeFull',
+  'copyReferenceRange',
+];
+
 final _westernDigit = RegExp('[0-9]');
 final _exclamation = RegExp('[!\u01C3\u203C\uFF01]');
 final _emoji = RegExp(
@@ -110,7 +123,7 @@ void main() {
   final generated = File('lib/l10n/app_localizations.dart').readAsStringSync();
 
   test('the key lists have no duplicates', () {
-    final all = [..._ownerKeys, ..._leadKeys];
+    final all = [..._ownerKeys, ..._leadKeys, ..._rangeKeys];
     expect(all.toSet(), hasLength(all.length));
   });
 
@@ -159,5 +172,8 @@ void main() {
   }
   for (final key in _leadKeys) {
     check(key, 'Lead, 2026-10-28, D-128 (5)');
+  }
+  for (final key in _rangeKeys) {
+    check(key, 'Lead, D-283');
   }
 }
