@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:holyquran/domain/models/search_form_kinds.dart';
 
 import '../packs/synthetic_files.dart' show syntheticArabic;
 import '../packs/synthetic_pack.dart';
@@ -15,7 +16,7 @@ const flowLongSurah = 2;
 const flowLongSurahAyat = 30;
 
 /// The search kinds the search screen offers (`SearchKinds`).
-const flowSearchKinds = ['bare', 'word'];
+const flowSearchKinds = ['bare', SearchFormKinds.emlaey];
 
 /// Obviously synthetic Arabic-script words, written as escapes, from which
 /// every ayah of the long surah is made.
