@@ -32,7 +32,7 @@ class _CopySheetViewState extends State<CopySheetView> {
         (ModalRoute.isCurrentOf(context) ?? false)) {
       SemanticsService.sendAnnouncement(
         View.of(context),
-        _viewModel.count > 1
+        _viewModel.copiedCount > 1
             ? AppLocalizations.of(context).copyConfirmedRange
             : AppLocalizations.of(context).copyConfirmed,
         Directionality.of(context),
