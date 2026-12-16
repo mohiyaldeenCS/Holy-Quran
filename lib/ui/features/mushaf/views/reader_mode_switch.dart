@@ -14,7 +14,8 @@ import 'package:provider/provider.dart';
 /// The mode switch of the reader's bar (`RD-04`): the two modes as the
 /// identity's mode chips, [mode] selected. Choosing the other remembers it
 /// and opens that reader at [ayah], the ayah that stays in view (`go`, so
-/// that the two readers do not pile up).
+/// that the two readers do not pile up). The switch keeps the place, it is not
+/// a new destination: the reader it opens saves nothing (D-106).
 ///
 /// The identity draws no icon for the modes; the chips name them in words.
 class ReaderModeSwitch extends StatelessWidget {
@@ -38,9 +39,10 @@ class ReaderModeSwitch extends StatelessWidget {
       case ReaderMode.page:
         router?.go(
           ayah == null ? Routes.mushafPage(1) : Routes.mushafPageOf(ayah),
+          extra: Routes.keepsPlaceExtra,
         );
       case ReaderMode.surah when ayah != null:
-        router?.go(Routes.mushafRead(ayah), extra: Routes.surahReaderExtra);
+        router?.go(Routes.mushafRead(ayah), extra: Routes.keepsPlaceExtra);
       case ReaderMode.surah:
         router?.go(Routes.mushaf, extra: Routes.surahReaderExtra);
     }

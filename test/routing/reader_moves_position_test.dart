@@ -72,39 +72,44 @@ void main() {
   QuranAddress firstOfPage(int page) =>
       _at((2 * (page - 1)) ~/ 20 + 1, (2 * (page - 1)) % 20 + 1);
 
-  QuranIndexRepository pagedIndex() => FakeQuranIndexRepository(
-    surahs: [
-      for (var surah = 1; surah <= 61; surah++)
-        SurahInfo(
-          number: surah,
-          name: PackText.fromPack('Synthetic surah $surah'),
-          ayahCount: 20,
-        ),
-    ],
-    map: EditionMap(
-      edition: 'synthetic-edition',
-      starts: {
-        Division.juz: [_at(1, 1), _at(31, 1)],
-        Division.hizb: [_at(1, 1), _at(11, 1), _at(21, 1)],
-        Division.rub: [_at(1, 1)],
-        Division.page: [
-          for (var page = 1; page <= 604; page++) firstOfPage(page),
+  // [withText] gives the surahs the text pack holds the counts it has.
+  QuranIndexRepository pagedIndex({bool withText = false}) =>
+      FakeQuranIndexRepository(
+        surahs: [
+          for (var surah = 1; surah <= 61; surah++)
+            SurahInfo(
+              number: surah,
+              name: PackText.fromPack('Synthetic surah $surah'),
+              ayahCount: withText && surah <= surahs.index.surahs.length
+                  ? surahs.index.surahs[surah - 1].ayahCount
+                  : 20,
+            ),
         ],
-      },
-      sajdas: const {},
-    ),
-  );
+        map: EditionMap(
+          edition: 'synthetic-edition',
+          starts: {
+            Division.juz: [_at(1, 1), _at(31, 1)],
+            Division.hizb: [_at(1, 1), _at(11, 1), _at(21, 1)],
+            Division.rub: [_at(1, 1)],
+            Division.page: [
+              for (var page = 1; page <= 604; page++) firstOfPage(page),
+            ],
+          },
+          sajdas: const {},
+        ),
+      );
 
   Future<GoRouter> pumpApp(
     WidgetTester tester, {
     required ReaderMode mode,
     required FakeReadingPositionRepository positions,
+    bool bothPacks = false,
   }) async {
     tester.view
       ..physicalSize = pageReaderPhone
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final paged = mode == ReaderMode.page;
+    final paged = mode == ReaderMode.page || bothPacks;
     final MushafPageRepository? repository = paged
         ? (await tester.runAsync(packs.repository))!
         : null;
@@ -129,9 +134,9 @@ void main() {
             value: positions,
           ),
           Provider<QuranIndexRepository>.value(
-            value: paged ? pagedIndex() : surahs.index,
+            value: paged ? pagedIndex(withText: bothPacks) : surahs.index,
           ),
-          if (!paged) ...[
+          if (!paged || bothPacks) ...[
             Provider<QuranTextRepository>.value(value: surahs.text),
             ListenableProvider<PackIntegrityRepository>.value(
               value: surahs.integrity,
@@ -304,6 +309,108 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
 
       expect(positions.saved, isEmpty);
+    });
+  });
+
+  // Real time for the packs to answer, then the settled frames.
+  Future<void> answered(WidgetTester tester) async {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  // What a reader only opened, or reached by the mode switch, leaves: nothing
+  // (D-106). The reading position is the user's, and is written by a move.
+  group('a reader opened, not asked for, saves no position', () {
+    testWidgets('the tab in page mode with no position opens the first page '
+        'and saves nothing', (tester) async {
+      final positions = FakeReadingPositionRepository();
+      final router = await pumpApp(
+        tester,
+        mode: ReaderMode.page,
+        positions: positions,
+      );
+      expect(find.byType(PageReaderScreen), findsOneWidget);
+      await loaded(tester, pageModel(tester));
+      await answered(tester);
+
+      expect(pageModel(tester).page, 1);
+      expect(positions.saved, isEmpty);
+      router.go(Routes.home);
+      await tester.pumpAndSettle();
+      expect(find.byType(ContinueCard), findsNothing);
+    });
+
+    testWidgets('the tab in surah mode with no position saves nothing', (
+      tester,
+    ) async {
+      final positions = FakeReadingPositionRepository();
+      await pumpApp(tester, mode: ReaderMode.surah, positions: positions);
+      expect(find.byType(MushafScreen), findsOneWidget);
+      await answered(tester);
+
+      expect(positions.saved, isEmpty);
+    });
+
+    testWidgets('the page the mode switch opens with no ayah known, which '
+        'keeps the place, saves nothing', (tester) async {
+      final positions = FakeReadingPositionRepository();
+      final router = await pumpApp(
+        tester,
+        mode: ReaderMode.page,
+        positions: positions,
+      );
+      await loaded(tester, pageModel(tester));
+
+      router.go(Routes.mushafPage(1), extra: Routes.keepsPlaceExtra);
+      await tester.pumpAndSettle();
+      await loaded(tester, pageModel(tester));
+      await answered(tester);
+
+      expect(pageModel(tester).page, 1);
+      expect(positions.saved, isEmpty);
+    });
+
+    testWidgets('the mode switch from page to surah leaves the position '
+        'where it was', (tester) async {
+      final positions = FakeReadingPositionRepository(last: _at(2, 6));
+      await pumpApp(
+        tester,
+        mode: ReaderMode.page,
+        positions: positions,
+        bothPacks: true,
+      );
+      await loaded(tester, pageModel(tester));
+      await answered(tester);
+      expect(positions.saved, isEmpty);
+
+      await choose(tester, _l10n.displayModeSurah);
+      expect(find.byType(MushafScreen), findsOneWidget);
+      await answered(tester);
+
+      expect(positions.saved, isEmpty);
+      expect(positions.last, _at(2, 6));
+    });
+
+    testWidgets('the mode switch from surah to page leaves the position '
+        'where it was', (tester) async {
+      final positions = FakeReadingPositionRepository(last: _at(2, 6));
+      await pumpApp(
+        tester,
+        mode: ReaderMode.surah,
+        positions: positions,
+        bothPacks: true,
+      );
+      await answered(tester);
+
+      await choose(tester, _l10n.displayModePage);
+      expect(find.byType(PageReaderScreen), findsOneWidget);
+      await loaded(tester, pageModel(tester));
+      await answered(tester);
+
+      expect(positions.saved, isEmpty);
+      expect(positions.last, _at(2, 6));
     });
   });
 

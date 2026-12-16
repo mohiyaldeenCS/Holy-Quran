@@ -55,6 +55,12 @@ abstract final class Routes {
   /// be stored yet, or may fail to be.
   static const surahReaderExtra = 'surah-reader';
 
+  /// Given as the `extra` of a `go` to a [mushafRead], [mushafPage] or
+  /// [mushafPageOf] location that the reader's mode switch opens (`RD-04`):
+  /// the switch keeps the place, it is not a new destination, so the reader
+  /// opened saves nothing (D-106).
+  static const keepsPlaceExtra = 'keeps-place';
+
   static const addressParameter = 'address';
   static const pageParameter = 'page';
   static const surahParameter = 'surah';

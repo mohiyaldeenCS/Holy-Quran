@@ -183,14 +183,13 @@ void main() {
     testWidgets('is painted from the span\'s rectangles, one for each line, '
         'in the theme\'s selection colours', (tester) async {
       await open(tester);
+      final wanted = [
+        for (final box in secondAyahBoxes) rectOnScreen(tester, box),
+      ];
       final colors = tester.element(find.byType(PositionBar)).colors;
 
       await tester.tapAt(middleOf(tester, secondAyahBoxes.first));
       await tester.pump();
-      // The toolbar takes room from the page, which is then fitted again.
-      final wanted = [
-        for (final box in secondAyahBoxes) rectOnScreen(tester, box),
-      ];
 
       final selected = painter(tester);
       expect(selected.boxes, secondAyahBoxes);
