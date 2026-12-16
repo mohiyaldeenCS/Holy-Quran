@@ -51,5 +51,11 @@ final class FakeAudioEngineService implements AudioEngineService {
   Future<void> setMediaInfo(MediaInfo info) async {}
 
   @override
+  Future<void> playClip(EngineTrack clip) async {}
+
+  @override
+  Future<void> stopClip() async {}
+
+  @override
   Future<void> dispose() => _events.close();
 }

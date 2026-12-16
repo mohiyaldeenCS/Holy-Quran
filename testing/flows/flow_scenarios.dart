@@ -8,6 +8,7 @@ import 'package:holyquran/data/repositories/reading_position_repository.dart';
 import 'package:holyquran/data/repositories/search_history_repository.dart';
 import 'package:holyquran/domain/models/bookmark.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/domain/models/search_form_kinds.dart';
 import 'package:holyquran/ui/core/l10n/arabic_digits.dart';
 import 'package:holyquran/ui/core/widgets/ayah_marker.dart';
 import 'package:holyquran/ui/core/widgets/ayah_toolbar.dart';
@@ -140,7 +141,7 @@ Future<void> reopenAtLastPosition(WidgetTester tester, FlowRun run) async {
 /// ayah.
 Future<void> searchAndOpenResult(WidgetTester tester, FlowRun run) async {
   final ayah = QuranAddress('hafs', 2, 5);
-  const query = '$syntheticArabic word 2:5:1';
+  const query = '$syntheticArabic ${SearchFormKinds.emlaey} 2:5:1';
 
   await run.session(tester, (session) async {
     final text = session.read<QuranTextRepository>();

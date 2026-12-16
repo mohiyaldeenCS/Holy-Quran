@@ -119,6 +119,16 @@ final class RecordingEngine implements AudioEngineService {
   @override
   Future<void> setMediaInfo(MediaInfo info) async {}
 
+  /// The name of every clip played, in order.
+  final clips = <String>[];
+
+  @override
+  Future<void> playClip(EngineTrack clip) async =>
+      clips.add(audioNameOfTrack(clip));
+
+  @override
+  Future<void> stopClip() async {}
+
   @override
   Future<void> dispose() => _events.close();
 }

@@ -225,6 +225,12 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get wordClipPlay => 'استمع إلى الكلمة';
+
+  @override
+  String get wordClipFailed => 'تعذّر تشغيل الكلمة';
+
+  @override
   String get tagMemorise => 'حفظ';
 
   @override

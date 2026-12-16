@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:holyquran/data/repositories/quran_text_repository.dart';
 import 'package:holyquran/data/services/share_service.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/domain/models/search_form_kinds.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/ui/core/share/copy_sheet_view.dart';
 import 'package:holyquran/ui/core/share/share_card_sheet_view.dart';
@@ -86,7 +87,7 @@ void main() {
       );
       await tester.enterText(
         find.byType(EditableText),
-        '$syntheticArabic word 2:5:1',
+        '$syntheticArabic ${SearchFormKinds.emlaey} 2:5:1',
       );
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await settle(

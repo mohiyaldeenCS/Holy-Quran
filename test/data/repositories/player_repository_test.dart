@@ -9,6 +9,7 @@ import 'package:holyquran/data/repositories/spoken_range_repository.dart';
 import 'package:holyquran/data/repositories/word_timing_repository.dart';
 import 'package:holyquran/data/services/audio_engine_service.dart';
 import 'package:holyquran/domain/models/edition_map.dart';
+import 'package:holyquran/domain/models/listening_position.dart';
 import 'package:holyquran/domain/models/pack_text.dart';
 import 'package:holyquran/domain/models/playback_plan.dart';
 import 'package:holyquran/domain/models/playback_plan_builder.dart';
@@ -23,7 +24,10 @@ import 'package:holyquran/domain/models/repeat_mode.dart';
 import 'package:holyquran/domain/models/sleep_timer.dart';
 import 'package:holyquran/domain/models/spoken_range.dart';
 import 'package:holyquran/domain/models/stop_after.dart';
+import 'package:holyquran/domain/models/word_clip.dart';
+import 'package:holyquran/domain/models/word_clip_state.dart';
 import 'package:holyquran/domain/models/word_segment.dart';
+import 'package:holyquran/domain/use_cases/record_listening_position.dart';
 import 'package:holyquran/utils/result.dart';
 
 QuranAddress _a(String source) => QuranAddress.parse('x:$source');
@@ -233,6 +237,23 @@ final class _FakeEngine implements AudioEngineService {
 
   @override
   Future<void> setMediaInfo(MediaInfo info) async => infos.add(info);
+
+  /// Every clip the engine was given, in order, and the one playing.
+  final List<EngineTrack> clips = [];
+  EngineTrack? clip;
+
+  @override
+  Future<void> playClip(EngineTrack clip) async {
+    this.clip = clip;
+    clips.add(clip);
+    log.add('clip ${_brief(clip)}');
+  }
+
+  @override
+  Future<void> stopClip() async {
+    clip = null;
+    log.add('stopClip');
+  }
 
   @override
   Future<void> dispose() => _controller.close();
@@ -1966,6 +1987,389 @@ void main() {
         expect(hearings, [
           for (var i = 1; i <= RepeatMode.maxCount + 2; i++) i,
         ]);
+      });
+    });
+  });
+
+  group('a word clip (AU-20)', () {
+    WordClip clipOf(
+      String ayah,
+      int word, {
+      int startMs = 1200,
+      int endMs = 1800,
+    }) {
+      final address = _a(ayah);
+      return WordClip(
+        recitation: _recitation(RecitationUnit.ayah),
+        word: QuranAddress(address.riwaya, address.surah, address.ayah, word),
+        start: Duration(milliseconds: startMs),
+        end: Duration(milliseconds: endMs),
+      );
+    }
+
+    WordClipStatus? statusOf(_Harness h) => h.repository.clip?.status;
+
+    void endClip(_Harness h) {
+      h.engine.emit(ClipEnded(h.engine.clip!.id));
+      h.settle();
+    }
+
+    test('plays the stretch of the ayah\'s own file from the clip\'s '
+        'recitation, with nothing else going on', () {
+      fakeAsync((async) {
+        final located = <(String, PlaybackSource)>[];
+        final h = _Harness(
+          async,
+          locate: (recitation, source) async {
+            located.add((recitation.id, source));
+            return _streamed(source);
+          },
+        );
+        final clip = clipOf('1:2', 3);
+
+        h.run((p) => p.playClip(clip));
+
+        expect(located, [('synthetic-ayah-Reciter A', AyahFile(_a('1:2')))]);
+        final track = h.engine.clip!;
+        expect(track.uri, Uri.parse('https://audio.test/1-2'));
+        expect(track.streamed, isTrue);
+        expect(track.start, const Duration(milliseconds: 1200));
+        expect(track.end, const Duration(milliseconds: 1800));
+        expect(h.repository.clip, WordClipState(clip, WordClipStatus.playing));
+        expect(h.engine.log, ['clip 1-2 1-1']);
+        expect(h.state, PlayerState.idle);
+      });
+    });
+
+    test('plays a downloaded file from the device', () {
+      fakeAsync((async) {
+        final h = _Harness(
+          async,
+          locate: (recitation, source) async =>
+              (uri: Uri.file('/audio/1-2.mp3'), streamed: false),
+        );
+
+        h.run((p) => p.playClip(clipOf('1:2', 1)));
+
+        expect(h.engine.clip!.uri, Uri.file('/audio/1-2.mp3'));
+        expect(h.engine.clip!.streamed, isFalse);
+      });
+    });
+
+    test('ends when the engine reports its end', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        final clip = clipOf('1:2', 1);
+        h.run((p) => p.playClip(clip));
+
+        endClip(h);
+
+        expect(h.repository.clip, WordClipState(clip, WordClipStatus.ended));
+      });
+    });
+
+    test('stopClip silences it, and does nothing when none plays', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run((p) => p.stopClip());
+        expect(h.engine.log, isEmpty);
+        expect(h.repository.clip, isNull);
+
+        final clip = clipOf('1:2', 1);
+        h.run((p) => p.playClip(clip));
+        h.run((p) => p.stopClip());
+
+        expect(h.engine.clip, isNull);
+        expect(h.repository.clip, WordClipState(clip, WordClipStatus.ended));
+      });
+    });
+
+    test('pauses a recitation and leaves its plan, queue, position and '
+        'hearing as they are, so that it resumes where it paused', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        final plan = _plan(_span('1:1', '1:3'));
+        final queued = _plan(SingleAyah(_a('2:1')));
+        h.run((p) => p.play(plan));
+        h.repository.enqueue(queued);
+        h.engine.emit(const PositionChanged(Duration(seconds: 4)));
+        h.settle();
+        final before = h.state;
+        h.engine.log.clear();
+
+        h.run((p) => p.playClip(clipOf('1:1', 2)));
+
+        expect(h.engine.log, ['pause', 'clip 1-1 1-1']);
+        expect(h.state.playing, isFalse);
+        expect(identical(h.state.plan, plan), isTrue);
+        expect(h.state.segment, before.segment);
+        expect(h.state.segmentIndex, before.segmentIndex);
+        expect(h.state.ayah, before.ayah);
+        expect(h.state.position, const Duration(seconds: 4));
+        expect(h.state.repeat, before.repeat);
+        expect(h.state.queue, [queued]);
+        expect(h.state.error, isNull);
+        expect(h.state.stopReason, isNull);
+        expect(h.engine.current, isNotNull);
+
+        endClip(h);
+        expect(h.state.playing, isFalse);
+        h.engine.log.clear();
+        h.run((p) => p.resume());
+
+        expect(h.engine.log, ['resume']);
+        expect(h.state.playing, isTrue);
+        expect(h.state.segmentIndex, before.segmentIndex);
+        h.playToEnd();
+        // The queued plan follows, as it would have without the clip.
+        expect(h.engine.heard, ['1-1', '1-2', '1-3', 'basmala', '2-1']);
+      });
+    });
+
+    test('saves no listening position of its own', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        final saved = <ListeningPosition>[];
+        final recorder = RecordListeningPosition(
+          save: (position) async => saved.add(position),
+        );
+        h.repository.addListener(() => recorder.update(h.state));
+        h.run((p) => p.play(_plan(_span('1:1', '1:3'))));
+        h.engine.emit(const PositionChanged(Duration(seconds: 4)));
+        h.settle();
+
+        h.run((p) => p.playClip(clipOf('1:2', 1)));
+        endClip(h);
+        async.elapse(const Duration(seconds: 30));
+
+        expect(saved, [
+          ListeningPosition(
+            address: _a('1:1'),
+            recitationId: 'synthetic-ayah-Reciter A',
+            offset: const Duration(seconds: 4),
+          ),
+        ]);
+        recorder.dispose();
+      });
+    });
+
+    test('during a repeat keeps the hearing, and the next one follows '
+        'the resume', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run(
+          (p) => p.play(
+            _plan(
+              SingleAyah(_a('1:2')),
+              repeat: RepeatMode(RepeatUnit.ayah, 3),
+            ),
+          ),
+        );
+        h.engine.finish();
+        h.settle();
+        expect(h.state.repeat, 2);
+        h.engine.log.clear();
+
+        h.run((p) => p.playClip(clipOf('1:2', 1)));
+        endClip(h);
+
+        expect(h.state.repeat, 2);
+        expect(h.state.playing, isFalse);
+        h.run((p) => p.resume());
+        expect(h.state.repeat, 2);
+        h.playToEnd();
+        expect(h.engine.heard, ['1-2', '1-2', '1-2']);
+        expect(h.state.stopReason, StopReason.endOfPlan);
+      });
+    });
+
+    test('during the silence between hearings holds the silence, which '
+        'resumes with what was left of it', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run(
+          (p) => p.play(
+            _plan(
+              SingleAyah(_a('1:1')),
+              repeat: RepeatMode(RepeatUnit.ayah, 2),
+              silence: const Duration(seconds: 4),
+            ),
+          ),
+        );
+        h.engine.finish();
+        h.settle();
+        async.elapse(const Duration(seconds: 1));
+        expect(h.state.inSilence, isTrue);
+
+        h.run((p) => p.playClip(clipOf('1:1', 1)));
+        async.elapse(const Duration(seconds: 30));
+
+        // The silence still shows the hearing just heard.
+        expect(h.state.inSilence, isTrue);
+        expect(h.state.playing, isFalse);
+        expect(h.state.repeat, 1);
+        expect(h.engine.heard, ['1-1']);
+
+        endClip(h);
+        h.run((p) => p.resume());
+        async.elapse(const Duration(seconds: 2));
+        expect(h.state.inSilence, isTrue);
+        async.elapse(const Duration(seconds: 1));
+
+        expect(h.state.inSilence, isFalse);
+        expect(h.state.repeat, 2);
+        expect(h.engine.heard, ['1-1', '1-1']);
+      });
+    });
+
+    test('a second clip replaces the first, and the first one\'s end is '
+        'not the second\'s', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        final first = clipOf('1:1', 1);
+        final second = clipOf('1:2', 2, startMs: 300, endMs: 700);
+        h.run((p) => p.playClip(first));
+        final firstTrack = h.engine.clip!;
+
+        h.run((p) => p.playClip(second));
+
+        expect(h.engine.clips.length, 2);
+        expect(h.engine.clip!.uri, Uri.parse('https://audio.test/1-2'));
+        expect(h.engine.clip!.start, const Duration(milliseconds: 300));
+        expect(
+          h.repository.clip,
+          WordClipState(second, WordClipStatus.playing),
+        );
+
+        h.engine.emit(ClipEnded(firstTrack.id));
+        h.settle();
+        expect(statusOf(h), WordClipStatus.playing);
+        expect(h.repository.clip?.clip, second);
+
+        endClip(h);
+        expect(h.repository.clip, WordClipState(second, WordClipStatus.ended));
+      });
+    });
+
+    test('a second clip asked while the first one\'s file is looked for '
+        'is the only one played', () {
+      fakeAsync((async) {
+        final gate = Completer<void>();
+        final h = _Harness(
+          async,
+          locate: (recitation, source) async {
+            await gate.future;
+            return _streamed(source);
+          },
+        );
+        h.run((p) => p.playClip(clipOf('1:1', 1)));
+        h.run((p) => p.playClip(clipOf('1:2', 1)));
+
+        gate.complete();
+        h.settle();
+
+        expect(h.engine.clips.map((t) => t.uri.pathSegments.last), ['1-2']);
+        expect(h.repository.clip?.clip.ayah, _a('1:2'));
+      });
+    });
+
+    test('is a failure when the recitation has no file for the ayah', () {
+      fakeAsync((async) {
+        final h = _Harness(async, missing: const {'1-2'});
+        final clip = clipOf('1:2', 1);
+
+        h.run((p) => p.playClip(clip));
+
+        expect(
+          h.repository.clip,
+          WordClipState(
+            clip,
+            WordClipStatus.failed,
+            error: PlayerError.fileMissing,
+          ),
+        );
+        expect(h.engine.clips, isEmpty);
+      });
+    });
+
+    test('is a failure, with its reason, when the file cannot be had '
+        'now', () {
+      fakeAsync((async) {
+        final h = _Harness(
+          async,
+          locate: (recitation, source) async =>
+              throw const AudioUnavailable(PlayerError.connectionFailed),
+        );
+        final clip = clipOf('1:2', 1);
+
+        h.run((p) => p.playClip(clip));
+
+        expect(h.repository.clip?.status, WordClipStatus.failed);
+        expect(h.repository.clip?.error, PlayerError.connectionFailed);
+      });
+    });
+
+    test('is a failure when the engine cannot play it, and leaves the '
+        'paused recitation to resume', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run((p) => p.play(_plan(_span('1:1', '1:2'))));
+        h.run((p) => p.playClip(clipOf('1:2', 1)));
+        final id = h.engine.clip!.id;
+
+        h.engine.emit(ClipFailed(id, EngineFailure.connection));
+        h.settle();
+
+        expect(h.repository.clip?.status, WordClipStatus.failed);
+        expect(h.repository.clip?.error, PlayerError.connectionFailed);
+        expect(h.state.error, isNull);
+        expect(h.state.playing, isFalse);
+
+        h.run((p) => p.playClip(clipOf('1:2', 2)));
+        h.engine.emit(ClipFailed(h.engine.clip!.id, EngineFailure.playback));
+        h.settle();
+        expect(h.repository.clip?.error, PlayerError.playbackFailed);
+
+        h.run((p) => p.resume());
+        expect(h.state.playing, isTrue);
+        expect(h.state.error, isNull);
+      });
+    });
+
+    test('ends when a recitation is resumed or started, which the engine '
+        'is told', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        h.run((p) => p.play(_plan(_span('1:1', '1:2'))));
+        h.run((p) => p.playClip(clipOf('1:1', 1)));
+
+        h.run((p) => p.resume());
+
+        expect(h.engine.clip, isNull);
+        expect(statusOf(h), WordClipStatus.ended);
+        expect(h.state.playing, isTrue);
+
+        h.run((p) => p.playClip(clipOf('1:1', 1)));
+        h.run((p) => p.play(_plan(SingleAyah(_a('2:1')))));
+
+        expect(h.engine.clip, isNull);
+        expect(statusOf(h), WordClipStatus.ended);
+        expect(h.state.playing, isTrue);
+      });
+    });
+
+    test('notifies its listeners of each change of the clip', () {
+      fakeAsync((async) {
+        final h = _Harness(async);
+        final seen = <WordClipStatus?>[];
+        h.repository.addListener(() {
+          if (seen.lastOrNull != statusOf(h)) seen.add(statusOf(h));
+        });
+
+        h.run((p) => p.playClip(clipOf('1:1', 1)));
+        endClip(h);
+
+        expect(seen, [WordClipStatus.playing, WordClipStatus.ended]);
       });
     });
   });

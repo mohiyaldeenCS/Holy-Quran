@@ -2,7 +2,11 @@ import 'package:flutter/widgets.dart';
 
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/routes/sheet_needs.dart';
+import 'package:holyquran/ui/core/theme/tokens.g.dart';
 import 'package:holyquran/ui/core/widgets/copy_sheet.dart';
+import 'package:holyquran/ui/core/widgets/icon_button.dart';
+import 'package:holyquran/ui/core/widgets/icon_paths.g.dart';
+import 'package:holyquran/ui/core/widgets/integrity_alert.dart';
 import 'package:holyquran/ui/core/widgets/switch.dart';
 import 'package:holyquran/ui/core/widgets/word_sheet.dart';
 import 'package:holyquran/ui/features/sheets/view_models/word_sheet_view_model.dart';
@@ -14,6 +18,9 @@ import 'package:holyquran/ui/features/sheets/views/tafsir_passage_block.dart';
 /// word-level facts is ready; the tafsir tab shows the ayah's passage. The
 /// sheet closes when the pack stops serving the word. Opened above the
 /// user's level, it carries the line that offers to always show it (`LV-04`).
+/// Where the chosen recitation has the word's own segment (`AU-20`), the play
+/// button under the word plays it; while it plays the button stops it, and a
+/// clip that could not be played says so in a line beside it.
 class WordSheetView extends StatelessWidget {
   const WordSheetView({required this.viewModel, super.key});
 
@@ -41,6 +48,7 @@ class WordSheetView extends StatelessWidget {
         tabs: viewModel.tabs,
         selectedTab: tab,
         onTabSelected: viewModel.select,
+        action: viewModel.clip == null ? null : _ClipAction(viewModel),
         body: tab == WordSheetTab.tafsir
             ? TafsirPassageBlock(tafsir: viewModel.tafsir)
             : null,
@@ -54,4 +62,32 @@ class WordSheetView extends StatelessWidget {
       );
     },
   );
+}
+
+/// The play button of the word's clip, which becomes the pause button while it
+/// plays, as the player's main button does, and the line for a clip that
+/// failed. The state is told by the icon and its name, and the failure by its
+/// icon and sentence, never by colour alone.
+class _ClipAction extends StatelessWidget {
+  const _ClipAction(this.viewModel);
+
+  final WordSheetViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final playing = viewModel.clipPlaying;
+    return Row(
+      spacing: AppSpacing.space3,
+      children: [
+        IconButton(
+          icon: playing ? IconName.pause : IconName.play,
+          label: playing ? l10n.playerPause : l10n.wordClipPlay,
+          onPressed: viewModel.toggleClip,
+        ),
+        if (viewModel.clipFailed)
+          Expanded(child: IntegrityAlert(title: l10n.wordClipFailed)),
+      ],
+    );
+  }
 }

@@ -13,6 +13,7 @@ import 'package:holyquran/data/repositories/quran_index_repository.dart';
 import 'package:holyquran/data/repositories/quran_text_repository.dart';
 import 'package:holyquran/data/repositories/tafsir_repository.dart';
 import 'package:holyquran/data/repositories/tag_repository.dart';
+import 'package:holyquran/data/repositories/word_clip_repository.dart';
 import 'package:holyquran/domain/models/catalogue_entry.dart';
 import 'package:holyquran/domain/models/edition_map.dart';
 import 'package:holyquran/domain/models/installed_pack.dart';
@@ -45,6 +46,7 @@ import '../../../../testing/fakes/fake_pack_integrity_repository.dart';
 import '../../../../testing/fakes/fake_player_repository.dart';
 import '../../../../testing/fakes/fake_quran_index_repository.dart';
 import '../../../../testing/fakes/fake_tag_repository.dart';
+import '../../../../testing/fakes/fake_word_clip_repository.dart';
 import '../listen/controls/controls_harness.dart'
     show planOf, playerAt, syntheticBuilder;
 import '../tafsir/tafsir_fixture.dart';
@@ -141,6 +143,9 @@ final class SheetsWorld {
   /// The app's chosen recitation; it lists none unless a test sets some.
   final chosen = FakeChosenRecitationRepository();
 
+  /// The clips of words, none until a test adds some.
+  final clips = FakeWordClipRepository();
+
   /// A player holding a plan, as one that has played before.
   late FakePlayerRepository player = playerAt(planOf(builder, WholeSurah(1)));
 
@@ -210,6 +215,7 @@ Future<GoRouter> pumpSheetsApp(
   bool tags = true,
   bool categories = true,
   bool player = true,
+  bool wordClips = true,
   ReadingTheme theme = ReadingTheme.paper,
   double textScale = 1,
   Size size = tallPhone,
@@ -252,6 +258,7 @@ Future<GoRouter> pumpSheetsApp(
           ListenableProvider<ChosenRecitationRepository>.value(
             value: world.chosen,
           ),
+          if (wordClips) Provider<WordClipRepository>.value(value: world.clips),
         ],
       ],
       child: QuranApp(router: router),

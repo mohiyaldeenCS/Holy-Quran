@@ -491,8 +491,96 @@ EngineTrack _track(int id, {bool streamed = true}) => EngineTrack(
   streamed: streamed,
 );
 
+EngineTrack _clip(
+  int id, {
+  bool streamed = true,
+  Duration start = const Duration(milliseconds: 1200),
+  Duration end = const Duration(milliseconds: 1800),
+}) => EngineTrack(
+  id: id,
+  uri: Uri.parse('https://audio.test/clip-$id'),
+  streamed: streamed,
+  start: start,
+  end: end,
+);
+
+/// The player of word clips: it loads what it is given at once, plays until
+/// the test sends the end, and records every command. [hold] makes the load
+/// wait for [release].
+final class _FakeClipPlayer extends Fake implements AudioPlayer {
+  final _states = StreamController<ProcessingState>.broadcast(sync: true);
+  final _errors = StreamController<PlayerException>.broadcast(sync: true);
+
+  /// Every command, in order.
+  final List<String> calls = [];
+
+  /// The source the player was last given.
+  AudioSource? source;
+  double speedSet = 1;
+  bool isPlaying = false;
+  bool disposed = false;
+  Completer<void>? _gate;
+  PlayerException? loadFailure;
+
+  @override
+  Stream<ProcessingState> get processingStateStream => _states.stream;
+
+  @override
+  Stream<PlayerException> get errorStream => _errors.stream;
+
+  void hold() => _gate = Completer<void>();
+
+  void release() => _gate!.complete();
+
+  void send(ProcessingState state) => _states.add(state);
+
+  void fail() => _errors.add(PlayerException(0, 'failed', null));
+
+  @override
+  Future<Duration?> setAudioSource(
+    AudioSource source, {
+    bool preload = true,
+    int? initialIndex,
+    Duration? initialPosition,
+  }) async {
+    calls.add('load');
+    final gate = _gate;
+    if (gate != null) await gate.future;
+    if (loadFailure case final failure?) throw failure;
+    this.source = source;
+    return null;
+  }
+
+  @override
+  Future<void> setSpeed(double speed) async {
+    calls.add('speed $speed');
+    speedSet = speed;
+  }
+
+  @override
+  Future<void> play() async {
+    calls.add('play');
+    isPlaying = true;
+  }
+
+  @override
+  Future<void> stop() async {
+    calls.add('stop');
+    isPlaying = false;
+  }
+
+  @override
+  Future<void> dispose() async {
+    disposed = true;
+    await _states.close();
+    await _errors.close();
+  }
+}
+
 final class _Engine {
   final player = _FakePlayer();
+  final clipPlayer = _FakeClipPlayer();
+  int clipPlayers = 0;
   final events = <EngineEvent>[];
   late final PluginAudioEngineService engine;
 
@@ -500,6 +588,10 @@ final class _Engine {
     engine = PluginAudioEngineService(
       createHandler: (onCommand) async =>
           AppAudioHandler(onCommand, player: player, watchSession: false),
+      createClipPlayer: () {
+        clipPlayers++;
+        return clipPlayer;
+      },
     );
     engine.events.listen(events.add);
     await engine.activate();
@@ -509,6 +601,16 @@ final class _Engine {
   List<int> get ended => [
     for (final event in events)
       if (event case TrackEnded(:final id)) id,
+  ];
+
+  List<int> get clipsEnded => [
+    for (final event in events)
+      if (event case ClipEnded(:final id)) id,
+  ];
+
+  List<(int, EngineFailure)> get clipFailures => [
+    for (final event in events)
+      if (event case ClipFailed(:final id, :final failure)) (id, failure),
   ];
 
   List<EngineFailure> get failures => [
@@ -635,6 +737,12 @@ final class _SpyEngine implements AudioEngineService {
 
   @override
   Future<void> setMediaInfo(MediaInfo info) => _inner.setMediaInfo(info);
+
+  @override
+  Future<void> playClip(EngineTrack clip) => _inner.playClip(clip);
+
+  @override
+  Future<void> stopClip() => _inner.stopClip();
 
   @override
   Future<void> dispose() => _inner.dispose();
