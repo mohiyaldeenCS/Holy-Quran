@@ -1,6 +1,11 @@
 import 'dart:io';
+import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:holyquran/config/crash_capture.dart';
+import 'package:holyquran/data/repositories/crash_record_repository.dart';
+import 'package:holyquran/data/services/crash_record_store.dart';
 
 import 'dart_source.dart';
 
@@ -191,6 +196,14 @@ const _userData = [
   'lib/data/repositories/reading_position_repository.dart',
   'lib/data/repositories/search_history_repository.dart',
   'lib/data/repositories/tag_repository.dart',
+  // NF-21, D-243 (4): the crash record is the device's own and is never
+  // handed to a network service; only the user's mail app may send it.
+  'lib/config/crash_capture.dart',
+  'lib/data/models/crash_record_json.dart',
+  'lib/data/repositories/crash_record_repository.dart',
+  '${_services}crash_record_store.dart',
+  'lib/domain/models/crash_environment.dart',
+  'lib/domain/models/crash_record.dart',
   'lib/domain/models/bookmark.dart',
   'lib/domain/models/category.dart',
   'lib/domain/models/listening_position.dart',
@@ -376,6 +389,41 @@ List<String> _unlistedUserData(Map<String, String> sources) => [
         path,
 ];
 
+/// The files of the crash record (NF-21, D-243 (4)). They hold the error's
+/// type name and its stack frames, never its message.
+const _crashFiles = [
+  'lib/config/crash_capture.dart',
+  'lib/data/models/crash_record_json.dart',
+  'lib/data/repositories/crash_record_repository.dart',
+  '${_services}crash_record_store.dart',
+  'lib/domain/models/crash_environment.dart',
+  'lib/domain/models/crash_record.dart',
+];
+
+/// What reads an error's message or the text around it: its `toString`
+/// through interpolation or a call, Flutter's description of it, its summary,
+/// context, information or a `message` field. A name-based scan, as the
+/// settings one is; the planted-marker test is the proof.
+final _errorText = RegExp(
+  r'exceptionAsString|\.summary\b|\.context\b|informationCollector|'
+  r'toStringDeep|\.message\b|\.library\b|'
+  r'\b(?:error|exception)\.toString\b',
+);
+
+/// An error, an exception or Flutter's details interpolated into a string,
+/// which the scanner blanks out of the code; read from the raw source.
+final _errorInterpolation = RegExp(r'\$\{?(?:error|exception|details)\b');
+
+/// The crash files of [sources] that read an error's message, text or
+/// context.
+List<String> _crashErrorTextUse(Map<String, String> sources) => [
+  for (final path in _crashFiles)
+    if (sources[path] case final source?
+        when _errorText.hasMatch(ScannedSource(source).code) ||
+            _errorInterpolation.hasMatch(source))
+      path,
+];
+
 /// The native build files of an app that carry an SDK of the forbidden kinds.
 final _forbiddenNative = RegExp(
   r'google-services|firebase|crashlytics|play-services-(?:ads|analytics|'
@@ -496,6 +544,13 @@ void main() {
       expect(_settingsOnlyDatabaseUse(lib, _settingsOnly), isEmpty);
     });
 
+    test('the crash record files read no error message or context', () {
+      for (final path in _crashFiles) {
+        expect(lib, contains(path));
+      }
+      expect(_crashErrorTextUse(lib), isEmpty);
+    });
+
     test('every user-data entry names a file or folder that exists', () {
       for (final entry in _userData) {
         expect(
@@ -504,6 +559,149 @@ void main() {
           reason: entry,
         );
       }
+    });
+  });
+
+  group('the crash record (NF-21, D-243 (4))', () {
+    const marker = 'PLANTED-MARKER-7f3a9c';
+
+    late Directory support;
+    late CrashRecordRepository records;
+    late FlutterExceptionHandler? savedHandler;
+    late ErrorCallback? savedPlatform;
+
+    setUp(() async {
+      savedHandler = FlutterError.onError;
+      savedPlatform = PlatformDispatcher.instance.onError;
+      support = await Directory.systemTemp.createTemp('crash_privacy_test');
+      records = CrashRecordRepository(
+        store: CrashRecordStore(supportDirectory: () async => support),
+      );
+    });
+
+    tearDown(() async {
+      FlutterError.onError = savedHandler;
+      PlatformDispatcher.instance.onError = savedPlatform;
+      await support.delete(recursive: true);
+    });
+
+    /// The repository of the start after this run, which offers its records.
+    CrashRecordRepository nextStart() => CrashRecordRepository(
+      store: CrashRecordStore(supportDirectory: () async => support),
+    );
+
+    /// Everything the app's support folder now holds, names and contents.
+    String stored() => [
+      for (final entity in support.listSync(recursive: true))
+        if (entity is File)
+          '${entity.path}\n${entity.readAsStringSync()}'
+        else
+          entity.path,
+    ].join('\n');
+
+    test(
+      'an error message and a Flutter error\'s text are never stored',
+      () async {
+        FlutterError.onError = (_) {};
+        installCrashCapture(records);
+
+        FlutterError.onError!(
+          FlutterErrorDetails(
+            exception: StateError(marker),
+            stack: StackTrace.current,
+            library: marker,
+            context: ErrorDescription(marker),
+            informationCollector: () => [ErrorDescription(marker)],
+          ),
+        );
+        await records.record(
+          const FormatException(marker, marker, 3),
+          StackTrace.current,
+        );
+        await records.record(_Planted(marker), StackTrace.current);
+        await records.record(marker, StackTrace.current);
+        await records.record(Exception(marker), null);
+
+        final pending = await nextStart().pending();
+        expect(pending, hasLength(5));
+        expect(stored(), isNot(contains(marker)));
+        expect(await records.messageBody(' '), isNot(contains(marker)));
+      },
+    );
+
+    test('an error that reaches the installed handlers never has its message '
+        'stored or mailed', () async {
+      FlutterError.onError = (_) {};
+      PlatformDispatcher.instance.onError = (_, _) => false;
+      installCrashCapture(records);
+
+      PlatformDispatcher.instance.onError!(
+        StateError(marker),
+        StackTrace.current,
+      );
+      FlutterError.onError!(
+        FlutterErrorDetails(
+          exception: ArgumentError(marker),
+          stack: StackTrace.current,
+          library: marker,
+          context: ErrorDescription(marker),
+          informationCollector: () => [ErrorDescription(marker)],
+        ),
+      );
+      await records.record(const FormatException('settled'), null);
+
+      final text = stored();
+      expect(text, contains('StateError'));
+      expect(text, contains('ArgumentError'));
+      expect(text, isNot(contains(marker)));
+      final body = await nextStart().messageBody(' ');
+      expect(body, contains('StateError'));
+      expect(body, isNot(contains(marker)));
+    });
+
+    test('a plain String thrown to the platform handler is not stored or '
+        'mailed: its message is the error\'s whole text', () async {
+      PlatformDispatcher.instance.onError = (_, _) => false;
+      installCrashCapture(records);
+
+      PlatformDispatcher.instance.onError!(marker, StackTrace.current);
+      await records.record(const FormatException('settled'), null);
+
+      final text = stored();
+      expect(text, contains('String'));
+      expect(text, isNot(contains(marker)));
+      final body = await nextStart().messageBody(' ');
+      expect(body, contains('String'));
+      expect(body, isNot(contains(marker)));
+    });
+
+    test(
+      'only a runtime type name and stack frames come out of an error',
+      () async {
+        await records.record(_Planted(marker), StackTrace.current);
+
+        final text = stored();
+
+        expect(text, contains('_Planted'));
+        expect(text, isNot(contains(marker)));
+      },
+    );
+
+    test('nothing but the crash record is written', () async {
+      await records.record(StateError(marker), StackTrace.current);
+
+      expect(support.listSync().map((entity) => entity.path.split('/').last), [
+        CrashRecordStore.fileName,
+      ]);
+    });
+
+    test('the crash files reach no network service and no network service '
+        'reaches them', () {
+      for (final path in _crashFiles) {
+        expect(lib, contains(path));
+      }
+      expect(_userDataReach(lib), isEmpty);
+      expect(_userDataReachesOut(lib), isEmpty);
     });
   });
 
@@ -794,6 +992,50 @@ void main() {
       ]);
     });
 
+    test('a crash file that reads an error message or its context', () {
+      for (final code in [
+        'final t = details.exceptionAsString();',
+        'final t = details.context;',
+        'final t = error.message;',
+        r"final t = 'failed: \$error';",
+        r"final t = 'failed: \${error}';",
+        'final t = exception.toString();',
+        'final t = details.informationCollector;',
+      ]) {
+        expect(
+          _crashErrorTextUse({'lib/domain/models/crash_record.dart': code}),
+          ['lib/domain/models/crash_record.dart'],
+          reason: code,
+        );
+      }
+    });
+
+    test('a crash file that keeps to the type name is fine', () {
+      expect(
+        _crashErrorTextUse({
+          'lib/domain/models/crash_record.dart':
+              '// error.message\nfinal t = error.runtimeType.toString();\n'
+              "final s = 'the error';",
+        }),
+        isEmpty,
+      );
+    });
+
+    test('a crash file importing a network service, or the reverse', () {
+      final sources = {
+        ...clean,
+        '${_services}crash_record_store.dart':
+            "import 'catalogue_service.dart';",
+        _catalogue: "import 'crash_record_store.dart';",
+      };
+      expect(_userDataReachesOut(sources), [
+        '${_services}crash_record_store.dart -> $_catalogue',
+      ]);
+      expect(_userDataReach(sources), [
+        '$_catalogue -> ${_services}crash_record_store.dart',
+      ]);
+    });
+
     test('a native SDK in a gradle file, a manifest or a Podfile', () {
       final files = {
         'android/app/build.gradle.kts': 'implementation("x.y:z:1")',
@@ -925,4 +1167,14 @@ void main() {
       expect(_packageViolations(pubspec: pubspec, lock: ''), isEmpty);
     });
   });
+}
+
+/// An error whose own text is the planted marker.
+final class _Planted implements Exception {
+  _Planted(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'Planted: $message';
 }
