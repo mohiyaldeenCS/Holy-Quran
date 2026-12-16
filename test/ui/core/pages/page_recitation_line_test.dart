@@ -25,7 +25,7 @@ const _second = PageBox(left: 5000, right: 45000, top: 175000, bottom: 160000);
 
 PageCamera _camera({double zoom = 1}) {
   final camera = PageCamera(pageSize: const Size(_side, _side))
-    ..fit(const Size(_side, _side));
+    ..fit(const Size(_side, _side), landscape: false);
   if (zoom != 1) {
     camera
       ..startGesture(Offset.zero)

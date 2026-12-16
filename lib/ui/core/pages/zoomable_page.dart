@@ -11,7 +11,7 @@ import 'package:holyquran/ui/core/pages/page_painter.dart';
 import 'package:holyquran/ui/core/theme/theme_context.dart';
 
 /// A recorded page in the box it is given, magnified by pinch and moved by
-/// drag (`RD-07`), fitted for the box's orientation (`RD-10`), with the
+/// drag (`RD-07`), fitted for the window's orientation (`RD-10`), with the
 /// rectangles of the recited and the selected ayah behind it and a tap read as
 /// a point of the page's own units.
 ///
@@ -115,7 +115,10 @@ class _ZoomablePageState extends State<ZoomablePage> {
     final colors = context.colors;
     return LayoutBuilder(
       builder: (context, constraints) {
-        _camera.fit(constraints.biggest);
+        _camera.fit(
+          constraints.biggest,
+          landscape: MediaQuery.orientationOf(context) == Orientation.landscape,
+        );
         _follow();
         return RawGestureDetector(
           behavior: HitTestBehavior.opaque,
