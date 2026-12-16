@@ -111,6 +111,24 @@ class SearchResult extends StatefulWidget {
   static const BorderRadius radius = _radius;
   static const double bottomInset = _bottomInset;
 
+  /// The card's frame, `.qk-result`: `surface`, a 1 px `line` border and
+  /// [radius]; for a card that has no ayah to hold but keeps the frame.
+  static BoxDecoration frame(AppColors colors) => BoxDecoration(
+    color: colors.surface,
+    border: Border.all(color: colors.line),
+    borderRadius: _radius,
+  );
+
+  /// The frame's padding, `padding: 12px 16px 14px`, with [bottom] for a
+  /// card whose link reaches into it.
+  static EdgeInsets framePadding({double bottom = _bottomInset}) =>
+      EdgeInsets.fromLTRB(
+        AppSpacing.space4,
+        AppSpacing.space3,
+        AppSpacing.space4,
+        bottom,
+      );
+
   final PackText surahName;
   final int ayahNumber;
   final PackText ayahText;
@@ -170,16 +188,9 @@ class _SearchResultState extends State<SearchResult> {
       explicitChildNodes: true,
       // Container adds the 1px border to the padding, as CSS does.
       child: Container(
-        decoration: BoxDecoration(
-          color: colors.surface,
-          border: Border.all(color: colors.line),
-          borderRadius: _radius,
-        ),
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.space4,
-          AppSpacing.space3,
-          AppSpacing.space4,
-          clamped ? _clampedBottomInset : _bottomInset,
+        decoration: SearchResult.frame(colors),
+        padding: SearchResult.framePadding(
+          bottom: clamped ? _clampedBottomInset : _bottomInset,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,

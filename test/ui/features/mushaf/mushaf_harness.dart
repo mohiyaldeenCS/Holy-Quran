@@ -10,6 +10,7 @@ import 'package:holyquran/data/repositories/app_settings_repository.dart';
 import 'package:holyquran/data/repositories/bookmark_repository.dart';
 import 'package:holyquran/data/repositories/category_repository.dart';
 import 'package:holyquran/data/repositories/keep_awake_repository.dart';
+import 'package:holyquran/data/repositories/note_repository.dart';
 import 'package:holyquran/data/repositories/pack_quran_text_repository.dart';
 import 'package:holyquran/data/repositories/player_repository.dart';
 import 'package:holyquran/data/repositories/quran_index_repository.dart';
@@ -120,6 +121,7 @@ final class MushafRig {
     AppSettingsRepository? settings,
     BookmarkRepository? bookmarks,
     CategoryRepository? categories,
+    NoteRepository? notes,
     KeepAwakeRepository? keepAwake,
     PlayerRepository? player,
     SpokenRangeRepository? spokenRange,
@@ -133,6 +135,7 @@ final class MushafRig {
     settings: settings,
     bookmarks: bookmarks,
     categories: categories,
+    notes: notes,
     keepAwake: keepAwake,
     player: player,
     spokenRange: spokenRange,
