@@ -8,7 +8,7 @@ corrected first.
 
 | | |
 | --- | --- |
-| Updated | 2026-12-16 (lead cycle 29) |
+| Updated | 2026-12-16 (lead cycle 30) |
 | Phase | 1 — opened before Gate 0's content items by the owner (D-099). Phase 0's engineering is merged |
 | Stream A — app | Phase 1 runs as the 40 tasks of `docs/plans/PHASE1.md`. **All 40 merged** (P1-35 as #91, 2026-11-09), of which 20 are partial (P1-12, P1-14, P1-15, P1-17, P1-22 to P1-34, P1-36, P1-37, P1-40). The composition root is wired (#72, D-151). **A local test copy with real text runs on the owner's phone (`HANDOFF.md` section 0); no real content is in `main` or any APK built from it** |
 | Stream B — content | In progress, by the planning session and the owner |
@@ -440,6 +440,12 @@ Stream B: the owner is extracting book 466. B0.11 (the pack pipeline) is on `mai
 **Owner's delegation, 2026-12-14 (D-240).** A local session does every step listed for the owner in #130 except money and app stores. Done: `tafsir-ziydia-unsigned` is a public pre-release. The two identity gaps are settled: the identity's `ProgressBar` while a recitation pack downloads; `ModeChips`' selected pattern (`primary-soft` fill and `check`) on the chosen reciter card.
 
 **Zaydi tafsir packs, 2026-12-14 (D-225): built.** The local session built the six linked books on the owner's machine (183, 276, 440, 471, 473, 514; version 1, unsigned, verifier and integrity suite passed) and put their files in the draft Release `tafsir-ziydia-unsigned`; rebuilt the same day with surah-level commentary shown (D-226), so 90% to 97% of each book ships. Next for the lead, after the D-224 (2) fix: `tools/release/tafsir.sh`, one signed Release per book, the six in the catalogue, the `first-use-tafsir` role, an APK (D-225 (5)).
+
+**Lead cycle 30, 2026-12-16 (autonomous lead, D-203).** Ledger at the start: $704.98 of $799 spent; the lead's own cap $15.
+- Closed #268 (cycle 29's records, behind main by 12); this records branch carries its commits and **merges origin/main at the cycle's end, so the next cycle merges it first**.
+- **Merged #267** (session reader mode held by `AppSettingsRepository`: `readerModeChoice`, `readerModeInForce`, `chooseReaderMode`; the `Expando` gone; main merge 49896630415; review 49900576263 READY with two mutations caught, audit 49900634066 CONFORMS). D-289 (6) amended to name the repository.
+- **Merged #269** (APK pin 0.7.0 build 10; content-engineer 49917208020; review 49920269719 READY).
+- **#264** (notes h, i, j, c; D-290, D-292 to D-294): CI failure on 176a46af did not reproduce (re-run green); main merged (49904054699, no conflicts, 8363 passed). Final review 49910526181 NOT READY: all eight earlier findings fixed, but in a landscape phone window with a recitation the page box fell to 0–9 px, clipped silently; audit 49910580195 CONFORMS. Expert decision 49913944556 → **D-295** (short window, height less top inset under 538: the page reader holds the tab bar hidden and the player bar takes its turn in the foot band; `TextScaleFit` held to half while above 1). Built by 49917086024 (page box 140/170/192 px at 640×360/844×390/915×412, scale 1; 8426 passed); D-295 (6) amended (the basis restarts the search, for the M15 test). Main merged again (49925073333, for #269). Review 49928276386 READY (17 of 21 mutations caught); audit 49928326074 DOES NOT CONFORM: in a short window a recitation the reader cannot name (`hasPlayerBar` false) left no controls, the mini player being hidden with the tab bar. Fix run 49934066335 (mini player hidden only when the reader shows its own bar or the user hid the interface; the review's test gaps M3, the floor, no clip at scale 1, the `first` guard M22).
 
 **Lead cycle 29, 2026-12-16 (autonomous lead, D-203).** Ledger at the start: $673.70 of $799 spent; the lead's own cap $15.
 - **Merged #263** (cycle 28's records) first: main's `docs/DECISIONS.md` now runs to D-289, the closed-and-carried loop is broken. Then #259 (pin 0.6.0 build 9; main merged by 49860513189, review 49864908212 READY, CI green) and **published `apk-0.6.0`** (release run 49867309612: `holyquran-0.6.0.apk`, 74,057,216 bytes, with its `.sha256` and size report).
