@@ -15,7 +15,7 @@ import 'package:holyquran/ui/core/widgets/surah_name.dart';
 import 'package:holyquran/ui/features/resources/view_models/recitation_block_state.dart';
 import 'package:holyquran/ui/features/resources/view_models/recitation_section_view_model.dart';
 import 'package:holyquran/ui/features/resources/views/pack_row.dart';
-import 'package:holyquran/ui/features/resources/views/sections/delete_recitation_sheet.dart';
+import 'package:holyquran/ui/features/resources/views/sections/delete_resource_sheet.dart';
 import 'package:holyquran/ui/features/resources/views/sections/recitation_header.dart';
 import 'package:holyquran/ui/features/resources/views/sections/scope_row.dart';
 
@@ -107,7 +107,8 @@ class RecitationBlock extends StatelessWidget {
     final confirmed = await Navigator.of(context).push(
       sheetRoute<bool>(
         context,
-        builder: (context) => DeleteRecitationSheet(size: size),
+        builder: (context) =>
+            DeleteResourceSheet(title: l10n.deleteRecitationTitle, size: size),
       ),
     );
     if (confirmed ?? false) await viewModel.deleteRecitation(block.id);

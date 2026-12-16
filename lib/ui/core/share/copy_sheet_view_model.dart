@@ -42,6 +42,7 @@ final class CopySheetViewModel extends ChangeNotifier {
   var _count = 1;
   var _maxCount = 1;
   Map<CopyForm, CopyRangePreview>? _rangePreviews;
+  var _copiedCount = 1;
   var _disposed = false;
 
   CopyForm get selected => _selected;
@@ -52,6 +53,10 @@ final class CopySheetViewModel extends ChangeNotifier {
   /// The most that can be copied: the ayat from [address] to the end of its
   /// surah. 1 until [load] has read it.
   int get maxCount => _maxCount;
+
+  /// How many ayat the last [copy] run took, fixed when it started: the count
+  /// may be changed while it is in flight.
+  int get copiedCount => _copiedCount;
 
   /// What [selected] copies of the one ayah, once [load] has read it; null
   /// when [count] is above 1.
@@ -111,11 +116,13 @@ final class CopySheetViewModel extends ChangeNotifier {
     return const Ok(null);
   }
 
-  Future<Result<void>> _copy() async =>
-      switch (await _copyText.compose(address, _selected, count: _count)) {
-        Ok(:final value) => _copyToClipboard(value),
-        Failure(:final error) => Failure(error),
-      };
+  Future<Result<void>> _copy() async {
+    final count = _copiedCount = _count;
+    return switch (await _copyText.compose(address, _selected, count: count)) {
+      Ok(:final value) => _copyToClipboard(value),
+      Failure(:final error) => Failure(error),
+    };
+  }
 
   /// A command still running when the sheet closes notifies once more as it
   /// ends, so it is left to the collector rather than disposed.

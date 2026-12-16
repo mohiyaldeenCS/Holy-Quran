@@ -118,11 +118,22 @@ Future<void> returnToSurahMode(
 }) async {
   final router = GoRouter.maybeOf(context);
   final pushed = router?.canPop() ?? false;
-  await context.read<ReaderModeViewModel?>()?.remember(ReaderMode.surah);
-  if (router == null) return;
-  if (ayah == null) {
-    router.go(Routes.mushaf, extra: Routes.surahReaderExtra);
-  } else {
-    _openSurahReaderAt(router, ayah, pushed: pushed, tabReaderAt: tabReaderAt);
+  // Surah mode is in force at once; the readers open before the write is
+  // done, so that the page reader declined is not shown changing first.
+  final remembered = context.read<ReaderModeViewModel?>()?.remember(
+    ReaderMode.surah,
+  );
+  if (router != null) {
+    if (ayah == null) {
+      router.go(Routes.mushaf, extra: Routes.surahReaderExtra);
+    } else {
+      _openSurahReaderAt(
+        router,
+        ayah,
+        pushed: pushed,
+        tabReaderAt: tabReaderAt,
+      );
+    }
   }
+  await remembered;
 }

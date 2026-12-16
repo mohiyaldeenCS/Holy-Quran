@@ -9,6 +9,7 @@ import 'package:holyquran/domain/models/pack_failure.dart';
 import 'package:holyquran/domain/models/pack_integrity.dart';
 import 'package:holyquran/domain/models/pack_text.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/domain/models/search_form_kinds.dart';
 import 'package:holyquran/domain/models/search_hit.dart';
 import 'package:holyquran/domain/models/search_query.dart';
 import 'package:holyquran/domain/models/word_span.dart';
@@ -475,6 +476,37 @@ void main() {
       expect(find.byType(ModeChips), findsNothing);
       expect(find.text(_l10n.noSearchResults), findsNothing);
       expect(find.text(_l10n.searchHistoryTitle), findsNothing);
+    });
+
+    testWidgets('a pack whose only kind is the real one, emlaey, shows the '
+        'field and the word chip', (tester) async {
+      await pumpSearchApp(
+        tester,
+        fixture,
+        search: FakeSearchRepository(kinds: const [SearchFormKinds.emlaey]),
+      );
+
+      expect(find.byType(TextField), findsOneWidget);
+      final chips = tester.widgetList<ModeChips>(find.byType(ModeChips));
+      expect(chips.first.options, [_l10n.searchModeWord]);
+    });
+
+    testWidgets('when the pack cannot say its kinds, the screen is not blank: '
+        'it says nothing was found, announced', (tester) async {
+      final held = _HeldKinds();
+      await pumpSearchApp(tester, fixture, search: held);
+      held.kinds.complete(
+        const Failure(PackInconsistent('synthetic-text', 'broken')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(_l10n.searchTitle), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text(_l10n.noSearchResults), findsOneWidget);
+      expect(
+        _liveRegionAround(find.text(_l10n.noSearchResults)),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a search that fails says nothing was found, announced', (

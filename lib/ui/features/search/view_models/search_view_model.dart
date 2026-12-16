@@ -13,6 +13,7 @@ import 'package:holyquran/domain/models/go_to_error.dart';
 import 'package:holyquran/domain/models/go_to_target.dart';
 import 'package:holyquran/domain/models/pack_text.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/domain/models/search_form_kinds.dart';
 import 'package:holyquran/domain/models/search_hit.dart';
 import 'package:holyquran/domain/models/search_match.dart';
 import 'package:holyquran/domain/models/search_query.dart';
@@ -23,11 +24,11 @@ import 'package:holyquran/ui/features/search/view_models/search_card.dart';
 import 'package:holyquran/utils/result.dart';
 
 /// The form kinds the search chips stand for, in the chips' order (`SR-01`).
-/// A chip shows only when the pack provides its kind. These two names are an
-/// assumption: the real ones are decided with the pack's search forms (B0.2,
-/// B0.4), and this is the one place to change then.
+/// A chip shows only when the pack provides its kind. «كلمة» searches the
+/// base pack's imlaei forms (`SR-03`, D-216). No source gives a form for
+/// «بلا تشكيل» yet, so no pack provides [bare] and its chip stays hidden.
 abstract final class SearchKinds {
-  static const word = 'word';
+  static const word = SearchFormKinds.emlaey;
   static const bare = 'bare';
   static const all = [word, bare];
 }
@@ -80,6 +81,7 @@ final class SearchViewModel extends ChangeNotifier {
   bool _failed = false;
   bool _historyClearFailed = false;
   bool _loaded = false;
+  bool _kindsFailed = false;
   int _generation = 0;
   bool _disposed = false;
 
@@ -104,6 +106,7 @@ final class SearchViewModel extends ChangeNotifier {
       ],
       Failure() => const [],
     };
+    _kindsFailed = found is Failure;
     _loaded = true;
     _notify();
   }
@@ -118,6 +121,10 @@ final class SearchViewModel extends ChangeNotifier {
   /// Whether the pack has a search form kind this screen knows. Without one,
   /// nothing can be searched.
   bool get canSearch => _kinds.isNotEmpty;
+
+  /// Whether the pack could not say which form kinds it has, as distinct
+  /// from a pack that has none this screen knows.
+  bool get kindsFailed => _kindsFailed;
 
   /// Whether the last search failed: the engine could not answer.
   bool get failed => _failed;
