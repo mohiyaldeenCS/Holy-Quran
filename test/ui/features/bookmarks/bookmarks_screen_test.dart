@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart' hide IconButton;
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:holyquran/domain/models/bookmark.dart';
@@ -12,6 +13,7 @@ import 'package:holyquran/ui/core/l10n/arabic_digits.dart';
 import 'package:holyquran/ui/core/widgets/annotation_card.dart';
 import 'package:holyquran/ui/core/widgets/icon_button.dart';
 import 'package:holyquran/ui/core/widgets/level_switch.dart';
+import 'package:holyquran/ui/core/widgets/search_field.dart';
 import 'package:holyquran/ui/core/widgets/tag.dart';
 import 'package:holyquran/ui/core/widgets/undo_bar.dart';
 import 'package:holyquran/ui/features/bookmarks/views/bookmark_tags_sheet.dart';
@@ -332,6 +334,32 @@ void main() {
       (stored as Ok<Bookmark?>).value!.categoryId,
       BookmarksWorld.category('study'),
     );
+  });
+
+  testWidgets('its only text field is the named search field, not a region', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await pumpBookmarksApp(tester, world);
+
+    final fields = <SemanticsNode>[];
+    void collect(SemanticsNode node) {
+      if (node.getSemanticsData().flagsCollection.isTextField) {
+        fields.add(node);
+      }
+      node.visitChildren((child) {
+        collect(child);
+        return true;
+      });
+    }
+
+    collect(tester.binding.pipelineOwner.semanticsOwner!.rootSemanticsNode!);
+
+    expect(fields, hasLength(1));
+    expect(fields.single.getSemanticsData().label, _l10n.bookmarksSearchHint);
+    expect(fields.single.rect.size, tester.getSize(find.byType(SearchField)));
+    expect(fields.single.mergeAllDescendantsIntoThisNode, isFalse);
+    handle.dispose();
   });
 
   testWidgets('a card tag says it changes the category and tags', (
