@@ -30,9 +30,9 @@ const double _actionsOrder = 3;
 /// `Tag`s are added.
 ///
 /// The card needs the base pack for the ayah and the surah's name. Without
-/// them ([surahName], [ayahText], [onContext] or [onOpen] null) it shows the
-/// surah and ayah numbers, which are the user's own address, where the name
-/// would be, and no ayah. Whatever else has no data is left out: no [note] on
+/// them ([surahName], [ayahText], [onContext] or [onOpen] null) it keeps the
+/// card's frame and shows the surah and ayah numbers, which are the user's
+/// own address, where the name would be, and no ayah. Whatever else has no data is left out: no [note] on
 /// a bookmark, no [tags] on an ayah that has none, no [onEdit] on a bookmark.
 class AnnotationCard extends StatelessWidget {
   const AnnotationCard({
@@ -142,52 +142,58 @@ class AnnotationCard extends StatelessWidget {
     return Semantics(
       container: true,
       explicitChildNodes: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.space1,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  container: true,
-                  sortKey: const OrdinalSortKey(_referenceOrder),
-                  child: Text(
-                    ayah,
-                    style: SearchResult.referenceStyle.copyWith(
-                      color: context.colors.primary,
+      // The frame stays when the ayah cannot be shown: only its fields are
+      // hidden, not the card (D-250, 2).
+      child: Container(
+        decoration: SearchResult.frame(context.colors),
+        padding: SearchResult.framePadding(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.space1,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    container: true,
+                    sortKey: const OrdinalSortKey(_referenceOrder),
+                    child: Text(
+                      ayah,
+                      style: SearchResult.referenceStyle.copyWith(
+                        color: context.colors.primary,
+                      ),
                     ),
                   ),
                 ),
-              ),
+                Semantics(
+                  container: true,
+                  sortKey: const OrdinalSortKey(_actionsOrder),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: SearchResult.actionsGap,
+                    children: buttons,
+                  ),
+                ),
+              ],
+            ),
+            if (note != null)
               Semantics(
                 container: true,
-                sortKey: const OrdinalSortKey(_actionsOrder),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: SearchResult.actionsGap,
-                  children: buttons,
+                sortKey: const OrdinalSortKey(_noteOrder),
+                child: _Note(note),
+              ),
+            if (tags.isNotEmpty)
+              Semantics(
+                container: true,
+                sortKey: const OrdinalSortKey(_tagsOrder),
+                child: Wrap(
+                  spacing: AppSpacing.space2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: tags,
                 ),
               ),
-            ],
-          ),
-          if (note != null)
-            Semantics(
-              container: true,
-              sortKey: const OrdinalSortKey(_noteOrder),
-              child: _Note(note),
-            ),
-          if (tags.isNotEmpty)
-            Semantics(
-              container: true,
-              sortKey: const OrdinalSortKey(_tagsOrder),
-              child: Wrap(
-                spacing: AppSpacing.space2,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: tags,
-              ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -66,6 +66,12 @@ abstract final class ReaderScreenMetrics {
   /// الهامش»).
   static const double ribbonOutset = ReaderMetrics.textInset;
 
+  /// Between the bookmark ribbon and the note mark when an ayah has both,
+  /// the mark standing under the ribbon in the same margin (D-250, 4): `space-1`,
+  /// the token the board's own `gap: 4px` in `.qk-result` and its kin is. The
+  /// Mushaf board draws no note mark.
+  static const double noteMarkGap = AppSpacing.space1;
+
   /// Where the ayah toolbar floats over the text: `space-3` from the edges of
   /// the reading area. The boards draw no toolbar (PRD §7.6 names it
   /// described, not drawn), so this is a reading from the tokens.
