@@ -6,7 +6,8 @@ import 'package:holyquran/utils/result.dart';
 
 /// An in-memory [AppSettingsRepository] for view and widget tests. Starts
 /// from the given values and notifies on every set, after [writeDelay] when
-/// it is given, as the stored settings do once the write is done.
+/// it is given, as the stored settings do once the write is done. With
+/// [failWrites], every set fails and changes nothing, as a broken store does.
 final class FakeAppSettingsRepository extends AppSettingsRepository {
   FakeAppSettingsRepository({
     this.themePreference = const ThemePreference(),
@@ -18,9 +19,11 @@ final class FakeAppSettingsRepository extends AppSettingsRepository {
     this.surahTextScale = AppSettingsRepository.surahTextScaleDefault,
     this.readerMode = ReaderMode.surah,
     this.writeDelay,
+    this.failWrites = false,
   });
 
   final Duration? writeDelay;
+  final bool failWrites;
 
   @override
   ThemePreference themePreference;
@@ -74,6 +77,7 @@ final class FakeAppSettingsRepository extends AppSettingsRepository {
 
   Future<Result<void>> _set(void Function() change) async {
     if (writeDelay case final delay?) await Future<void>.delayed(delay);
+    if (failWrites) return Failure(Exception('write failed'));
     change();
     notifyListeners();
     return const Ok(null);
