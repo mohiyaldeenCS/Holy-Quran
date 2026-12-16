@@ -148,8 +148,8 @@ void main() {
 
   group('with no pages pack, the prompt of the page reader at the ayah', () {
     Future<void> decline(WidgetTester tester) async {
-      expect(find.text(_l10n.resourceCancel), findsOneWidget);
-      await tester.tap(find.text(_l10n.resourceCancel));
+      expect(find.text(_l10n.displayModeSurah), findsOneWidget);
+      await tester.tap(find.text(_l10n.displayModeSurah));
       await tester.pumpAndSettle();
     }
 
