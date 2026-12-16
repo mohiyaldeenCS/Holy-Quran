@@ -5,6 +5,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/domain/models/pack_failure.dart';
+import 'package:holyquran/domain/models/pack_text.dart';
 import 'package:holyquran/domain/models/pages_failure.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/ui/core/metrics/reader_screen_metrics.dart';
@@ -12,11 +13,13 @@ import 'package:holyquran/ui/core/reader/page_mark.dart';
 import 'package:holyquran/ui/core/shell_chrome.dart';
 import 'package:holyquran/ui/core/widgets/ayah_toolbar.dart';
 import 'package:holyquran/ui/core/widgets/icon_paths.g.dart';
+import 'package:holyquran/ui/core/widgets/mini_player.dart';
 import 'package:holyquran/ui/core/widgets/position_bar.dart';
 import 'package:holyquran/ui/core/widgets/reader_player_bar.dart';
 import 'package:holyquran/ui/core/widgets/tab_bar.dart' as shell;
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_reader_stage.dart';
+import 'package:holyquran/ui/features/mushaf/views/text_scale_fit.dart';
 import 'package:holyquran/utils/result.dart';
 import 'package:provider/provider.dart';
 
@@ -31,7 +34,8 @@ final _l10n = lookupAppLocalizations(const Locale('ar'));
 
 // In a short window (D-295), one under `pageShortHeight` below the status
 // bar, the page reader holds the shell's tab bar hidden while it shows a
-// page, and the player bar stands in the foot band instead of under it, so
+// page (the mini player stays unless the reader draws the controls itself),
+// and the player bar stands in the foot band instead of under it, so
 // that the page box keeps at least half of the column under the header
 // (D-293) in landscape too, with the shell, while a recitation plays.
 void main() {
@@ -54,8 +58,14 @@ void main() {
     await root.delete(recursive: true);
   });
 
-  Future<void> play(WidgetTester tester) async {
-    player.reach(recitationPlan(), ayahSegment(1, 1));
+  // [wholeSurah] is a plan of whole surahs: no ayah is heard, so the reader
+  // has no surah name for its player bar and draws none.
+  Future<void> play(WidgetTester tester, {bool wholeSurah = false}) async {
+    if (wholeSurah) {
+      player.reach(recitationPlan(boundaries: false), surahSegment(1));
+    } else {
+      player.reach(recitationPlan(), ayahSegment(1, 1));
+    }
     await tester.pumpAndSettle();
   }
 
@@ -68,6 +78,8 @@ void main() {
     double scale = 1,
     bool inShell = true,
     bool playing = false,
+    bool wholeSurah = false,
+    bool mini = false,
     FakeMushafPageRepository? fake,
     EdgeInsets padding = EdgeInsets.zero,
   }) async {
@@ -108,6 +120,15 @@ void main() {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(child: reader),
+                      // As the shell draws it above the tab bar while the
+                      // chrome shows it.
+                      if (mini && chrome.miniPlayerVisible)
+                        MiniPlayer(
+                          surah: PackText.fromPack(l10n.sampleSurahName),
+                          ayah: 1,
+                          speed: l10n.gallerySpeed,
+                          playing: true,
+                        ),
                       if (chrome.tabBarVisible)
                         shell.TabBar(
                           items: [
@@ -144,7 +165,7 @@ void main() {
       ),
     );
     await loaded(tester, model);
-    if (playing) await play(tester);
+    if (playing || wholeSurah) await play(tester, wholeSurah: wholeSurah);
   }
 
   Finder deck() => find.byKey(const ValueKey('deck'));
@@ -220,7 +241,7 @@ void main() {
               expect(tester.takeException(), isNull);
               if (inShell) {
                 expect(chrome.tabBarVisible, isFalse);
-                expect(chrome.miniPlayerVisible, isFalse);
+                expect(chrome.miniPlayerVisible, equals(!playing));
                 expect(tabBar(), findsNothing);
               }
               final stage = tester.getRect(find.byType(PageReaderStage));
@@ -255,6 +276,69 @@ void main() {
         }
       }
     }
+
+    // A recitation the reader draws no player bar for leaves the shell's mini
+    // player in place: the tab bar alone is held hidden (D-295).
+    for (final size in const [Size(640, 360), Size(844, 390)]) {
+      for (final scale in [1.0, 2.0]) {
+        testWidgets('at ${size.width.toInt()}x${size.height.toInt()}, text '
+            'scale ${scale.toInt()}, a recitation with no player bar of the '
+            'reader\'s: the mini player shows, the tab bar does not, nothing '
+            'overflows', (tester) async {
+          await open(tester, size, scale: scale, wholeSurah: true, mini: true);
+
+          expect(model.hasPlayerBar, isFalse);
+          expect(tester.takeException(), isNull);
+          expect(chrome.tabBarVisible, isFalse);
+          expect(tabBar(), findsNothing);
+          expect(chrome.miniPlayerVisible, isTrue);
+          expect(find.byType(MiniPlayer), findsOneWidget);
+          expect(bar(), findsNothing);
+          // The header and the mini player leave the page what they leave:
+          // the box may be empty, as in any window this low, and nothing
+          // raises.
+          expect(tester.getSize(deck()).height, greaterThanOrEqualTo(0));
+        });
+      }
+    }
+
+    testWidgets('a recitation the reader draws a player bar for hides the '
+        'mini player and the tab bar, and a recitation that goes back to '
+        'having none gives the mini player back', (tester) async {
+      await open(tester, const Size(844, 390), playing: true, mini: true);
+      expect(model.hasPlayerBar, isTrue);
+      expect(chrome.tabBarVisible, isFalse);
+      expect(chrome.miniPlayerVisible, isFalse);
+      expect(find.byType(MiniPlayer), findsNothing);
+
+      player.reach(recitationPlan(boundaries: false), surahSegment(1));
+      await tester.pumpAndSettle();
+
+      expect(model.hasPlayerBar, isFalse);
+      expect(chrome.tabBarVisible, isFalse);
+      expect(chrome.miniPlayerVisible, isTrue);
+      expect(find.byType(MiniPlayer), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('distraction-free hides the mini player of a recitation the '
+        'reader draws no bar for, and showing the interface gives it back', (
+      tester,
+    ) async {
+      await open(tester, const Size(844, 390), wholeSurah: true, mini: true);
+      expect(chrome.miniPlayerVisible, isTrue);
+
+      model.setDistractionFree(true);
+      await tester.pumpAndSettle();
+      expect(chrome.tabBarVisible, isFalse);
+      expect(chrome.miniPlayerVisible, isFalse);
+
+      model.setDistractionFree(false);
+      await tester.pumpAndSettle();
+      expect(chrome.tabBarVisible, isFalse);
+      expect(chrome.miniPlayerVisible, isTrue);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('a status bar over the window counts against it: under a 24 '
         'inset, 561 is short and 562 is not', (tester) async {
@@ -376,7 +460,7 @@ void main() {
 
       expect(bar(), findsNothing);
       expect(shown(mark()), isTrue);
-      expect(chrome.miniPlayerVisible, isFalse);
+      expect(chrome.miniPlayerVisible, isTrue);
       expect(tester.getRect(foot()).height, greaterThanOrEqualTo(plainBand));
       expect(
         tester.getRect(deck()).height,
@@ -389,11 +473,12 @@ void main() {
   group('the shell\'s tab bar and mini player', () {
     const landscape = Size(844, 390);
 
-    testWidgets('are held hidden while the reader shows a page in a short '
-        'window, and given back when it is disposed', (tester) async {
+    testWidgets('the tab bar is held hidden while the reader shows a page in a '
+        'short window, the mini player is not held, and the tab bar is given '
+        'back when it is disposed', (tester) async {
       await open(tester, landscape);
       expect(chrome.tabBarVisible, isFalse);
-      expect(chrome.miniPlayerVisible, isFalse);
+      expect(chrome.miniPlayerVisible, isTrue);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
@@ -414,7 +499,7 @@ void main() {
       touch.router.pop();
       await tester.pumpAndSettle();
       expect(chrome.tabBarVisible, isFalse);
-      expect(chrome.miniPlayerVisible, isFalse);
+      expect(chrome.miniPlayerVisible, isTrue);
     });
 
     testWidgets('are given back when the tab is left, and held again when '
@@ -625,6 +710,74 @@ void main() {
       }
       expect(tester.takeException(), isNull);
     });
+
+    for (final size in const [Size(360, 640), Size(844, 390)]) {
+      testWidgets('at ${size.width.toInt()}x${size.height.toInt()}, scale 3, '
+          'a player bar that appears is held to half in every frame, the '
+          'first one included', (tester) async {
+        await open(tester, size, scale: 3);
+        void keepsHalf(String reason) {
+          final stage = tester.getSize(find.byType(PageReaderStage)).height;
+          expect(
+            tester.getSize(deck()).height,
+            greaterThanOrEqualTo(stage / 2 - 0.5),
+            reason: reason,
+          );
+        }
+
+        keepsHalf('before the recitation');
+        player.reach(recitationPlan(), ayahSegment(1, 1));
+        for (var frame = 0; frame < 40; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          keepsHalf('frame $frame');
+        }
+        expect(bar(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    for (final scale in [2.0, 3.0]) {
+      for (final playing in [false, true]) {
+        testWidgets(
+          'at 360x300, scale ${scale.toInt()}, ${playing ? 'with' : 'without'} '
+          'a recitation: the band\'s and the bar\'s text scale never go '
+          'below 1',
+          (tester) async {
+            await open(
+              tester,
+              const Size(360, 300),
+              scale: scale,
+              playing: playing,
+            );
+
+            expect(scaleOf(tester, foot()), greaterThanOrEqualTo(1));
+            if (playing) {
+              expect(scaleOf(tester, bar()), greaterThanOrEqualTo(1));
+            }
+            expect(tester.takeException(), isNull);
+          },
+        );
+      }
+    }
+
+    for (final playing in [false, true]) {
+      testWidgets('at 360x300, scale 1, ${playing ? 'with' : 'without'} a '
+          'recitation: the band\'s whole content is laid out within its box, '
+          'nothing is clipped', (tester) async {
+        await open(tester, const Size(360, 300), playing: playing);
+
+        final fit = tester.getRect(find.byType(TextScaleFit).last);
+        final band = tester.getRect(foot());
+        expect(band.top, greaterThanOrEqualTo(fit.top - 0.01));
+        expect(band.bottom, lessThanOrEqualTo(fit.bottom + 0.01));
+        if (playing) {
+          final rect = tester.getRect(bar());
+          expect(rect.top, greaterThanOrEqualTo(fit.top - 0.01));
+          expect(rect.bottom, lessThanOrEqualTo(fit.bottom + 0.01));
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('the band\'s scale grows back after playback stops', (
       tester,

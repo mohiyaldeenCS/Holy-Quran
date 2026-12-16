@@ -132,6 +132,24 @@ void main() {
       expect(positions.saved, [_at(2, 10)]);
     });
 
+    test('saves its opening place once: a pack that is updated before the '
+        'user turns the page does not save it again', () async {
+      await openAsked(5);
+      expect(positions.saved, [_at(2, 10)]);
+      // The repository would not write the same ayah twice; forgetting it
+      // makes a second save of the opening place show.
+      positions.last = null;
+
+      pages.layoutResult = Ok(fakeLayout(digest: 'b'));
+      pages.changed();
+      await _settle();
+      await _settle();
+
+      expect(model.status, PageReaderStatus.ready);
+      expect(model.page, 5);
+      expect(positions.saved, [_at(2, 10)]);
+    });
+
     test(
       'saves the ayah the user asked to go to, not its page\'s first',
       () async {
