@@ -5,6 +5,7 @@ import 'package:holyquran/domain/models/category.dart';
 import 'package:holyquran/domain/models/pack_text.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
+import 'package:holyquran/ui/core/theme/tokens.g.dart';
 import 'package:holyquran/ui/core/widgets/annotation_card.dart';
 import 'package:holyquran/ui/core/widgets/category_tag.dart';
 import 'package:holyquran/ui/core/widgets/icon_button.dart';
@@ -128,6 +129,27 @@ void main() {
     await _pump(tester, _card(surahName: null, ayahText: null));
     expect(find.byType(SearchResult), findsNothing);
     expect(find.text(_l10n.surahTitleAyahReference('٢', '٥')), findsOneWidget);
+  });
+
+  testWidgets('without the pack it keeps the frame of a result (D-250, 2)', (
+    tester,
+  ) async {
+    await _pump(tester, _card(surahName: null, ayahText: null));
+    final frame = find.byWidgetPredicate(
+      (w) =>
+          w is Container &&
+          w.decoration is BoxDecoration &&
+          (w.decoration! as BoxDecoration).borderRadius == SearchResult.radius,
+    );
+    expect(frame, findsOneWidget);
+    final box = tester.widget<Container>(frame);
+    final colors = Theme.of(tester.element(frame)).extension<AppColors>()!;
+    final decoration = box.decoration! as BoxDecoration;
+    expect(decoration.color, colors.surface);
+    expect(decoration.border, Border.all(color: colors.line));
+    expect(box.padding, SearchResult.framePadding());
+    // The card is as wide as the list's, 1 px border included.
+    expect(tester.getSize(frame).width, 340);
   });
 
   testWidgets('leaves out what has no data', (tester) async {
