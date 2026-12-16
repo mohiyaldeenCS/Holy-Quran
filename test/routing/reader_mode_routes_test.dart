@@ -100,7 +100,8 @@ void main() {
       expect(find.byType(PageReaderScreen), findsOneWidget);
     });
 
-    testWidgets('opens the first page in page mode with no position saved', (
+    testWidgets('opens the first page in page mode with no position saved, '
+        'in place: no one asked for that page, so it is not a link to it', (
       tester,
     ) async {
       final router = await _start(tester, mode: ReaderMode.page);
@@ -108,7 +109,9 @@ void main() {
       router.go(Routes.mushaf);
       await tester.pumpAndSettle();
 
-      expect(router.state.uri.path, Routes.mushafPage(1));
+      expect(router.state.uri.path, Routes.mushaf);
+      expect(find.byType(PageReaderScreen), findsOneWidget);
+      expect(find.byType(MushafScreen), findsNothing);
     });
 
     testWidgets('opens the surah reader in page mode when asked to', (
