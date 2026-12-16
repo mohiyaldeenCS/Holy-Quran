@@ -2417,6 +2417,89 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'نسخة تجريبية غير معتمدة'**
   String get unapprovedTestCopy;
+
+  /// Worded by the lead under D-286 (NF-21, D-243 (4)). The title of the sheet offered once on the next start after the app stopped, to send the local crash record.
+  ///
+  /// In ar, this message translates to:
+  /// **'توقّف التطبيق في المرة السابقة'**
+  String get crashOfferTitle;
+
+  /// Worded by the lead under D-286 (NF-21, D-243 (4)). What the crash offer sheet says the record holds and that the user sees the mail before sending it.
+  ///
+  /// In ar, this message translates to:
+  /// **'حُفظ على جهازك تقرير عن العطل فيه نوع الخطأ وموضعه ووقته وإصدار التطبيق والنظام، بلا ملاحظاتك ولا قراءتك. يمكنك إرساله بالبريد لنصلحه، وتراه قبل أن ترسله.'**
+  String get crashOfferBody;
+
+  /// Worded by the lead under D-286 (NF-21). The crash offer sheet's action that opens the user's mail app with the prepared message; the records are deleted after it opens.
+  ///
+  /// In ar, this message translates to:
+  /// **'أرسل التقرير'**
+  String get crashOfferSend;
+
+  /// Worded by the lead under D-286 (NF-21). The crash offer sheet's action that deletes the crash record without sending it.
+  ///
+  /// In ar, this message translates to:
+  /// **'احذفه'**
+  String get crashOfferDecline;
+
+  /// Worded by the lead under D-286 (NF-21). The subject of the prepared mail that carries the crash record, as reportError is the subject of an error report.
+  ///
+  /// In ar, this message translates to:
+  /// **'تقرير عطل في التطبيق'**
+  String get crashReportSubject;
+
+  /// Lead, D-283 (SH-01, D-243 (6)). The label of the copy sheet's Stepper: how many consecutive ayat, from the selected one, are copied.
+  ///
+  /// In ar, this message translates to:
+  /// **'عدد الآيات'**
+  String get copyRangeCount;
+
+  /// Lead, D-283 (SH-01, D-243 (6)). The title of the copy sheet when more than one ayah is copied; copySheetTitle stays for one.
+  ///
+  /// In ar, this message translates to:
+  /// **'نسخ الآيات'**
+  String get copySheetTitleRange;
+
+  /// Lead, D-283 (SH-01, D-243 (6)). Spoken to a screen reader after the copy sheet puts several ayat on the clipboard; shown nowhere; copyConfirmed stays for one.
+  ///
+  /// In ar, this message translates to:
+  /// **'نُسخت الآيات'**
+  String get copyConfirmedRange;
+
+  /// Lead, D-283 (SH-01, D-243 (6)). Placed after each ayah of a copied range, from the space before it; ayat are joined by one space. number is the ayah number already written in Arabic-Indic digits.
+  ///
+  /// In ar, this message translates to:
+  /// **' ({number})'**
+  String copyRangeAyahNumber(String number);
+
+  /// Lead, D-283 (SH-01, D-243 (6)). The copied text of several ayat, the ayat alone. ayat is the ayat from the pack, each whole and followed by its copyRangeAyahNumber, joined by one space. The brackets are those of copyFormatFull.
+  ///
+  /// In ar, this message translates to:
+  /// **'﴿{ayat}﴾'**
+  String copyFormatRangeAyahOnly(String ayat);
+
+  /// Lead, D-283 (SH-01, D-243 (6)). The copied text of several ayat with the surah's name. ayat as in copyFormatRangeAyahOnly; surah is the surah's name from the pack, unchanged.
+  ///
+  /// In ar, this message translates to:
+  /// **'﴿{ayat}﴾ [{surah}]'**
+  String copyFormatRangeWithSurah(String ayat, String surah);
+
+  /// Lead, D-283 (SH-01, D-243 (6)). The copied text of several ayat with the surah's name and the numbers of the first and last ayah, already written in Arabic-Indic digits. ayat as in copyFormatRangeAyahOnly.
+  ///
+  /// In ar, this message translates to:
+  /// **'﴿{ayat}﴾ [{surah}: {first}-{last}]'**
+  String copyFormatRangeFull(
+    String ayat,
+    String surah,
+    String first,
+    String last,
+  );
+
+  /// Lead, D-283 (SH-01, D-243 (6)). The copy sheet's preview of the range in the full form: the reference that follows the quoted ayat, from the space after the closing bracket, as copyFormatRangeFull ends; SurahName draws it (D-130). first and last are already written in Arabic-Indic digits.
+  ///
+  /// In ar, this message translates to:
+  /// **' [{surah}: {first}-{last}]'**
+  String copyReferenceRange(String surah, String first, String last);
 }
 
 class _AppLocalizationsDelegate

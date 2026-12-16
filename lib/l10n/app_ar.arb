@@ -1962,5 +1962,100 @@
   "unapprovedTestCopy": "نسخة تجريبية غير معتمدة",
   "@unapprovedTestCopy": {
     "description": "D-164. Wording approved by the owner (D-162 (4)). The title of the strip shown on every screen of the unapproved test copy; also the final line of copied text there (D-162 (14))."
+  },
+  "crashOfferTitle": "توقّف التطبيق في المرة السابقة",
+  "@crashOfferTitle": {
+    "description": "Worded by the lead under D-286 (NF-21, D-243 (4)). The title of the sheet offered once on the next start after the app stopped, to send the local crash record."
+  },
+  "crashOfferBody": "حُفظ على جهازك تقرير عن العطل فيه نوع الخطأ وموضعه ووقته وإصدار التطبيق والنظام، بلا ملاحظاتك ولا قراءتك. يمكنك إرساله بالبريد لنصلحه، وتراه قبل أن ترسله.",
+  "@crashOfferBody": {
+    "description": "Worded by the lead under D-286 (NF-21, D-243 (4)). What the crash offer sheet says the record holds and that the user sees the mail before sending it."
+  },
+  "crashOfferSend": "أرسل التقرير",
+  "@crashOfferSend": {
+    "description": "Worded by the lead under D-286 (NF-21). The crash offer sheet's action that opens the user's mail app with the prepared message; the records are deleted after it opens."
+  },
+  "crashOfferDecline": "احذفه",
+  "@crashOfferDecline": {
+    "description": "Worded by the lead under D-286 (NF-21). The crash offer sheet's action that deletes the crash record without sending it."
+  },
+  "crashReportSubject": "تقرير عطل في التطبيق",
+  "@crashReportSubject": {
+    "description": "Worded by the lead under D-286 (NF-21). The subject of the prepared mail that carries the crash record, as reportError is the subject of an error report."
+  },
+  "copyRangeCount": "عدد الآيات",
+  "@copyRangeCount": {
+    "description": "Lead, D-283 (SH-01, D-243 (6)). The label of the copy sheet's Stepper: how many consecutive ayat, from the selected one, are copied."
+  },
+  "copySheetTitleRange": "نسخ الآيات",
+  "@copySheetTitleRange": {
+    "description": "Lead, D-283 (SH-01, D-243 (6)). The title of the copy sheet when more than one ayah is copied; copySheetTitle stays for one."
+  },
+  "copyConfirmedRange": "نُسخت الآيات",
+  "@copyConfirmedRange": {
+    "description": "Lead, D-283 (SH-01, D-243 (6)). Spoken to a screen reader after the copy sheet puts several ayat on the clipboard; shown nowhere; copyConfirmed stays for one."
+  },
+  "copyRangeAyahNumber": " ({number})",
+  "@copyRangeAyahNumber": {
+    "description": "Lead, D-283 (SH-01, D-243 (6)). Placed after each ayah of a copied range, from the space before it; ayat are joined by one space. number is the ayah number already written in Arabic-Indic digits.",
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "copyFormatRangeAyahOnly": "﴿{ayat}﴾",
+  "@copyFormatRangeAyahOnly": {
+    "description": "Lead, D-283 (SH-01, D-243 (6)). The copied text of several ayat, the ayat alone. ayat is the ayat from the pack, each whole and followed by its copyRangeAyahNumber, joined by one space. The brackets are those of copyFormatFull.",
+    "placeholders": {
+      "ayat": {
+        "type": "String"
+      }
+    }
+  },
+  "copyFormatRangeWithSurah": "﴿{ayat}﴾ [{surah}]",
+  "@copyFormatRangeWithSurah": {
+    "description": "Lead, D-283 (SH-01, D-243 (6)). The copied text of several ayat with the surah's name. ayat as in copyFormatRangeAyahOnly; surah is the surah's name from the pack, unchanged.",
+    "placeholders": {
+      "ayat": {
+        "type": "String"
+      },
+      "surah": {
+        "type": "String"
+      }
+    }
+  },
+  "copyFormatRangeFull": "﴿{ayat}﴾ [{surah}: {first}-{last}]",
+  "@copyFormatRangeFull": {
+    "description": "Lead, D-283 (SH-01, D-243 (6)). The copied text of several ayat with the surah's name and the numbers of the first and last ayah, already written in Arabic-Indic digits. ayat as in copyFormatRangeAyahOnly.",
+    "placeholders": {
+      "ayat": {
+        "type": "String"
+      },
+      "surah": {
+        "type": "String"
+      },
+      "first": {
+        "type": "String"
+      },
+      "last": {
+        "type": "String"
+      }
+    }
+  },
+  "copyReferenceRange": " [{surah}: {first}-{last}]",
+  "@copyReferenceRange": {
+    "description": "Lead, D-283 (SH-01, D-243 (6)). The copy sheet's preview of the range in the full form: the reference that follows the quoted ayat, from the space after the closing bracket, as copyFormatRangeFull ends; SurahName draws it (D-130). first and last are already written in Arabic-Indic digits.",
+    "placeholders": {
+      "surah": {
+        "type": "String"
+      },
+      "first": {
+        "type": "String"
+      },
+      "last": {
+        "type": "String"
+      }
+    }
   }
 }

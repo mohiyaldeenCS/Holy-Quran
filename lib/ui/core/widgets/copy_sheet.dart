@@ -9,10 +9,14 @@ import 'package:holyquran/ui/core/theme/tokens.g.dart';
 import 'package:holyquran/ui/core/widgets/button.dart';
 import 'package:holyquran/ui/core/widgets/quran_text.dart';
 import 'package:holyquran/ui/core/widgets/radio_row.dart';
+import 'package:holyquran/ui/core/widgets/stepper.dart';
 import 'package:holyquran/ui/core/widgets/surah_name.dart';
 
 /// The copy sheet (Share.dc.html): a handle, «نسخ الآية», the copy forms as
 /// a radio group, a preview of what the selected form copies, and «انسخ».
+/// With more than one ayah in reach it also has a `Stepper` for how many
+/// consecutive ayat are copied (D-243 (6)), placed as `RangeSheet` places its
+/// own, and, above 1, is titled «نسخ الآيات».
 ///
 /// [forms] are the forms offered, in order.
 /// The preview shows [ayah], read from the pack, quoted, followed by the
@@ -20,6 +24,11 @@ import 'package:holyquran/ui/core/widgets/surah_name.dart';
 /// form has one; it is hidden while [ayah] is null. What is copied is read
 /// from the pack again when [onCopy] runs, never from the preview (SH-05).
 /// Disabled while [onCopy] is null.
+///
+/// The stepper is shown when [onCountChanged] is given and [maxCount] is above
+/// 1, with [count] ayat chosen. The preview of a [count] above 1 is [ayat],
+/// consecutive from the ayah numbered [firstAyah], in place of [ayah]; the
+/// reference of the full form then names the first and the last.
 class CopySheet extends StatelessWidget {
   const CopySheet({
     required this.forms,
@@ -29,8 +38,15 @@ class CopySheet extends StatelessWidget {
     this.ayah,
     this.surahName,
     this.ayahNumber,
+    this.count = 1,
+    this.maxCount = 1,
+    this.onCountChanged,
+    this.ayat,
+    this.firstAyah,
     super.key,
-  }) : assert(ayahNumber == null || surahName != null);
+  }) : assert(ayahNumber == null || surahName != null),
+       assert(ayat == null || (ayah == null && firstAyah != null)),
+       assert(1 <= count && count <= maxCount || maxCount == 1);
 
   final List<CopyForm> forms;
   final CopyForm selected;
@@ -39,6 +55,11 @@ class CopySheet extends StatelessWidget {
   final PackText? ayah;
   final PackText? surahName;
   final int? ayahNumber;
+  final int count;
+  final int maxCount;
+  final ValueChanged<int>? onCountChanged;
+  final List<PackText>? ayat;
+  final int? firstAyah;
 
   @override
   Widget build(BuildContext context) {
@@ -46,14 +67,17 @@ class CopySheet extends StatelessWidget {
     final colors = context.colors;
     final l10n = AppLocalizations.of(context);
     final ayah = this.ayah;
+    final ayat = this.ayat;
+    final onCountChanged = this.onCountChanged;
+    final title = count > 1 ? l10n.copySheetTitleRange : l10n.copySheetTitle;
     return CopySheetFrame(
       children: [
-        CopySheetTitle(l10n.copySheetTitle),
+        CopySheetTitle(title),
         Semantics(
           container: true,
           explicitChildNodes: true,
           role: SemanticsRole.radioGroup,
-          label: l10n.copySheetTitle,
+          label: title,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -71,7 +95,21 @@ class CopySheet extends StatelessWidget {
             ],
           ),
         ),
-        if (ayah != null)
+        if (onCountChanged != null && maxCount > 1)
+          Stepper(
+            label: l10n.copyRangeCount,
+            value: count,
+            max: maxCount,
+            onChanged: onCountChanged,
+          ),
+        if (ayat != null)
+          _RangePreview(
+            ayat: ayat,
+            firstAyah: firstAyah!,
+            surahName: surahName,
+            numbered: selected == CopyForm.withSurahAndNumber,
+          )
+        else if (ayah != null)
           _Preview(ayah: ayah, surahName: surahName, ayahNumber: ayahNumber),
         CopySheetFrame.action(
           Button(label: l10n.copyAction, onPressed: onCopy),
@@ -98,6 +136,77 @@ class _Preview extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final surahName = this.surahName;
+    return _PreviewBox(
+      child: QuranText.quoted(
+        ayah,
+        after: surahName == null
+            ? null
+            : SurahName.span(
+                surahName,
+                format: ayahNumber == null
+                    ? SurahNameFormat.copyReferenceSurah
+                    : SurahNameFormat.copyReference,
+                ayah: ayahNumber,
+                style: _referenceStyle.copyWith(color: colors.inkMuted),
+                l10n: AppLocalizations.of(context),
+              ),
+      ),
+    );
+  }
+}
+
+/// What the selected form copies of several ayat: each with its number
+/// between the format's brackets, and the reference after them, which names
+/// the first and the last ayah in the full form.
+class _RangePreview extends StatelessWidget {
+  const _RangePreview({
+    required this.ayat,
+    required this.firstAyah,
+    required this.surahName,
+    required this.numbered,
+  });
+
+  final List<PackText> ayat;
+  final int firstAyah;
+  final PackText? surahName;
+  final bool numbered;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final surahName = this.surahName;
+    final referenceStyle = _referenceStyle.copyWith(color: colors.inkMuted);
+    return _PreviewBox(
+      child: QuranText.quotedRange(
+        ayat,
+        firstAyah: firstAyah,
+        numberStyle: referenceStyle,
+        after: surahName == null
+            ? null
+            : SurahName.span(
+                surahName,
+                format: numbered
+                    ? SurahNameFormat.copyReferenceRange
+                    : SurahNameFormat.copyReferenceSurah,
+                ayah: numbered ? firstAyah : null,
+                lastAyah: numbered ? firstAyah + ayat.length - 1 : null,
+                style: referenceStyle,
+                l10n: AppLocalizations.of(context),
+              ),
+      ),
+    );
+  }
+}
+
+/// The frame of a preview: `ground` with a `line` border and rounded corners.
+class _PreviewBox extends StatelessWidget {
+  const _PreviewBox({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
     return Padding(
       padding: const EdgeInsets.only(top: _previewGap),
       child: DecoratedBox(
@@ -106,23 +215,7 @@ class _Preview extends StatelessWidget {
           border: Border.all(color: colors.line),
           borderRadius: BorderRadius.circular(AppRadius.radiusButton),
         ),
-        child: Padding(
-          padding: _previewPadding,
-          child: QuranText.quoted(
-            ayah,
-            after: surahName == null
-                ? null
-                : SurahName.span(
-                    surahName,
-                    format: ayahNumber == null
-                        ? SurahNameFormat.copyReferenceSurah
-                        : SurahNameFormat.copyReference,
-                    ayah: ayahNumber,
-                    style: _referenceStyle.copyWith(color: colors.inkMuted),
-                    l10n: AppLocalizations.of(context),
-                  ),
-          ),
-        ),
+        child: Padding(padding: _previewPadding, child: child),
       ),
     );
   }

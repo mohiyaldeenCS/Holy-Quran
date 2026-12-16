@@ -26,6 +26,10 @@ enum SurahNameFormat {
   /// The reference that ends the copy format with the surah's name alone,
   /// from the space after the closing bracket (`copyReferenceSurah`).
   copyReferenceSurah,
+
+  /// The reference that ends the copy format of several ayat, from the space
+  /// after the closing bracket (`copyReferenceRange`).
+  copyReferenceRange,
 }
 
 /// The only widget that draws or speaks a surah name read from a pack
@@ -40,13 +44,18 @@ final class SurahName extends StatelessWidget {
     required this.style,
     this.format = SurahNameFormat.name,
     this.ayah,
+    this.lastAyah,
     this.textAlign = TextAlign.start,
     super.key,
   }) : assert(
          (ayah != null) ==
              (format == SurahNameFormat.withAyah ||
                  format == SurahNameFormat.titledWithAyah ||
-                 format == SurahNameFormat.copyReference),
+                 format == SurahNameFormat.copyReference ||
+                 format == SurahNameFormat.copyReferenceRange),
+       ),
+       assert(
+         (lastAyah != null) == (format == SurahNameFormat.copyReferenceRange),
        );
 
   /// [name] in [format] as a span set inline in another paragraph, as the
@@ -59,15 +68,20 @@ final class SurahName extends StatelessWidget {
     required TextStyle style,
     required AppLocalizations l10n,
     int? ayah,
+    int? lastAyah,
   }) {
     assert(
       (ayah != null) ==
           (format == SurahNameFormat.withAyah ||
               format == SurahNameFormat.titledWithAyah ||
-              format == SurahNameFormat.copyReference),
+              format == SurahNameFormat.copyReference ||
+              format == SurahNameFormat.copyReferenceRange),
+    );
+    assert(
+      (lastAyah != null) == (format == SurahNameFormat.copyReferenceRange),
     );
     assert(!style.inherit, 'The span would take the paragraph style.');
-    return SurahNameSpan._(_written(name, format, ayah, l10n), style);
+    return SurahNameSpan._(_written(name, format, ayah, l10n, lastAyah), style);
   }
 
   /// [child] named for a screen reader by [template], an ARB template that
@@ -100,11 +114,20 @@ final class SurahName extends StatelessWidget {
   final TextStyle style;
   final SurahNameFormat format;
   final int? ayah;
+
+  /// The last ayah of a range, for [SurahNameFormat.copyReferenceRange].
+  final int? lastAyah;
   final TextAlign textAlign;
 
   @override
   Widget build(BuildContext context) {
-    final text = _written(name, format, ayah, AppLocalizations.of(context));
+    final text = _written(
+      name,
+      format,
+      ayah,
+      AppLocalizations.of(context),
+      lastAyah,
+    );
     // A fresh DefaultTextStyle drops an ambient line limit or ellipsis.
     return DefaultTextStyle(
       style: DefaultTextStyle.of(context).style,
@@ -156,8 +179,9 @@ String _written(
   PackText name,
   SurahNameFormat format,
   int? ayah,
-  AppLocalizations l10n,
-) {
+  AppLocalizations l10n, [
+  int? lastAyah,
+]) {
   final value = name.verbatim;
   return switch (format) {
     SurahNameFormat.name => value,
@@ -175,6 +199,11 @@ String _written(
       arabicDigits(ayah!),
     ),
     SurahNameFormat.copyReferenceSurah => l10n.copyReferenceSurah(value),
+    SurahNameFormat.copyReferenceRange => l10n.copyReferenceRange(
+      value,
+      arabicDigits(ayah!),
+      arabicDigits(lastAyah!),
+    ),
   };
 }
 

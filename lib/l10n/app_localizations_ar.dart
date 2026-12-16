@@ -1363,4 +1363,59 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get unapprovedTestCopy => 'نسخة تجريبية غير معتمدة';
+
+  @override
+  String get crashOfferTitle => 'توقّف التطبيق في المرة السابقة';
+
+  @override
+  String get crashOfferBody =>
+      'حُفظ على جهازك تقرير عن العطل فيه نوع الخطأ وموضعه ووقته وإصدار التطبيق والنظام، بلا ملاحظاتك ولا قراءتك. يمكنك إرساله بالبريد لنصلحه، وتراه قبل أن ترسله.';
+
+  @override
+  String get crashOfferSend => 'أرسل التقرير';
+
+  @override
+  String get crashOfferDecline => 'احذفه';
+
+  @override
+  String get crashReportSubject => 'تقرير عطل في التطبيق';
+
+  @override
+  String get copyRangeCount => 'عدد الآيات';
+
+  @override
+  String get copySheetTitleRange => 'نسخ الآيات';
+
+  @override
+  String get copyConfirmedRange => 'نُسخت الآيات';
+
+  @override
+  String copyRangeAyahNumber(String number) {
+    return ' ($number)';
+  }
+
+  @override
+  String copyFormatRangeAyahOnly(String ayat) {
+    return '﴿$ayat﴾';
+  }
+
+  @override
+  String copyFormatRangeWithSurah(String ayat, String surah) {
+    return '﴿$ayat﴾ [$surah]';
+  }
+
+  @override
+  String copyFormatRangeFull(
+    String ayat,
+    String surah,
+    String first,
+    String last,
+  ) {
+    return '﴿$ayat﴾ [$surah: $first-$last]';
+  }
+
+  @override
+  String copyReferenceRange(String surah, String first, String last) {
+    return ' [$surah: $first-$last]';
+  }
 }
