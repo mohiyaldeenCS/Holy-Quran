@@ -29,7 +29,8 @@ import 'package:provider/provider.dart';
 /// player with it. The bar and the page number keep their places while
 /// hidden, so that the page does not move. A tap on an ayah selects it
 /// (D-262) and shows the toolbar the surah reader shows for its selected
-/// ayah; a tap elsewhere ends the selection. The position bar opens «اذهب
+/// ayah; a tap elsewhere, a turn of the page and leaving the reader end the
+/// selection. The position bar opens «اذهب
 /// إلى» where that sheet has a route, as in surah mode (D-140, 11).
 ///
 /// The mode switch of `RD-04` sits under the position bar. With no pages pack
@@ -82,10 +83,14 @@ class _PageReaderScreenState extends State<PageReaderScreen> {
     _shown =
         (ModalRoute.isCurrentOf(context) ?? true) &&
         TickerMode.valuesOf(context).enabled;
-    // The dependencies change while the tree builds, when the shell may not
-    // be told.
+    // The dependencies change while the tree builds, when the shell and the
+    // view model may not be told. A reader that stops being shown, covered by
+    // another screen or left for another tab, does not keep its selection:
+    // it would be there when the user comes back.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _syncChrome();
+      if (!mounted) return;
+      _syncChrome();
+      if (!_shown) _model.clearSelection();
     });
   }
 

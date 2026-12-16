@@ -58,10 +58,21 @@ final class PageReaderTouch {
   PageReaderTouch(this.model, {bool withSheet = true}) {
     router = GoRouter(
       routes: [
-        GoRoute(
-          path: '/',
-          builder: (context, state) =>
-              PageReaderScreen(key: ObjectKey(model), viewModel: model),
+        // The reader sits in a navigator of its own, as the tab's reader
+        // does, and the sheets lie over it on the root's: the reader stays
+        // the current route of its navigator while a sheet is open.
+        ShellRoute(
+          builder: (context, state, child) => child,
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (context, state) =>
+                  PageReaderScreen(key: ObjectKey(model), viewModel: model),
+            ),
+            // Another screen of the same tab, which a push puts over the
+            // reader.
+            GoRoute(path: '/other', builder: (_, _) => const SizedBox()),
+          ],
         ),
         if (withSheet)
           for (final path in [RoutePaths.ayahSheet, RoutePaths.goToSheet])

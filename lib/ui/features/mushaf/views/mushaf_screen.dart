@@ -34,8 +34,8 @@ import 'package:provider/provider.dart';
 /// active and leaves, saving the reading position (`RD-12`), when it stops
 /// being; an inactive reader neither loads nor saves. Stand mode (`SY-05`)
 /// survives the app going to the background and ends when the route or tab
-/// stops showing the reader (D-267). In distraction-free
-/// mode (`RD-09`) it also hides the shell's tab bar.
+/// stops showing the reader (D-267), and so does a selected ayah. In
+/// distraction-free mode (`RD-09`) it also hides the shell's tab bar.
 class MushafScreen extends StatefulWidget {
   const MushafScreen({required this.viewModel, super.key});
 
@@ -102,7 +102,10 @@ class _MushafScreenState extends State<MushafScreen> {
   // Going to the background keeps stand mode (it only releases the claim);
   // navigation that stops showing the reader ends it (D-267).
   void _refresh() {
-    if (!_shown) _model.setStandMode(false);
+    if (!_shown) {
+      _model.setStandMode(false);
+      _model.clearSelection();
+    }
     final active = _shown && _foreground;
     if (active == _active) return;
     setState(() => _active = active);
