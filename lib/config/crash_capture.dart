@@ -6,11 +6,23 @@ import 'package:flutter/foundation.dart';
 import 'package:holyquran/data/repositories/crash_record_repository.dart';
 import 'package:holyquran/domain/models/crash_environment.dart';
 
+const _version = String.fromEnvironment('HOLYQURAN_APP_VERSION');
+const _build = String.fromEnvironment('HOLYQURAN_APP_BUILD');
+
 /// What the running app can tell about itself without a package: the
-/// operating system's name and the version string Dart reads. The app's own
-/// version and build, and the device model, have no source in the app yet and
-/// stay absent (D-243 (4) forbids a new package; the lead decides).
-CrashEnvironment readCrashEnvironment() => CrashEnvironment(
+/// operating system's name and the version string Dart reads, and the app's
+/// version and build when the release build passed them as defines
+/// (`tools/release/apk.sh`, D-286); an empty define is absent. The device
+/// model has no source in the app and stays absent.
+///
+/// [version] and [build] are the defines, a parameter so that a test can give
+/// them.
+CrashEnvironment readCrashEnvironment({
+  String version = _version,
+  String build = _build,
+}) => CrashEnvironment(
+  appVersion: version.isEmpty ? null : version,
+  appBuild: build.isEmpty ? null : build,
   osName: Platform.operatingSystem,
   osVersion: Platform.operatingSystemVersion,
 );

@@ -103,6 +103,17 @@ void main() {
     expect(environment.deviceModel, isNull);
   });
 
+  test('the version and build come from the defines; empty is absent', () {
+    final given = readCrashEnvironment(version: '1.2.3', build: '45');
+    final empty = readCrashEnvironment();
+
+    expect(given.appVersion, '1.2.3');
+    expect(given.appBuild, '45');
+    expect(empty.appVersion, isNull);
+    expect(empty.appBuild, isNull);
+    expect(given.deviceModel, isNull);
+  });
+
   test('the area provides the repository main made', () async {
     final providers = await buildDependencies(areas: [crashProviders(records)]);
 

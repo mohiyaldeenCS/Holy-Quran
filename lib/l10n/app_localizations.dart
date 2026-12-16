@@ -2405,6 +2405,36 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'نسخة تجريبية غير معتمدة'**
   String get unapprovedTestCopy;
+
+  /// Worded by the lead under D-286 (NF-21, D-243 (4)). The title of the sheet offered once on the next start after the app stopped, to send the local crash record.
+  ///
+  /// In ar, this message translates to:
+  /// **'توقّف التطبيق في المرة السابقة'**
+  String get crashOfferTitle;
+
+  /// Worded by the lead under D-286 (NF-21, D-243 (4)). What the crash offer sheet says the record holds and that the user sees the mail before sending it.
+  ///
+  /// In ar, this message translates to:
+  /// **'حُفظ على جهازك تقرير عن العطل فيه نوع الخطأ وموضعه فقط، بلا ملاحظاتك ولا قراءتك. يمكنك إرساله بالبريد لنصلحه، وتراه قبل أن ترسله.'**
+  String get crashOfferBody;
+
+  /// Worded by the lead under D-286 (NF-21). The crash offer sheet's action that opens the user's mail app with the prepared message; the records are deleted after it opens.
+  ///
+  /// In ar, this message translates to:
+  /// **'أرسل التقرير'**
+  String get crashOfferSend;
+
+  /// Worded by the lead under D-286 (NF-21). The crash offer sheet's action that deletes the crash record without sending it.
+  ///
+  /// In ar, this message translates to:
+  /// **'احذفه'**
+  String get crashOfferDecline;
+
+  /// Worded by the lead under D-286 (NF-21). The subject of the prepared mail that carries the crash record, as reportError is the subject of an error report.
+  ///
+  /// In ar, this message translates to:
+  /// **'تقرير عطل في التطبيق'**
+  String get crashReportSubject;
 }
 
 class _AppLocalizationsDelegate

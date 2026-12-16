@@ -1357,4 +1357,20 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get unapprovedTestCopy => 'نسخة تجريبية غير معتمدة';
+
+  @override
+  String get crashOfferTitle => 'توقّف التطبيق في المرة السابقة';
+
+  @override
+  String get crashOfferBody =>
+      'حُفظ على جهازك تقرير عن العطل فيه نوع الخطأ وموضعه فقط، بلا ملاحظاتك ولا قراءتك. يمكنك إرساله بالبريد لنصلحه، وتراه قبل أن ترسله.';
+
+  @override
+  String get crashOfferSend => 'أرسل التقرير';
+
+  @override
+  String get crashOfferDecline => 'احذفه';
+
+  @override
+  String get crashReportSubject => 'تقرير عطل في التطبيق';
 }
