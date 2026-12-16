@@ -91,14 +91,19 @@ final class PageReaderTouch {
   late final GoRouter router;
   final opened = <String>[];
 
-  /// Shows the reader at [size] and waits for its pages.
-  Future<void> pump(WidgetTester tester, Size size) async {
+  /// Shows the reader at [size], at system text scale [textScale], and waits
+  /// for its pages.
+  Future<void> pump(
+    WidgetTester tester,
+    Size size, {
+    double textScale = 1,
+  }) async {
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     addTearDown(router.dispose);
-    await tester.pumpWidget(readerRouterApp(router));
+    await tester.pumpWidget(readerRouterApp(router, textScale: textScale));
     await loaded(tester, model);
   }
 }

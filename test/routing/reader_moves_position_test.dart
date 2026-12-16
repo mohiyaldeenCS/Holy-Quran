@@ -25,17 +25,16 @@ import 'package:holyquran/routing/routes/more_routes.dart';
 import 'package:holyquran/routing/routes/mushaf_routes.dart';
 import 'package:holyquran/routing/routes/study_routes.dart';
 import 'package:holyquran/ui/core/app.dart';
+import 'package:holyquran/ui/core/reader/position_bar_button.dart';
 import 'package:holyquran/ui/core/widgets/button.dart';
 import 'package:holyquran/ui/core/widgets/continue_card.dart';
 import 'package:holyquran/ui/core/widgets/mode_chips.dart';
 import 'package:holyquran/ui/core/widgets/number_field.dart';
-import 'package:holyquran/ui/core/reader/position_bar_button.dart';
 import 'package:holyquran/ui/features/home/view_models/home_view_model.dart';
 import 'package:holyquran/ui/features/home/views/home_screen.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/mushaf_screen.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_reader_screen.dart';
-import 'package:holyquran/utils/result.dart';
 import 'package:provider/provider.dart';
 
 import '../../testing/fakes/fake_app_settings_repository.dart';

@@ -29,8 +29,9 @@ import 'package:provider/provider.dart';
 /// player with it. The bar and the page number keep their places while
 /// hidden, so that the page does not move. A tap on an ayah selects it
 /// (D-262) and shows the toolbar the surah reader shows for its selected
-/// ayah; a tap elsewhere, a turn of the page and leaving the reader end the
-/// selection. The position bar opens «اذهب
+/// ayah, under the page so that the page and its number stay in view; a tap
+/// elsewhere, a turn of the page, and leaving the reader end the selection
+/// (D-262). The position bar opens «اذهب
 /// إلى» where that sheet has a route, as in surah mode (D-140, 11).
 ///
 /// The mode switch of `RD-04` sits under the position bar. With no pages pack
@@ -199,21 +200,17 @@ class _Reader extends StatelessWidget {
         ),
         Expanded(
           key: const ValueKey('deck'),
-          child: Stack(
-            children: [
-              Positioned.fill(
-                // The page node has the action for a screen reader.
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  excludeFromSemantics: true,
-                  onTap: viewModel.toggleInterface,
-                  child: PageDeck(viewModel: viewModel, onTap: viewModel.tap),
-                ),
-              ),
-              PageReaderControls(viewModel: viewModel),
-            ],
+          // The page has the action for a screen reader.
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: viewModel.toggleInterface,
+            child: PageDeck(viewModel: viewModel, onTap: viewModel.tap),
           ),
         ),
+        // Under the page, not over it: the page's lower frame and its printed
+        // number stay in view while the toolbar shows.
+        PageReaderControls(viewModel: viewModel),
         _Kept(
           key: const ValueKey('footer'),
           shown: chrome,
