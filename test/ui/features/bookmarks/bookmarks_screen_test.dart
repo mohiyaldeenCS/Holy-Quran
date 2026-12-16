@@ -353,7 +353,7 @@ void main() {
       });
     }
 
-    collect(tester.binding.pipelineOwner.semanticsOwner!.rootSemanticsNode!);
+    collect(tester.getSemantics(find.byType(BookmarksScreen)));
 
     expect(fields, hasLength(1));
     expect(fields.single.getSemanticsData().label, _l10n.bookmarksSearchHint);
