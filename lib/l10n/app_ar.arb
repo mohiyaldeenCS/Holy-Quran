@@ -1955,6 +1955,26 @@
   "@unapprovedTestCopy": {
     "description": "D-164. Wording approved by the owner (D-162 (4)). The title of the strip shown on every screen of the unapproved test copy; also the final line of copied text there (D-162 (14))."
   },
+  "crashOfferTitle": "توقّف التطبيق في المرة السابقة",
+  "@crashOfferTitle": {
+    "description": "Worded by the lead under D-286 (NF-21, D-243 (4)). The title of the sheet offered once on the next start after the app stopped, to send the local crash record."
+  },
+  "crashOfferBody": "حُفظ على جهازك تقرير عن العطل فيه نوع الخطأ وموضعه ووقته وإصدار التطبيق والنظام، بلا ملاحظاتك ولا قراءتك. يمكنك إرساله بالبريد لنصلحه، وتراه قبل أن ترسله.",
+  "@crashOfferBody": {
+    "description": "Worded by the lead under D-286 (NF-21, D-243 (4)). What the crash offer sheet says the record holds and that the user sees the mail before sending it."
+  },
+  "crashOfferSend": "أرسل التقرير",
+  "@crashOfferSend": {
+    "description": "Worded by the lead under D-286 (NF-21). The crash offer sheet's action that opens the user's mail app with the prepared message; the records are deleted after it opens."
+  },
+  "crashOfferDecline": "احذفه",
+  "@crashOfferDecline": {
+    "description": "Worded by the lead under D-286 (NF-21). The crash offer sheet's action that deletes the crash record without sending it."
+  },
+  "crashReportSubject": "تقرير عطل في التطبيق",
+  "@crashReportSubject": {
+    "description": "Worded by the lead under D-286 (NF-21). The subject of the prepared mail that carries the crash record, as reportError is the subject of an error report."
+  },
   "copyRangeCount": "عدد الآيات",
   "@copyRangeCount": {
     "description": "Lead, D-283 (SH-01, D-243 (6)). The label of the copy sheet's Stepper: how many consecutive ayat, from the selected one, are copied."
