@@ -1435,6 +1435,209 @@ void main() {
       expect(await installing, installedAs(_text, 1));
     });
 
+    group('the progress kept while waiting for the network', () {
+      DownloadProgress waitingProgress(PackInstallRepository repository) =>
+          (stateOf(repository, _text)! as InstallWaitingForNetwork).progress;
+
+      /// A text download held at its gate that reached [received] bytes,
+      /// then lost the network; returns what the wait shows.
+      Future<(LocalPackInstallRepository, Future<Result<InstalledPack>>)>
+      waitingAt100() async {
+        downloads.gates[textFileName] = Completer();
+        final repository = await started();
+        final installing = install(repository, _text, 1);
+        await downloads.reached.stream.first;
+        downloads.report!((
+          status: FileTaskStatus.running,
+          progress: const DownloadProgress(receivedBytes: 100, totalBytes: 500),
+        ));
+        network.set(NetworkKind.none);
+        await pumpEventQueue();
+        expect(waitingProgress(repository).receivedBytes, 100);
+        return (repository, installing);
+      }
+
+      test('a retrying or enqueued update with less progress while offline '
+          'does not lower the wait', () async {
+        final (repository, installing) = await waitingAt100();
+        final held = waitingProgress(repository);
+        expect(held.totalBytes, isNotNull);
+
+        for (final status in [
+          FileTaskStatus.retrying,
+          FileTaskStatus.enqueued,
+        ]) {
+          downloads.report!((
+            status: status,
+            progress: const DownloadProgress(
+              receivedBytes: 10,
+              totalBytes: 500,
+            ),
+          ));
+          expect(stateOf(repository, _text), isA<InstallWaitingForNetwork>());
+          expect(waitingProgress(repository), held, reason: '$status');
+        }
+
+        network.set(NetworkKind.other);
+        await pumpEventQueue();
+        downloads.gates[textFileName]!.complete();
+        expect(await installing, installedAs(_text, 1));
+      });
+
+      test('a second wait while still waiting keeps the progress', () async {
+        final (repository, installing) = await waitingAt100();
+        final held = waitingProgress(repository);
+
+        downloads.report!((
+          status: FileTaskStatus.retrying,
+          progress: const DownloadProgress(receivedBytes: 10, totalBytes: 500),
+        ));
+        network.set(NetworkKind.none);
+        await pumpEventQueue();
+        expect(waitingProgress(repository), held);
+
+        network.set(NetworkKind.other);
+        await pumpEventQueue();
+        downloads.gates[textFileName]!.complete();
+        expect(await installing, installedAs(_text, 1));
+      });
+
+      test('once the network returns, a running update shows the real '
+          'progress, lower than the one kept', () async {
+        final (repository, installing) = await waitingAt100();
+        final held = waitingProgress(repository);
+
+        downloads.report!((
+          status: FileTaskStatus.retrying,
+          progress: const DownloadProgress(receivedBytes: 10, totalBytes: 500),
+        ));
+        network.set(NetworkKind.other);
+        await pumpEventQueue();
+        downloads.report!((
+          status: FileTaskStatus.running,
+          progress: const DownloadProgress(receivedBytes: 10, totalBytes: 500),
+        ));
+        final running = stateOf(repository, _text)! as InstallDownloading;
+        expect(
+          running.progress,
+          DownloadProgress(receivedBytes: 10, totalBytes: held.totalBytes),
+        );
+        downloads.gates[textFileName]!.complete();
+        expect(await installing, installedAs(_text, 1));
+      });
+
+      test('a job stepping aside while it waits keeps its progress and its '
+          'size, and still shows them once it waits again', () async {
+        final gate = downloads.gates[textFileName] = Completer();
+        final repository = await started();
+        final held = repository.install(
+          await requestFor(_text, 1, wifiOnly: true),
+        );
+        await downloads.reached.stream.first;
+        downloads.report!((
+          status: FileTaskStatus.running,
+          progress: const DownloadProgress(receivedBytes: 100, totalBytes: 500),
+        ));
+        downloads.gates.remove(textFileName);
+        network.set(NetworkKind.other);
+        await until(
+          repository,
+          () => stateOf(repository, _text) is InstallWaitingForNetwork,
+        );
+        final kept = waitingProgress(repository);
+        expect(kept.receivedBytes, 100);
+        expect(kept.totalBytes, isNotNull);
+
+        expect(
+          await repository.install(await requestFor(_other, 1)),
+          installedAs(_other, 1),
+        );
+        await pumpEventQueue();
+        expect(stateOf(repository, _text), isA<InstallWaitingForNetwork>());
+        expect(waitingProgress(repository), kept);
+
+        network.set(NetworkKind.unmetered);
+        await pumpEventQueue();
+        gate.complete();
+        expect(await held, installedAs(_text, 1));
+      });
+
+      test('a job queued behind a waiting one that waits too carries zero '
+          'progress with an unknown size', () async {
+        network.kind = NetworkKind.none;
+        final repository = await started();
+        final first = install(repository, _text, 1);
+        await until(
+          repository,
+          () => stateOf(repository, _text) is InstallWaitingForNetwork,
+        );
+        final behind = install(repository, _other, 1);
+        await until(
+          repository,
+          () => stateOf(repository, _other) is InstallWaitingForNetwork,
+        );
+        final waiting =
+            stateOf(repository, _other)! as InstallWaitingForNetwork;
+        expect(
+          waiting.progress,
+          const DownloadProgress(receivedBytes: 0, totalBytes: null),
+        );
+
+        network.set(NetworkKind.other);
+        expect(await first, installedAs(_text, 1));
+        expect(await behind, installedAs(_other, 1));
+      });
+
+      test('a job that failed after waiting ends, and a new job for the '
+          'pack starts from zero', () async {
+        final (repository, failing) = await waitingAt100();
+        server.failOnce['/$_text/1/$textFileName'] = HttpStatus.notFound;
+        network.set(NetworkKind.other);
+        await pumpEventQueue();
+        downloads.gates[textFileName]!.complete();
+        expect(
+          await failing,
+          failedWith(
+            isA<DownloadFailed>().having((f) => f.statusCode, 'code', 404),
+          ),
+        );
+        expect(stateOf(repository, _text), isA<InstallFailed>());
+
+        downloads.gates[textFileName] = Completer();
+        final again = install(repository, _text, 1);
+        await downloads.reached.stream.first;
+        expect(
+          (stateOf(repository, _text)! as InstallDownloading)
+              .progress
+              .receivedBytes,
+          0,
+        );
+        downloads.gates[textFileName]!.complete();
+        expect(await again, installedAs(_text, 1));
+      });
+
+      test('a job cancelled while waiting ends, and a new job for the '
+          'pack starts from zero', () async {
+        final (repository, cancelled) = await waitingAt100();
+        await repository.cancel(_text);
+        expect(await cancelled, failedWith(isA<InstallCancelled>()));
+        expect(repository.jobs, isEmpty);
+
+        network.set(NetworkKind.other);
+        downloads.gates[textFileName] = Completer();
+        final again = install(repository, _text, 1);
+        await downloads.reached.stream.first;
+        expect(
+          (stateOf(repository, _text)! as InstallDownloading)
+              .progress
+              .receivedBytes,
+          0,
+        );
+        downloads.gates[textFileName]!.complete();
+        expect(await again, installedAs(_text, 1));
+      });
+    });
+
     test('a job that waits for its network before any byte arrived carries '
         'zero progress', () async {
       network.kind = NetworkKind.none;
