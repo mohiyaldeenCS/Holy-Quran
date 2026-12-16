@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/domain/models/pack_failure.dart';
 import 'package:holyquran/domain/models/pack_integrity.dart';
 import 'package:holyquran/domain/models/pack_text.dart';
+import 'package:holyquran/domain/models/player_state.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
 import 'package:holyquran/domain/models/ui_level.dart';
@@ -11,6 +12,8 @@ import 'package:holyquran/routing/route_table.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/ui/core/tafsir/source_details_sheet.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
+import 'package:holyquran/ui/core/widgets/icon_button.dart' as qk;
+import 'package:holyquran/ui/core/widgets/icon_paths.g.dart';
 import 'package:holyquran/ui/core/widgets/integrity_alert.dart';
 import 'package:holyquran/ui/core/widgets/quran_text.dart';
 import 'package:holyquran/ui/core/widgets/source_badge.dart';
@@ -19,6 +22,7 @@ import 'package:holyquran/ui/core/widgets/tafsir_text.dart';
 import 'package:holyquran/ui/core/widgets/word_sheet.dart';
 import 'package:holyquran/ui/features/sheets/views/word_sheet_view.dart';
 
+import '../../../../testing/fakes/fake_word_clip_repository.dart';
 import '../../../../testing/packs/synthetic_tafsir_pack.dart';
 import '../tafsir/tafsir_harness.dart' show passageOf;
 import 'sheets_harness.dart';
@@ -254,6 +258,172 @@ void main() {
       expect(_tab(sheetsL10n.wordSheetTabTafsir), findsNothing);
       expect(tester.widget<WordSheet>(_sheet).selectedTab, WordSheetTab.text);
       expect(find.byType(SourceBadge), findsNothing);
+    });
+  });
+
+  group('the play action (AU-20)', () {
+    final button = find.descendant(
+      of: _sheet,
+      matching: find.byType(qk.IconButton),
+    );
+
+    void hasClip(SheetsWorld world, QuranAddress word) =>
+        world.clips.clips[word] = FakeWordClipRepository.clipFor(word);
+
+    IconName iconOf(WidgetTester tester) =>
+        tester.widget<qk.IconButton>(button).icon;
+
+    sheetsTest('is shown, with its spoken name, for a word that has a clip', (
+      tester,
+      world,
+    ) async {
+      final word = world.word(1, 2, 3);
+      hasClip(world, word);
+      await _openWord(tester, world, word);
+
+      expect(button, findsOneWidget);
+      expect(iconOf(tester), IconName.play);
+      expect(world.clips.asked, [word]);
+      expect(find.bySemanticsLabel(sheetsL10n.wordClipPlay), findsOneWidget);
+      // At least 48 on both sides, whatever the drawn size.
+      final size = tester.getSize(
+        find.descendant(of: button, matching: find.byType(SizedBox)).first,
+      );
+      expect(size.width, greaterThanOrEqualTo(AppSizes.targetMin));
+      expect(size.height, greaterThanOrEqualTo(AppSizes.targetMin));
+    });
+
+    sheetsTest('is not shown for a word that has no clip', (
+      tester,
+      world,
+    ) async {
+      await _openWord(tester, world, world.word(1, 2, 3));
+      await settleReads(tester);
+
+      expect(world.clips.asked, isNotEmpty);
+      expect(button, findsNothing);
+      expect(find.bySemanticsLabel(sheetsL10n.wordClipPlay), findsNothing);
+      expect(tester.widget<WordSheet>(_sheet).action, isNull);
+    });
+
+    sheetsTest('is not shown where the app provides no player', (
+      tester,
+      world,
+    ) async {
+      final word = world.word(1, 2, 3);
+      hasClip(world, word);
+      final router = await pumpSheetsApp(tester, world, player: false);
+      await openSheet(tester, router, Routes.wordSheet(word), until: _sheet);
+      await settleReads(tester);
+
+      expect(button, findsNothing);
+    });
+
+    sheetsTest('plays the clip when pressed, and changes the queue and '
+        'position of nothing else', (tester, world) async {
+      final word = world.word(1, 2, 3);
+      hasClip(world, word);
+      await _openWord(tester, world, word);
+      final before = world.player.state;
+
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+
+      expect(world.player.commands, ['clip $word']);
+      expect(world.player.clip?.clip, world.clips.clips[word]);
+      expect(world.player.state, before);
+    });
+
+    sheetsTest('shows the pause button, named so, while the clip plays, and '
+        'stops it when pressed', (tester, world) async {
+      final word = world.word(1, 2, 3);
+      hasClip(world, word);
+      await _openWord(tester, world, word);
+
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+
+      expect(iconOf(tester), IconName.pause);
+      expect(find.bySemanticsLabel(sheetsL10n.playerPause), findsOneWidget);
+      expect(find.bySemanticsLabel(sheetsL10n.wordClipPlay), findsNothing);
+
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+
+      expect(world.player.commands, ['clip $word', 'stopClip']);
+      expect(iconOf(tester), IconName.play);
+    });
+
+    sheetsTest('says in a line when the clip could not be played, and the '
+        'line goes when it is pressed again', (tester, world) async {
+      final word = world.word(1, 2, 3);
+      hasClip(world, word);
+      await _openWord(tester, world, word);
+      expect(find.text(sheetsL10n.wordClipFailed), findsNothing);
+
+      world.player.clipFailure = PlayerError.fileMissing;
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+
+      expect(find.text(sheetsL10n.wordClipFailed), findsOneWidget);
+      expect(
+        find.descendant(of: _sheet, matching: find.byType(IntegrityAlert)),
+        findsOneWidget,
+      );
+      expect(iconOf(tester), IconName.play);
+
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+
+      expect(find.text(sheetsL10n.wordClipFailed), findsNothing);
+    });
+
+    sheetsTest('stops a clip that is playing when the sheet closes', (
+      tester,
+      world,
+    ) async {
+      final word = world.word(1, 2, 3);
+      hasClip(world, word);
+      final router = await pumpSheetsApp(tester, world);
+      await openSheet(tester, router, Routes.wordSheet(word), until: _sheet);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(world.player.commands, ['clip $word']);
+
+      router.pop();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(WordSheetView), findsNothing);
+      expect(world.player.commands, ['clip $word', 'stopClip']);
+    });
+
+    sheetsTest('does not stop anything when it closes with no clip playing', (
+      tester,
+      world,
+    ) async {
+      final word = world.word(1, 2, 3);
+      hasClip(world, word);
+      final router = await pumpSheetsApp(tester, world);
+      await openSheet(tester, router, Routes.wordSheet(word), until: _sheet);
+
+      router.pop();
+      await tester.pumpAndSettle();
+
+      expect(world.player.commands, isEmpty);
+    });
+
+    sheetsTest('is there on the tafsir tab as well, under the word', (
+      tester,
+      world,
+    ) async {
+      final word = world.word(1, 2, 3);
+      hasClip(world, word);
+      await _openWord(tester, world, word);
+
+      await tester.tap(_tab(sheetsL10n.wordSheetTabTafsir));
+      await settleReads(tester, until: find.byType(SourceBadge));
+
+      expect(button, findsOneWidget);
     });
   });
 

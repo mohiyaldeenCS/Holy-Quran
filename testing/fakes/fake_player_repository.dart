@@ -85,10 +85,17 @@ final class FakePlayerRepository extends PlayerRepository {
   @override
   WordClipState? clip;
 
+  /// When set, the next [playClip] ends as failed with this error.
+  PlayerError? clipFailure;
+
   @override
   Future<void> playClip(WordClip clip) async {
     commands.add('clip ${clip.word}');
-    this.clip = WordClipState(clip, WordClipStatus.playing);
+    final failure = clipFailure;
+    clipFailure = null;
+    this.clip = failure == null
+        ? WordClipState(clip, WordClipStatus.playing)
+        : WordClipState(clip, WordClipStatus.failed, error: failure);
     notifyListeners();
   }
 
