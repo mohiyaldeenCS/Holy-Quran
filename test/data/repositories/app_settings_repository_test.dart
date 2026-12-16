@@ -107,6 +107,85 @@ void main() {
     expect(settings.level, UiLevel.simple);
   });
 
+  group('the reader mode of this run', () {
+    test('is the stored one while none was chosen', () async {
+      final settings = await _repository(SettingsDao(db));
+      await settings.setReaderMode(ReaderMode.page);
+
+      expect(settings.readerModeChoice.value, isNull);
+      expect(settings.readerModeInForce, ReaderMode.page);
+    });
+
+    test('the choice wins over the stored mode, and is stored', () async {
+      final settings = await _repository(SettingsDao(db));
+      await settings.setReaderMode(ReaderMode.page);
+
+      final result = await settings.chooseReaderMode(ReaderMode.surah);
+
+      expect(result, isA<Ok<void>>());
+      expect(settings.readerModeChoice.value, ReaderMode.surah);
+      expect(settings.readerModeInForce, ReaderMode.surah);
+      expect(settings.readerMode, ReaderMode.surah);
+    });
+
+    test('is in force before the write is done', () async {
+      final settings = await _repository(SettingsDao(db));
+
+      final pending = settings.chooseReaderMode(ReaderMode.page);
+
+      expect(settings.readerModeInForce, ReaderMode.page);
+      await pending;
+    });
+
+    test('stays in force when the write failed, and is not stored', () async {
+      final settings = await _repository(_FailingDao(db));
+
+      final result = await settings.chooseReaderMode(ReaderMode.page);
+
+      expect(result, isA<Failure<void>>());
+      expect(settings.readerModeInForce, ReaderMode.page);
+      expect(settings.readerMode, ReaderMode.surah);
+      final fresh = await _repository(SettingsDao(db));
+      expect(fresh.readerModeInForce, ReaderMode.surah);
+    });
+
+    test('a fresh repository reads the stored mode, not the choice', () async {
+      final settings = await _repository(SettingsDao(db));
+      await settings.chooseReaderMode(ReaderMode.page);
+
+      final restarted = await _repository(SettingsDao(db));
+
+      expect(restarted.readerModeChoice.value, isNull);
+      expect(restarted.readerModeInForce, ReaderMode.page);
+    });
+
+    test('listeners hear of every choice, failed or not', () async {
+      final settings = await _repository(_FailingDao(db));
+      final heard = <ReaderMode?>[];
+      settings.readerModeChoice.addListener(
+        () => heard.add(settings.readerModeChoice.value),
+      );
+
+      await settings.chooseReaderMode(ReaderMode.page);
+      await settings.chooseReaderMode(ReaderMode.surah);
+
+      expect(heard, [ReaderMode.page, ReaderMode.surah]);
+    });
+
+    test('the settings kept in memory hold it as well', () async {
+      final settings = InMemoryAppSettingsRepository();
+      final heard = <ReaderMode?>[];
+      settings.readerModeChoice.addListener(
+        () => heard.add(settings.readerModeChoice.value),
+      );
+
+      await settings.chooseReaderMode(ReaderMode.page);
+
+      expect(settings.readerModeInForce, ReaderMode.page);
+      expect(heard, [ReaderMode.page]);
+    });
+  });
+
   test('a failed read throws the error of the database', () async {
     await expectLater(
       LocalAppSettingsRepository.load(_FailingReadDao(db)),
