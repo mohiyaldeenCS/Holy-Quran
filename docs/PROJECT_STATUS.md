@@ -982,6 +982,7 @@ Newest first. One line per session.
 
 | Date | Session | What was done | Where |
 | --- | --- | --- | --- |
+| 2026-12-16 | Lead cycle 29 (autonomous) | Merged #263, #259, #266 (D-291), #265; published `apk-0.6.0`; expert decisions D-290 to D-292, lead decisions D-293, D-294; #264 and the reader-mode branch carried to cycle 30. Runs about $36 (ledger), the lead about $12. | #263, #259, #264 to #266 |
 | 2026-12-15 | Lead cycle 25 | Closed #248 (records carried here); no owner results for `apk-0.5.0`; no runs; the lead paused itself (`finish`) to keep the last ~$16 for the owner's fixes | this records branch |
 | 2026-12-15 | Lead cycle 24 | Closed #247 (records carried here); #244 re-reviewed (49666731049 READY) and merged: B0.3's P-1 to P-6 all merged; no new runs, the last ~$16 kept for the owner's `apk-0.5.0` results | `main`, this records branch |
 | 2026-12-14 | Lead cycle 15 | `apk-0.4.0` failed on a stale pin test; #217 fixed it; `apk-0.4.0` published, hash checked; check list in #130 | `main`, this records branch |
