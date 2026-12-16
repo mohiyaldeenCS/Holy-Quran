@@ -53,7 +53,6 @@ final class ResourcesViewModel extends ChangeNotifier {
 
   final CatalogueRepository _catalogue;
   final PackInstallRepository _installs;
-  final _progress = DownloadProgressMemory();
   final PackIntegrityRepository _integrity;
   final Future<int?> Function() _freeBytes;
 
@@ -163,7 +162,6 @@ final class ResourcesViewModel extends ChangeNotifier {
           resource,
           integrityFailed: _installedFailed(resource.entry.id),
           rollbackFailed: _rollbackFailed.contains(resource.entry.id),
-          lastProgress: _progress.of(resource),
           previousVersion: _installs.installed
               .where((pack) => pack.id == resource.entry.id)
               .firstOrNull

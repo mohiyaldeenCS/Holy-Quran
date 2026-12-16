@@ -378,6 +378,27 @@ void main() {
     );
   });
 
+  testWidgets('a screen opened while a job already waits for its network '
+      'shows the percentage reached beside the wait', (tester) async {
+    _installs.jobs = [
+      jobOf(_catalogue.catalogue!, downloadingId, waitingAtSixtyPercent),
+    ];
+    await _pump(tester);
+
+    expect(
+      _inRow(downloadingId, find.text(_l10n.waitingForNetwork)),
+      findsOneWidget,
+    );
+    expect(
+      _inRow(downloadingId, find.text(_l10n.percentValue('٦٠'))),
+      findsOneWidget,
+    );
+    expect(
+      _inRow(downloadingId, find.text(_l10n.percentValue('٠'))),
+      findsNothing,
+    );
+  });
+
   testWidgets('a download under way offers stop, named for its pack', (
     tester,
   ) async {

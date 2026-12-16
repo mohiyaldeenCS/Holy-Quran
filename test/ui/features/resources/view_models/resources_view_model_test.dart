@@ -61,6 +61,17 @@ void main() {
     expect(catalogue.refreshCount, 1);
   });
 
+  test('a job already waiting for its network keeps its progress', () {
+    installs.jobs = [
+      jobOf(catalogue.catalogue!, downloadingId, waitingAtSixtyPercent),
+    ];
+
+    final row = rowOf(viewModel(), downloadingId);
+
+    expect(row.waiting, isNotNull);
+    expect(row.progress, closeTo(0.6, 1e-9));
+  });
+
   test('joins each pack with its install and its job', () {
     final cat = catalogue.catalogue!;
     installs

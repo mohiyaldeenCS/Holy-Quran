@@ -24,7 +24,6 @@ final class FirstUseTafsirViewModel extends ChangeNotifier {
 
   final CatalogueRepository _catalogue;
   final PackInstallRepository _installs;
-  final _progress = DownloadProgressMemory();
 
   /// The user's Wi-Fi-only choice; null where the app keeps none, which
   /// reads as its default.
@@ -50,11 +49,7 @@ final class FirstUseTafsirViewModel extends ChangeNotifier {
           .where((job) => job.request.packId == entry.id)
           .firstOrNull,
     );
-    return PackRowState(
-      resource,
-      integrityFailed: false,
-      lastProgress: _progress.of(resource),
-    );
+    return PackRowState(resource, integrityFailed: false);
   }
 
   /// Requests the pack once: further calls do nothing until that request
