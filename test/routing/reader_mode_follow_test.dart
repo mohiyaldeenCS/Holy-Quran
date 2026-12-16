@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:holyquran/data/repositories/app_settings_repository.dart';
@@ -24,6 +25,7 @@ import 'package:holyquran/ui/core/app.dart';
 import 'package:holyquran/ui/features/index/views/index_screen.dart';
 import 'package:holyquran/ui/features/mushaf/views/mushaf_screen.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_reader_screen.dart';
+import 'package:holyquran/ui/features/resources/views/pages_download_prompt.dart';
 import 'package:provider/provider.dart';
 
 import '../../testing/fakes/fake_app_settings_repository.dart';
@@ -106,7 +108,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(router.state.uri.path, Routes.mushafPageOf(_at(2, 5)));
 
-    await tester.tap(find.text(_l10n.resourceCancel));
+    await tester.tap(find.text(_l10n.displayModeSurah));
     await tester.pumpAndSettle();
     expect(router.state.uri.path, Routes.mushafRead(_at(2, 5)));
     expect(find.byType(MushafScreen), findsOneWidget);
@@ -115,7 +117,7 @@ void main() {
   void expectSurahReader() {
     expect(find.byType(MushafScreen), findsOneWidget);
     expect(find.byType(PageReaderScreen), findsNothing);
-    expect(find.text(_l10n.resourceCancel), findsNothing);
+    expect(find.byType(PagesDownloadPrompt), findsNothing);
   }
 
   testWidgets('declined from a pushed reader, Back to the index then to the '
@@ -175,7 +177,7 @@ void main() {
     unawaited(router.push<void>(Routes.mushafPageOf(_at(2, 5))));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text(_l10n.resourceCancel));
+    await tester.tap(find.text(_l10n.displayModeSurah));
     await tester.pumpAndSettle();
     expect(router.state.uri.path, Routes.mushafRead(_at(2, 5)));
 
@@ -196,7 +198,7 @@ void main() {
     // As a bookmark or «تابع القراءة» opens it.
     unawaited(router.push<void>(Routes.mushafRead(_at(2, 5))));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(_l10n.resourceCancel));
+    await tester.tap(find.text(_l10n.displayModeSurah));
     await tester.pumpAndSettle();
     await back(tester);
     expect(router.state.uri.path, Routes.home);
@@ -242,7 +244,7 @@ void main() {
 
     expect(router.state.uri.path, Routes.mushafPageOf(_at(1, 1)));
     expect(find.byType(PageReaderScreen), findsOneWidget);
-    expect(find.text(_l10n.resourceCancel), findsOneWidget);
+    expect(find.byType(PagesDownloadPrompt), findsOneWidget);
   });
 
   testWidgets('when the choice cannot be stored, the session still follows '
@@ -264,5 +266,68 @@ void main() {
     await tester.pumpAndSettle();
     expect(router.state.uri.path, Routes.mushafRead(_at(3, 1)));
     expectSurahReader();
+  });
+
+  group('Android Back on the prompt declines it (D-291)', () {
+    late int exits;
+
+    setUp(() => exits = 0);
+
+    void countExits(WidgetTester tester) {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'SystemNavigator.pop') exits++;
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+    }
+
+    testWidgets('at the tab root it opens the surah reader and remembers '
+        'surah mode, without leaving the app', (tester) async {
+      countExits(tester);
+      final settings = FakeAppSettingsRepository(readerMode: ReaderMode.page);
+      final router = await pumpApp(tester, settings);
+      router.go(Routes.mushaf);
+      await tester.pumpAndSettle();
+      expect(find.byType(PagesDownloadPrompt), findsOneWidget);
+
+      await back(tester);
+
+      expect(exits, 0);
+      expect(settings.readerMode, ReaderMode.surah);
+      expectSurahReader();
+    });
+
+    testWidgets('on a pushed page reader it opens the surah reader at the '
+        'ayah in its place, and a second Back returns to the caller', (
+      tester,
+    ) async {
+      countExits(tester);
+      final settings = FakeAppSettingsRepository(readerMode: ReaderMode.page);
+      final router = await pumpApp(tester, settings);
+      router.go(Routes.mushafIndex);
+      await tester.pumpAndSettle();
+      unawaited(router.push<void>(Routes.mushafRead(_at(2, 5))));
+      await tester.pumpAndSettle();
+      expect(find.byType(PagesDownloadPrompt), findsOneWidget);
+
+      await back(tester);
+
+      expect(router.state.uri.path, Routes.mushafRead(_at(2, 5)));
+      expect(settings.readerMode, ReaderMode.surah);
+      expectSurahReader();
+
+      await back(tester);
+
+      expect(exits, 0);
+      expect(find.byType(IndexScreen), findsOneWidget);
+    });
   });
 }

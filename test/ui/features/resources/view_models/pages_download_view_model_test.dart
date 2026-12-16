@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/data/repositories/download_settings_repository.dart';
+import 'package:holyquran/domain/models/download_progress.dart';
 import 'package:holyquran/domain/models/install_job.dart';
 import 'package:holyquran/domain/models/resource_state.dart';
 import 'package:holyquran/ui/features/resources/view_models/pages_download_view_model.dart';
@@ -112,15 +113,30 @@ void main() {
       expect(pages.row!.progress, 0.6);
 
       installs.jobs = [
-        jobOf(cat, pagesId, const InstallWaitingForNetwork(wifiOnly: false)),
+        jobOf(
+          cat,
+          pagesId,
+          const InstallWaitingForNetwork(
+            wifiOnly: false,
+            progress: DownloadProgress(receivedBytes: 600, totalBytes: 1000),
+          ),
+        ),
       ];
       expect(pages.row!.progress, 0.6);
       expect(pages.row!.waiting?.wifiOnly, isFalse);
 
       installs.jobs = [
-        jobOf(cat, pagesId, const InstallWaitingForNetwork(wifiOnly: true)),
+        jobOf(
+          cat,
+          pagesId,
+          const InstallWaitingForNetwork(
+            wifiOnly: true,
+            progress: DownloadProgress(receivedBytes: 600, totalBytes: 1000),
+          ),
+        ),
       ];
       expect(pages.row!.waiting?.wifiOnly, isTrue);
+      expect(pages.row!.progress, 0.6);
 
       installs.jobs = [jobOf(cat, pagesId, sixtyPercent)];
       expect(pages.row!.progress, 0.6);

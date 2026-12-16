@@ -816,7 +816,7 @@ final class LocalPackInstallRepository extends ChangeNotifier
         _markBehind(job, waiting: false);
         return true;
       }
-      _set(job, InstallWaitingForNetwork(wifiOnly: job.request.wifiOnly));
+      _set(job, _waiting(job));
       if (_runnableBehind(job) case final next?) throw _StepAside(next);
       _markBehind(job, waiting: true);
       await job.sleep();
@@ -833,9 +833,7 @@ final class LocalPackInstallRepository extends ChangeNotifier
       if (identical(job, running) || job.held || job.cancelled) continue;
       if (waiting == (job.state is InstallWaitingForNetwork)) continue;
       if (!waiting && !_allows(_network, job.request.wifiOnly)) continue;
-      job.state = waiting
-          ? InstallWaitingForNetwork(wifiOnly: job.request.wifiOnly)
-          : const InstallQueued();
+      job.state = waiting ? _waiting(job) : const InstallQueued();
       changed = true;
     }
     if (changed) _notify();
@@ -864,12 +862,7 @@ final class LocalPackInstallRepository extends ChangeNotifier
     final waiting =
         update.status != FileTaskStatus.running &&
         !_allows(_network, job.request.wifiOnly);
-    _set(
-      job,
-      waiting
-          ? InstallWaitingForNetwork(wifiOnly: job.request.wifiOnly)
-          : InstallDownloading(job.progress),
-    );
+    _set(job, waiting ? _waiting(job) : InstallDownloading(job.progress));
   }
 
   void _onNetwork(NetworkKind kind) {
@@ -882,7 +875,7 @@ final class LocalPackInstallRepository extends ChangeNotifier
         job.order != null &&
         !job.held &&
         !_allows(kind, job.request.wifiOnly)) {
-      _set(job, InstallWaitingForNetwork(wifiOnly: job.request.wifiOnly));
+      _set(job, _waiting(job));
     }
   }
 
@@ -944,6 +937,29 @@ final class LocalPackInstallRepository extends ChangeNotifier
     _installed = List.unmodifiable(packs);
     _notify();
     return problem == null ? const Ok(null) : Failure(problem);
+  }
+
+  /// The waiting state of [job], which keeps the furthest progress it showed
+  /// since the file in flight is fetched again from the staged part, and a
+  /// job that stopped waiting and waits again must not fall back.
+  InstallWaitingForNetwork _waiting(_Job job) {
+    final now = job.progress;
+    final shown = switch (job.state) {
+      InstallDownloading(:final progress) ||
+      InstallPaused(:final progress) ||
+      InstallWaitingForNetwork(:final progress) => progress,
+      _ => null,
+    };
+    final progress = shown != null && shown.receivedBytes > now.receivedBytes
+        ? DownloadProgress(
+            receivedBytes: shown.receivedBytes,
+            totalBytes: now.totalBytes ?? shown.totalBytes,
+          )
+        : now;
+    return InstallWaitingForNetwork(
+      wifiOnly: job.request.wifiOnly,
+      progress: progress,
+    );
   }
 
   void _set(_Job job, InstallState state) {

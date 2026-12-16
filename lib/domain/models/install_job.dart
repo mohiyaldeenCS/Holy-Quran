@@ -62,11 +62,17 @@ final class InstallQueued extends InstallState {
   const InstallQueued();
 }
 
-/// Waiting for a network; for Wi-Fi when [wifiOnly].
+/// Waiting for a network; for Wi-Fi when [wifiOnly]. [progress] is how far
+/// the job had got, which stays true while it waits; it is zero with an
+/// unknown size when nothing had arrived.
 final class InstallWaitingForNetwork extends InstallState {
-  const InstallWaitingForNetwork({required this.wifiOnly});
+  const InstallWaitingForNetwork({
+    required this.wifiOnly,
+    this.progress = const DownloadProgress(receivedBytes: 0, totalBytes: null),
+  });
 
   final bool wifiOnly;
+  final DownloadProgress progress;
 }
 
 final class InstallDownloading extends InstallState {

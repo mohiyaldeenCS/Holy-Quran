@@ -722,6 +722,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get pagesPackUnavailable => 'مصحف الصفحات غير متاح';
 
   @override
+  String get pagesPackPromptBody =>
+      'يعرض وضع الصفحة صفحات المصحف المرسومة كالمطبوع، ويحتاج إلى تنزيل مصحف الصفحات مرة واحدة. ويعمل وضع السورة دون تنزيل.';
+
+  @override
   String get playerFileMissing => 'تعذّر العثور على الملف';
 
   @override

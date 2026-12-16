@@ -1348,6 +1348,12 @@ abstract class AppLocalizations {
   /// **'مصحف الصفحات غير متاح'**
   String get pagesPackUnavailable;
 
+  /// Explains the pages download prompt (D-291): what page mode needs and that surah mode works without a download.
+  ///
+  /// In ar, this message translates to:
+  /// **'يعرض وضع الصفحة صفحات المصحف المرسومة كالمطبوع، ويحتاج إلى تنزيل مصحف الصفحات مرة واحدة. ويعمل وضع السورة دون تنزيل.'**
+  String get pagesPackPromptBody;
+
   /// Shown in the player when the recitation has no file on the device and none could be fetched (PlayerError.fileMissing). Same voice as connectionFailed. Source: D-219.
   ///
   /// In ar, this message translates to:
