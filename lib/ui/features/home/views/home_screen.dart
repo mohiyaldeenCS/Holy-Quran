@@ -145,6 +145,8 @@ class _ContinueReadingCard extends StatelessWidget {
       arabicDigits(reading.juz),
     ),
     progress: reading.progress,
-    onContinue: () => context.go(Routes.mushafRead(reading.address)),
+    // Pushed over home, as a bookmark opens the reader, so that Back returns
+    // here (D-280).
+    onContinue: () => context.push(Routes.mushafRead(reading.address)),
   );
 }
