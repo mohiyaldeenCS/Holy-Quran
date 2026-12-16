@@ -1,15 +1,17 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide IconButton;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:holyquran/data/repositories/catalogue_repository.dart';
 import 'package:holyquran/domain/models/catalogue.dart';
 import 'package:holyquran/domain/models/pages_failure.dart';
 import 'package:holyquran/domain/models/reader_mode.dart';
+import 'package:holyquran/domain/models/reading_theme.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/ui/core/l10n/megabytes.dart';
+import 'package:holyquran/ui/core/widgets/icon_button.dart';
 import 'package:holyquran/ui/core/widgets/integrity_alert.dart';
 import 'package:holyquran/ui/core/widgets/mode_chips.dart';
 import 'package:holyquran/ui/core/widgets/progress_bar.dart';
@@ -26,6 +28,7 @@ import 'package:provider/provider.dart';
 import '../../../../../testing/fakes/fake_app_settings_repository.dart';
 import '../../../../../testing/fakes/fake_catalogue_repository.dart';
 import '../../../../../testing/fakes/fake_pack_install_repository.dart';
+import '../../../../../testing/golden.dart';
 import '../../mushaf/mushaf_harness.dart';
 import '../../mushaf/page_reader_fakes.dart';
 import '../../mushaf/page_reader_rig.dart';
@@ -191,7 +194,7 @@ void main() {
       expect(catalogue.refreshCount, 1);
       expect(find.text(_l10n.connectionFailed), findsOneWidget);
       expect(find.text(_l10n.resourceDownload), findsNothing);
-      expect(find.text(_l10n.resourceCancel), findsOneWidget);
+      expect(find.text(_l10n.displayModeSurah), findsOneWidget);
     });
 
     testWidgets('while the first fetch runs, only the way back is shown', (
@@ -225,7 +228,7 @@ void main() {
         tester.getBottomLeft(find.byType(IntegrityAlert)).dy,
         lessThan(tester.getTopLeft(find.byType(SmallButton)).dy),
       );
-      await tester.tap(find.text(_l10n.resourceCancel));
+      await tester.tap(find.text(_l10n.displayModeSurah));
       await tester.pumpAndSettle();
       expect(went, [Routes.mushaf]);
     });
@@ -239,7 +242,7 @@ void main() {
     expect(find.text(_l10n.pagesPackUnavailable), findsOneWidget);
     expect(find.text(_l10n.connectionFailed), findsNothing);
     expect(find.text(_l10n.resourceDownload), findsNothing);
-    expect(find.text(_l10n.resourceCancel), findsOneWidget);
+    expect(find.text(_l10n.displayModeSurah), findsOneWidget);
   });
 
   testWidgets('an installed pack with an update offers the update', (
@@ -260,7 +263,7 @@ void main() {
   testWidgets('declining returns to surah mode, remembered', (tester) async {
     await open(tester);
 
-    await tester.tap(find.text(_l10n.resourceCancel));
+    await tester.tap(find.text(_l10n.displayModeSurah));
     await tester.pumpAndSettle();
 
     expect(settings.readerMode, ReaderMode.surah);
@@ -275,7 +278,7 @@ void main() {
     expect(find.text(_l10n.pagesPackUnavailable), findsOneWidget);
     expect(find.text(_l10n.connectionFailed), findsNothing);
     expect(find.byType(SmallButton), findsOneWidget);
-    await tester.tap(find.text(_l10n.resourceCancel));
+    await tester.tap(find.text(_l10n.displayModeSurah));
     await tester.pumpAndSettle();
 
     expect(went, [Routes.mushaf]);
@@ -289,13 +292,16 @@ void main() {
         node.label,
     ];
 
+    final header = [_l10n.back, _l10n.displayModePage];
+
     testWidgets('the alert comes before the way back', (tester) async {
       final handle = tester.ensureSemantics();
       await open(tester, offered: false);
 
       expect(focusOrder(tester), [
+        ...header,
         _l10n.pagesPackUnavailable,
-        _l10n.resourceCancel,
+        _l10n.displayModeSurah,
       ]);
       handle.dispose();
     });
@@ -309,8 +315,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(focusOrder(tester), [
+        ...header,
         _l10n.connectionFailed,
-        _l10n.resourceCancel,
+        _l10n.displayModeSurah,
       ]);
       handle.dispose();
     });
@@ -324,8 +331,9 @@ void main() {
 
       final order = focusOrder(tester);
 
-      expect(order.first, 'Synthetic pages title');
-      expect(order.last, _l10n.resourceCancel);
+      expect(order.take(header.length), header);
+      expect(order[header.length], 'Synthetic pages title');
+      expect(order.last, _l10n.displayModeSurah);
       expect(
         order.indexOf(_l10n.resourceDownload),
         allOf(greaterThan(0), lessThan(order.indexOf(_l10n.connectionFailed))),
@@ -335,12 +343,95 @@ void main() {
     });
   });
 
+  group('the pushed-screen header and the way back (D-291)', () {
+    testWidgets('the title «وضع الصفحة» is a heading', (tester) async {
+      final handle = tester.ensureSemantics();
+      await open(tester);
+
+      expect(
+        tester.getSemantics(find.text(_l10n.displayModePage)),
+        matchesSemantics(
+          label: _l10n.displayModePage,
+          isHeader: true,
+          textDirection: TextDirection.rtl,
+        ),
+      );
+      handle.dispose();
+    });
+
+    testWidgets('«رجوع» declines, once', (tester) async {
+      await open(tester);
+
+      await tester.tap(find.bySemanticsLabel(_l10n.back));
+      await tester.pumpAndSettle();
+
+      expect(went, [Routes.mushaf]);
+      expect(settings.readerMode, ReaderMode.surah);
+    });
+
+    testWidgets('Android Back declines, once, and does not pop', (
+      tester,
+    ) async {
+      await open(tester);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(went, [Routes.mushaf]);
+      expect(settings.readerMode, ReaderMode.surah);
+    });
+
+    testWidgets('«وضع السورة» is the way back and «إلغاء» is gone', (
+      tester,
+    ) async {
+      await open(tester);
+
+      expect(
+        find.descendant(
+          of: find.byType(SmallButton),
+          matching: find.text(_l10n.displayModeSurah),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(_l10n.resourceCancel), findsNothing);
+      expect(find.byType(IconButton), findsOneWidget);
+    });
+
+    testWidgets('each of the three calls onDecline exactly once and a '
+        'running download is not stopped', (tester) async {
+      installs.jobs = [jobOf(catalogue.catalogue!, pagesId, sixtyPercent)];
+      var declined = 0;
+      await tester.pumpWidget(
+        goldenApp(
+          ReadingTheme.paper,
+          PagesDownloadPrompt(
+            viewModel: PagesDownloadViewModel(
+              catalogue: catalogue,
+              installs: installs,
+            ),
+            onDecline: () => declined++,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.bySemanticsLabel(_l10n.back));
+      expect(declined, 1);
+      await tester.tap(find.text(_l10n.displayModeSurah));
+      expect(declined, 2);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(declined, 3);
+      expect(installs.calls, isEmpty);
+    });
+  });
+
   testWidgets('lays out at 200% text without overflow', (tester) async {
     await open(tester, textScale: 2);
 
     expect(tester.takeException(), isNull);
     expect(find.text(_l10n.resourceDownload), findsOneWidget);
-    expect(find.text(_l10n.resourceCancel), findsOneWidget);
+    expect(find.text(_l10n.displayModeSurah), findsOneWidget);
   });
 }
 

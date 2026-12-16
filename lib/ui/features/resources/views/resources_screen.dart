@@ -1,13 +1,12 @@
-import 'package:flutter/material.dart' hide IconButton;
+import 'package:flutter/material.dart';
 
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/ui/core/metrics/resources_metrics.dart';
 import 'package:holyquran/ui/core/theme/theme_context.dart';
-import 'package:holyquran/ui/core/widgets/icon_button.dart';
-import 'package:holyquran/ui/core/widgets/icon_paths.g.dart';
 import 'package:holyquran/ui/core/widgets/integrity_alert.dart';
 import 'package:holyquran/ui/features/resources/view_models/recitation_section_view_model.dart';
 import 'package:holyquran/ui/features/resources/view_models/resources_view_model.dart';
+import 'package:holyquran/ui/features/resources/views/resources_header.dart';
 import 'package:holyquran/ui/features/resources/views/sections/pack_category_section.dart';
 import 'package:holyquran/ui/features/resources/views/sections/recitation_section.dart';
 import 'package:holyquran/ui/features/resources/views/storage_summary.dart';
@@ -37,28 +36,9 @@ class ResourcesScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: resourcesHeaderPadding,
-              child: Row(
-                spacing: resourcesHeaderGap,
-                children: [
-                  IconButton(
-                    icon: IconName.previous,
-                    label: l10n.back,
-                    tone: IconButtonTone.tint,
-                    onPressed: () => Navigator.of(context).maybePop(),
-                  ),
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        l10n.resourceManagerTitle,
-                        style: resourcesTitleStyle.copyWith(color: colors.ink),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            ResourcesHeader(
+              title: l10n.resourceManagerTitle,
+              onBack: () => Navigator.of(context).maybePop(),
             ),
             Expanded(
               child: viewModel == null
