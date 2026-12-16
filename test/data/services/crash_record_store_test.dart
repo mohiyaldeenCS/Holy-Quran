@@ -52,6 +52,40 @@ void main() {
     expect(await store.delete(), isA<Ok<void>>());
   });
 
+  group('a file that cannot be one the app wrote', () {
+    File file() => File('${support.path}/${CrashRecordStore.fileName}');
+
+    Future<void> failsAsCorrupt() async {
+      final result = await store.read();
+      expect(
+        result,
+        isA<Failure<String?>>().having(
+          (failure) => failure.error,
+          'error',
+          isA<CrashRecordFileCorrupt>(),
+        ),
+      );
+    }
+
+    test('over the size limit is corrupt, though it is text', () async {
+      file().writeAsStringSync(' ' * (CrashRecordStore.maxBytes + 1));
+
+      await failsAsCorrupt();
+    });
+
+    test('of exactly the size limit is read', () async {
+      file().writeAsStringSync(' ' * CrashRecordStore.maxBytes);
+
+      expect(await read(), hasLength(CrashRecordStore.maxBytes));
+    });
+
+    test('that is not UTF-8 is corrupt', () async {
+      file().writeAsBytesSync([0x7b, 0xff, 0xfe, 0x7d]);
+
+      await failsAsCorrupt();
+    });
+  });
+
   test('a directory that cannot be found is a failure, not a throw', () async {
     final broken = CrashRecordStore(
       supportDirectory: () async => throw const FileSystemException('none'),

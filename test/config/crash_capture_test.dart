@@ -8,6 +8,7 @@ import 'package:holyquran/config/dependencies.dart';
 import 'package:holyquran/config/providers/crash_providers.dart';
 import 'package:holyquran/data/repositories/crash_record_repository.dart';
 import 'package:holyquran/data/services/crash_record_store.dart';
+import 'package:holyquran/domain/models/crash_record.dart';
 
 void main() {
   late Directory support;
@@ -23,6 +24,16 @@ void main() {
       store: CrashRecordStore(supportDirectory: () async => support),
     );
   });
+
+  /// What the next start would be offered: the errors of this run are not.
+  /// The handlers do not wait for their writes; asking [records] queues
+  /// behind them.
+  Future<List<CrashRecord>> later() async {
+    await records.pending();
+    return CrashRecordRepository(
+      store: CrashRecordStore(supportDirectory: () async => support),
+    ).pending();
+  }
 
   tearDown(() async {
     FlutterError.onError = savedFlutter;
@@ -44,11 +55,65 @@ void main() {
       FlutterError.onError!(details);
 
       expect(seen, [details]);
-      final pending = await records.pending();
+      final pending = await later();
       expect(pending.single.errorType, 'StateError');
       expect(pending.single.frames, ['#0 a']);
     },
   );
+
+  group('an error that did not stop the app', () {
+    test('a silent Flutter error is passed on and not recorded', () async {
+      final seen = <FlutterErrorDetails>[];
+      FlutterError.onError = seen.add;
+      installCrashCapture(records);
+
+      final details = FlutterErrorDetails(
+        exception: StateError('x'),
+        stack: StackTrace.fromString('#0 a'),
+        silent: true,
+      );
+      FlutterError.onError!(details);
+
+      expect(seen, [details]);
+      expect(await later(), isEmpty);
+    });
+
+    test('a loud one is recorded', () async {
+      FlutterError.onError = (_) {};
+      installCrashCapture(records);
+
+      FlutterError.onError!(
+        FlutterErrorDetails(
+          exception: StateError('x'),
+          stack: StackTrace.fromString('#0 a'),
+        ),
+      );
+
+      expect(await later(), hasLength(1));
+    });
+  });
+
+  group('an error that repeats every frame', () {
+    test('is recorded once, from either handler', () async {
+      FlutterError.onError = (_) {};
+      installCrashCapture(records);
+
+      for (var i = 0; i < 100; i++) {
+        FlutterError.onError!(
+          FlutterErrorDetails(
+            exception: StateError('$i'),
+            stack: StackTrace.fromString('#0 a'),
+          ),
+        );
+        PlatformDispatcher.instance.onError!(
+          StateError('$i'),
+          StackTrace.fromString('#0 a'),
+        );
+      }
+
+      expect(await later(), hasLength(1));
+    });
+  });
 
   test('a platform error is recorded and the earlier answer stands', () async {
     PlatformDispatcher.instance.onError = (error, stack) => true;
@@ -60,7 +125,7 @@ void main() {
     );
 
     expect(handled, isTrue);
-    expect((await records.pending()).single.errorType, 'ArgumentError');
+    expect((await later()).single.errorType, 'ArgumentError');
   });
 
   test(
@@ -75,7 +140,7 @@ void main() {
       );
 
       expect(handled, isFalse);
-      expect(await records.pending(), hasLength(1));
+      expect(await later(), hasLength(1));
     },
   );
 

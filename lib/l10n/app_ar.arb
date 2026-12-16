@@ -1959,7 +1959,7 @@
   "@crashOfferTitle": {
     "description": "Worded by the lead under D-286 (NF-21, D-243 (4)). The title of the sheet offered once on the next start after the app stopped, to send the local crash record."
   },
-  "crashOfferBody": "حُفظ على جهازك تقرير عن العطل فيه نوع الخطأ وموضعه فقط، بلا ملاحظاتك ولا قراءتك. يمكنك إرساله بالبريد لنصلحه، وتراه قبل أن ترسله.",
+  "crashOfferBody": "حُفظ على جهازك تقرير عن العطل فيه نوع الخطأ وموضعه ووقته وإصدار التطبيق والنظام، بلا ملاحظاتك ولا قراءتك. يمكنك إرساله بالبريد لنصلحه، وتراه قبل أن ترسله.",
   "@crashOfferBody": {
     "description": "Worded by the lead under D-286 (NF-21, D-243 (4)). What the crash offer sheet says the record holds and that the user sees the mail before sending it."
   },

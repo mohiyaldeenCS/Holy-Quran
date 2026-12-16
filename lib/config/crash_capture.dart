@@ -30,7 +30,8 @@ CrashEnvironment readCrashEnvironment({
 /// Records unhandled errors in [records] (NF-21, D-243 (4)), after the
 /// handlers that were set before: `FlutterError.onError` is called first and
 /// `PlatformDispatcher.onError` keeps its answer, so that nothing else
-/// changes, in debug included. [dispatcher] is the platform dispatcher whose
+/// changes, in debug included. A silent Flutter error did not stop the app
+/// and is not recorded. [dispatcher] is the platform dispatcher whose
 /// `onError` is chained, as [PlatformDispatcher.instance] in the app.
 void installCrashCapture(
   CrashRecordRepository records, {
@@ -40,7 +41,9 @@ void installCrashCapture(
   final previousFlutter = FlutterError.onError;
   FlutterError.onError = (details) {
     previousFlutter?.call(details);
-    unawaited(records.record(details.exception, details.stack));
+    if (!details.silent) {
+      unawaited(records.record(details.exception, details.stack));
+    }
   };
   final previousPlatform = platform.onError;
   platform.onError = (error, stack) {

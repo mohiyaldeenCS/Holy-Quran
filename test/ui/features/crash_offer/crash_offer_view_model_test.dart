@@ -39,11 +39,18 @@ void main() {
 
   tearDown(() => support.delete(recursive: true));
 
+  /// An error of an earlier run: [records] is the start after it.
   Future<void> crash() =>
-      records.record(StateError('x'), StackTrace.fromString('#0 a'));
+      repository().record(StateError('x'), StackTrace.fromString('#0 a'));
 
   group('shouldOffer', () {
     test('is false when nothing is pending', () async {
+      expect(await viewModel.shouldOffer(), isFalse);
+    });
+
+    test('is false for an error of this run', () async {
+      await records.record(StateError('x'), StackTrace.fromString('#0 a'));
+
       expect(await viewModel.shouldOffer(), isFalse);
     });
 
@@ -152,10 +159,10 @@ void main() {
   test('dismiss after a send or a decline changes nothing', () async {
     await crash();
     await viewModel.decline();
-    await crash();
+    await records.record(StateError('x'), StackTrace.fromString('#0 b'));
 
     await viewModel.dismiss();
 
-    expect(await records.pending(), hasLength(1));
+    expect(await repository().pending(), hasLength(1));
   });
 }

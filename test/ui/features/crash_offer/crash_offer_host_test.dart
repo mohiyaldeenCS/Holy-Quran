@@ -51,12 +51,12 @@ void main() {
     }
   }
 
+  /// The repository of the start after an earlier run recorded an error.
   Future<CrashRecordRepository> crashed(WidgetTester tester) async {
-    final records = repository();
     await tester.runAsync(
-      () => records.record(StateError('x'), StackTrace.fromString('#0 a')),
+      () => repository().record(StateError('x'), StackTrace.fromString('#0 a')),
     );
-    return records;
+    return repository();
   }
 
   Future<void> start(
@@ -107,6 +107,17 @@ void main() {
 
   testWidgets('shows no sheet when nothing is pending', (tester) async {
     await start(tester, repository());
+
+    expect(sheet(), findsNothing);
+  });
+
+  testWidgets('shows no sheet for an error of this run', (tester) async {
+    final records = repository();
+    await tester.runAsync(
+      () => records.record(StateError('x'), StackTrace.fromString('#0 a')),
+    );
+
+    await start(tester, records);
 
     expect(sheet(), findsNothing);
   });

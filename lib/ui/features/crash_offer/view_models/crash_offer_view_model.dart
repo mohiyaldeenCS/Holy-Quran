@@ -6,8 +6,8 @@ import 'package:holyquran/utils/result.dart';
 
 /// The offer, on the start after the app stopped, to send the local crash
 /// record through the user's mail app (NF-21, D-243 (4), D-286). It is
-/// offered once per set of pending records: [send] and [decline] delete them,
-/// [dismiss] marks them offered. Without the records or the mail service
+/// offered once per set of pending records, which are those of earlier runs
+/// only: [send] and [decline] delete them, [dismiss] marks them offered. Without the records or the mail service
 /// there is nothing to offer.
 final class CrashOfferViewModel extends ChangeNotifier {
   CrashOfferViewModel({this._records, this._reports});
@@ -55,7 +55,7 @@ final class CrashOfferViewModel extends ChangeNotifier {
         }
       }
       _settled = true;
-      await records.deleteAll();
+      await records.deleteEarlier();
       return true;
     } finally {
       _busy = false;
@@ -66,7 +66,7 @@ final class CrashOfferViewModel extends ChangeNotifier {
   Future<void> decline() async {
     if (_busy || _settled) return;
     _settled = true;
-    await _records?.deleteAll();
+    await _records?.deleteEarlier();
   }
 
   /// The user left the sheet without choosing: the records are marked

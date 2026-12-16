@@ -2415,7 +2415,7 @@ abstract class AppLocalizations {
   /// Worded by the lead under D-286 (NF-21, D-243 (4)). What the crash offer sheet says the record holds and that the user sees the mail before sending it.
   ///
   /// In ar, this message translates to:
-  /// **'حُفظ على جهازك تقرير عن العطل فيه نوع الخطأ وموضعه فقط، بلا ملاحظاتك ولا قراءتك. يمكنك إرساله بالبريد لنصلحه، وتراه قبل أن ترسله.'**
+  /// **'حُفظ على جهازك تقرير عن العطل فيه نوع الخطأ وموضعه ووقته وإصدار التطبيق والنظام، بلا ملاحظاتك ولا قراءتك. يمكنك إرساله بالبريد لنصلحه، وتراه قبل أن ترسله.'**
   String get crashOfferBody;
 
   /// Worded by the lead under D-286 (NF-21). The crash offer sheet's action that opens the user's mail app with the prepared message; the records are deleted after it opens.

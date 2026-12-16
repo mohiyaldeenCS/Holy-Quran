@@ -1,20 +1,31 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
 import '../../utils/result.dart';
 
+/// The file is larger than [CrashRecordStore.maxBytes] or is not UTF-8: it
+/// cannot be one the app wrote.
+final class CrashRecordFileCorrupt implements Exception {
+  const CrashRecordFileCorrupt();
+}
+
 /// The text of the crash record file in the application-support directory
 /// (NF-21), where the user's database also lives: private to the app and
 /// outside every backup. It reads, replaces and deletes that one file and
 /// knows nothing of its format. The file is replaced by renaming
 /// `crash-records.json.tmp` over it, so that a cut-off write leaves the old
-/// file whole.
+/// file whole. A file over [maxBytes] or not valid UTF-8 is not read: [read]
+/// fails with [CrashRecordFileCorrupt], the length being checked first.
 final class CrashRecordStore {
   CrashRecordStore({Future<Directory> Function()? supportDirectory})
     : _support = supportDirectory ?? getApplicationSupportDirectory;
 
   static const fileName = 'crash-records.json';
+
+  /// Far above the largest file the app writes: five records of thirty frames.
+  static const maxBytes = 256 * 1024;
   static const _tempName = '$fileName.tmp';
 
   final Future<Directory> Function() _support;
@@ -22,7 +33,15 @@ final class CrashRecordStore {
   /// The file's text; null when there is none.
   Future<Result<String?>> read() => _run(() async {
     final file = await _file(fileName);
-    return await file.exists() ? file.readAsString() : null;
+    if (!await file.exists()) return null;
+    if (await file.length() > maxBytes) throw const CrashRecordFileCorrupt();
+    final bytes = await file.readAsBytes();
+    if (bytes.length > maxBytes) throw const CrashRecordFileCorrupt();
+    try {
+      return utf8.decode(bytes);
+    } on FormatException {
+      throw const CrashRecordFileCorrupt();
+    }
   });
 
   Future<Result<void>> write(String text) => _run(() async {

@@ -73,6 +73,16 @@ void main() {
     );
   });
 
+  test('a frame and a type at the limits are read', () {
+    final atLimits = CrashRecord(
+      time: _record.time,
+      errorType: 'T' * CrashRecord.maxTypeLength,
+      frames: ['f' * CrashRecord.maxLineLength],
+    );
+
+    expect(_parsed(encodeCrashRecords([atLimits])), [atLimits]);
+  });
+
   group('is rejected as corrupt', () {
     final good =
         jsonDecode(encodeCrashRecords([_record])) as Map<String, Object?>;
@@ -115,6 +125,15 @@ void main() {
       ]),
       'more frames than are kept': _file([
         {...entry, 'frames': List.filled(CrashRecord.maxFrames + 1, 'f')},
+      ]),
+      'a frame over the line limit': _file([
+        {
+          ...entry,
+          'frames': ['f' * (CrashRecord.maxLineLength + 1)],
+        },
+      ]),
+      'an error type over the length limit': _file([
+        {...entry, 'error_type': 'T' * (CrashRecord.maxTypeLength + 1)},
       ]),
       'more records than are kept': _file(
         List.filled(CrashRecord.maxRecords + 1, entry),

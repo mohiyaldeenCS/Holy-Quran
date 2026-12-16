@@ -43,7 +43,8 @@ String encodeCrashRecords(List<CrashRecord> records) => jsonEncode({
 
 /// The records [text] holds, or a [FormatException] when the file is not
 /// exactly what [encodeCrashRecords] writes: not JSON, an unknown field, a
-/// wrong type, more records or frames than are kept.
+/// wrong type, more records or frames than are kept, or a frame or error type
+/// longer than the record caps them.
 Result<List<CrashRecord>> parseCrashRecords(String text) {
   try {
     final json = jsonDecode(text);
@@ -73,14 +74,20 @@ CrashRecord _record(Object? entry) {
   final frames = entry['frames'];
   if (frames is! List<Object?> ||
       frames.length > CrashRecord.maxFrames ||
-      frames.any((frame) => frame is! String)) {
+      frames.any(
+        (frame) => frame is! String || frame.length > CrashRecord.maxLineLength,
+      )) {
     throw const FormatException('bad frames');
   }
   final offered = entry['offered'];
   if (offered is! bool) throw const FormatException('bad offered');
+  final errorType = _required(entry, 'error_type');
+  if (errorType.length > CrashRecord.maxTypeLength) {
+    throw const FormatException('error type too long');
+  }
   return CrashRecord(
     time: DateTime.parse(_required(entry, 'time')).toUtc(),
-    errorType: _required(entry, 'error_type'),
+    errorType: errorType,
     frames: frames.cast<String>(),
     environment: CrashEnvironment(
       appVersion: _string(entry, 'app_version'),
