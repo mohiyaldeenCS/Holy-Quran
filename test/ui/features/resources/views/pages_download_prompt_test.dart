@@ -300,6 +300,7 @@ void main() {
 
       expect(focusOrder(tester), [
         ...header,
+        _l10n.pagesPackPromptBody,
         _l10n.pagesPackUnavailable,
         _l10n.displayModeSurah,
       ]);
@@ -316,6 +317,7 @@ void main() {
 
       expect(focusOrder(tester), [
         ...header,
+        _l10n.pagesPackPromptBody,
         _l10n.connectionFailed,
         _l10n.displayModeSurah,
       ]);
@@ -332,7 +334,8 @@ void main() {
       final order = focusOrder(tester);
 
       expect(order.take(header.length), header);
-      expect(order[header.length], 'Synthetic pages title');
+      expect(order[header.length], _l10n.pagesPackPromptBody);
+      expect(order[header.length + 1], 'Synthetic pages title');
       expect(order.last, _l10n.displayModeSurah);
       expect(
         order.indexOf(_l10n.resourceDownload),
@@ -430,8 +433,63 @@ void main() {
     await open(tester, textScale: 2);
 
     expect(tester.takeException(), isNull);
+    expect(find.text(_l10n.pagesPackPromptBody), findsOneWidget);
     expect(find.text(_l10n.resourceDownload), findsOneWidget);
     expect(find.text(_l10n.displayModeSurah), findsOneWidget);
+  });
+
+  group('the sentence under the header shows in every state (D-291)', () {
+    Finder sentence() => find.text(_l10n.pagesPackPromptBody);
+
+    testWidgets('available', (tester) async {
+      await open(tester);
+      expect(sentence(), findsOneWidget);
+      expect(
+        tester.getBottomLeft(sentence()).dy,
+        lessThan(tester.getTopLeft(find.text('Synthetic pages title')).dy),
+      );
+    });
+
+    testWidgets('downloading', (tester) async {
+      installs.jobs = [jobOf(catalogue.catalogue!, pagesId, sixtyPercent)];
+      await open(tester);
+      expect(sentence(), findsOneWidget);
+    });
+
+    testWidgets('failed', (tester) async {
+      installs.jobs = [
+        jobOf(catalogue.catalogue!, pagesId, downloadFailed(pagesId)),
+      ];
+      await open(tester);
+      expect(sentence(), findsOneWidget);
+    });
+
+    testWidgets('offline', (tester) async {
+      catalogue.catalogue = null;
+      await open(tester);
+      await tester.pumpAndSettle();
+      expect(sentence(), findsOneWidget);
+      expect(
+        tester.getBottomLeft(sentence()).dy,
+        lessThan(tester.getTopLeft(find.byType(IntegrityAlert)).dy),
+      );
+    });
+
+    testWidgets('loading', (tester) async {
+      await open(tester, using: _SlowCatalogue(catalogueWith()));
+      expect(sentence(), findsOneWidget);
+    });
+
+    testWidgets('unavailable', (tester) async {
+      installs.installed = [installedPages()];
+      await open(tester);
+      expect(sentence(), findsOneWidget);
+    });
+
+    testWidgets('no catalogue in the app', (tester) async {
+      await open(tester, offered: false);
+      expect(sentence(), findsOneWidget);
+    });
   });
 }
 

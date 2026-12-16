@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/ui/core/metrics/resources_metrics.dart';
+import 'package:holyquran/ui/core/theme/theme_context.dart';
+import 'package:holyquran/ui/core/theme/tokens.g.dart';
 import 'package:holyquran/ui/core/widgets/integrity_alert.dart';
 import 'package:holyquran/ui/core/widgets/small_button.dart';
 import 'package:holyquran/ui/features/resources/view_models/pages_download_view_model.dart';
@@ -18,7 +20,8 @@ import 'package:holyquran/ui/features/resources/views/resources_header.dart';
 /// Where there is no pack to offer, because the catalogue lists
 /// none or the app has no catalogue ([viewModel] null), or the installed pack
 /// does not serve page mode, one title-only alert says so above the way back
-/// (D-278); while the first fetch runs the way back is all there is.
+/// (D-278); a sentence under the header says what page mode needs and that
+/// surah mode works without it (D-291); while the first fetch runs the way back is all there is.
 class PagesDownloadPrompt extends StatelessWidget {
   const PagesDownloadPrompt({
     required this.viewModel,
@@ -49,6 +52,12 @@ class PagesDownloadPrompt extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: resourcesBlockGap,
                 children: [
+                  Text(
+                    l10n.pagesPackPromptBody,
+                    style: AppTextStyles.body.copyWith(
+                      color: context.colors.ink,
+                    ),
+                  ),
                   if (model == null)
                     IntegrityAlert(title: l10n.pagesPackUnavailable)
                   else
