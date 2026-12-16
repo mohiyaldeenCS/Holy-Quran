@@ -71,4 +71,40 @@ void main() {
       surfaceSize: const Size(400, 820),
     );
   });
+
+  testWidgets('AnnotationCard without the base pack keeps its frame', (
+    tester,
+  ) async {
+    await expectGoldensInThemes(
+      tester,
+      'annotation_card_no_pack',
+      (context) => SizedBox(
+        width: 340,
+        child: goldenColumn([
+          AnnotationCard(
+            surahNumber: 2,
+            ayahNumber: 5,
+            deleteLabel: _l10n.bookmarkDelete,
+            onDelete: () {},
+            tags: [
+              CategoryTag(
+                category: BuiltinCategory.memorise,
+                selected: false,
+                onPressed: () {},
+              ),
+            ],
+          ),
+          AnnotationCard(
+            surahNumber: 2,
+            ayahNumber: 12,
+            note: 'ملاحظة تجريبية',
+            deleteLabel: _l10n.noteDelete,
+            onDelete: () {},
+            onEdit: () {},
+          ),
+        ]),
+      ),
+      surfaceSize: const Size(400, 420),
+    );
+  });
 }

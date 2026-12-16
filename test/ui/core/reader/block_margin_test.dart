@@ -17,6 +17,7 @@ import 'package:holyquran/ui/core/reader/block_margin.dart';
 import 'package:holyquran/ui/core/reader/interactive_surah_sliver.dart';
 import 'package:holyquran/ui/core/reader/margin_mark.dart';
 import 'package:holyquran/ui/core/reader/margin_row.dart';
+import 'package:holyquran/ui/core/reader/note_mark.dart';
 import 'package:holyquran/ui/core/reader/reader_block.dart';
 import 'package:holyquran/ui/core/reader/surah_layout.dart';
 import 'package:holyquran/ui/core/reader/surah_text.dart';
@@ -43,6 +44,7 @@ Widget _reader(
   Key? surface,
   MarginRowMeasure? rows,
   double step = 1,
+  Set<QuranAddress> notes = const {},
 }) => goldenApp(
   theme,
   SizedBox.fromSize(
@@ -58,8 +60,11 @@ Widget _reader(
               step: step,
               marginRows: rows ?? MarginRowMeasure.of(context),
               blockOverlayBuilder: margin
-                  ? (context, layout) =>
-                        BlockMargin(layout: layout, bookmarks: bookmarks)
+                  ? (context, layout) => BlockMargin(
+                      layout: layout,
+                      bookmarks: bookmarks,
+                      notes: notes,
+                    )
                   : null,
             ),
           ),
@@ -343,6 +348,106 @@ void main() {
     expect(node.label, strings.ayahRowBookmark);
     expect(node.value, isEmpty);
     handle.dispose();
+  });
+
+  group('the mark of a note (UD-05, D-250 4)', () {
+    testWidgets('an ayah with a note gets its mark on the end side, once', (
+      tester,
+    ) async {
+      setView(tester);
+      final surah = fixture.surahs[longSurah]!;
+      await tester.pumpWidget(
+        _reader(surah, const {}, notes: {surah.addressOf(3)}),
+      );
+      final mark = find.byType(NoteMark);
+      expect(mark, findsOneWidget);
+      expect(find.byType(BookmarkRibbon), findsNothing);
+      expect(tester.getSize(mark), NoteMark.size);
+      // RTL: the end edge is the left one, the screen's edge.
+      expect(
+        tester.getCenter(mark).dx,
+        closeTo(BookmarkRibbon.size.width / 2, 0.5),
+      );
+    });
+
+    testWidgets('an ayah without a note has none', (tester) async {
+      setView(tester);
+      final surah = fixture.surahs[longSurah]!;
+      await tester.pumpWidget(
+        _reader(surah, {surah.addressOf(3): BuiltinCategory.study}),
+      );
+      expect(find.byType(NoteMark), findsNothing);
+      expect(find.byType(BookmarkRibbon), findsOneWidget);
+    });
+
+    testWidgets('an ayah of another surah gets none', (tester) async {
+      setView(tester);
+      await tester.pumpWidget(
+        _reader(
+          fixture.surahs[longSurah]!,
+          const {},
+          notes: {fixture.surahs[1]!.addressOf(1)},
+        ),
+      );
+      expect(find.byType(NoteMark), findsNothing);
+    });
+
+    testWidgets('beside a ribbon it stands after it, a token gap below', (
+      tester,
+    ) async {
+      setView(tester);
+      final surah = fixture.surahs[longSurah]!;
+      final ayah = surah.addressOf(3);
+      await tester.pumpWidget(
+        _reader(surah, {ayah: BuiltinCategory.review}, notes: {ayah}),
+      );
+      final ribbon = tester.getRect(find.byType(BookmarkRibbon));
+      final mark = tester.getRect(find.byType(NoteMark));
+      expect(mark.top - ribbon.bottom, ReaderScreenMetrics.noteMarkGap);
+      expect(mark.center.dx, closeTo(ribbon.center.dx, 0.5));
+    });
+
+    testWidgets('alone it is level with the first line of its ayah', (
+      tester,
+    ) async {
+      setView(tester);
+      final surah = fixture.surahs[longSurah]!;
+      final ayah = surah.marginMarks.first.ayah;
+      await tester.pumpWidget(
+        _reader(surah, const {}, notes: {surah.addressOf(ayah)}),
+      );
+      final block = find.byType(ReaderBlock).first;
+      final layout = tester.widget<ReaderBlock>(block).layout;
+      final line = layout.lineBand(
+        layout.plan.lineOfAyahText(ayah) - layout.block.firstLine,
+      );
+      expect(
+        tester.getCenter(find.byType(NoteMark)).dy,
+        closeTo(tester.getTopLeft(block).dy + line.center.dy, 0.5),
+      );
+    });
+
+    testWidgets('a screen reader hears «ملاحظة» after the ribbon, before the '
+        'next ayah, and it is not a tap target', (tester) async {
+      final handle = tester.ensureSemantics();
+      setView(tester);
+      final surah = fixture.surahs[longSurah]!;
+      final ayah = surah.addressOf(3);
+      await tester.pumpWidget(
+        _reader(surah, {ayah: BuiltinCategory.memorise}, notes: {ayah}),
+      );
+      final labels = _labels(tester);
+      final note = labels.indexOf(strings.noteLabel);
+      final ribbon = labels.indexOf(
+        '${strings.ayahRowBookmark}|${strings.tagMemorise}',
+      );
+      expect(note, greaterThan(ribbon));
+      expect(note, lessThan(labels.indexOf(strings.ayahMarkerLabel('٤'))));
+      final node = tester.getSemantics(find.byType(NoteMark));
+      expect(node.label, strings.noteLabel);
+      expect(node, isNot(matchesSemantics(hasTapAction: true)));
+      handle.dispose();
+    });
   });
 
   // D-181: a margin mark never touches the text. Each kind of mark, and two
