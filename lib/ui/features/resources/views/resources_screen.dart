@@ -84,7 +84,10 @@ class _Body extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final storageBytes = viewModel.storageBytes;
+    // The whole every category's share is measured against: what the
+    // resources use, not the device's disk, whose share would round to zero.
+    final usedBytes =
+        viewModel.installedBytes + (recitations?.audioBytes ?? 0);
     return ListView(
       padding: resourcesBodyPadding,
       children: [
@@ -98,20 +101,19 @@ class _Body extends StatelessWidget {
               ),
             if (viewModel.freeBytes case final freeBytes?)
               StorageSummary(
-                usedBytes:
-                    viewModel.installedBytes + (recitations?.audioBytes ?? 0),
+                usedBytes: usedBytes,
                 freeBytes: freeBytes,
               ),
             if (recitations case final recitations?)
               RecitationSection(
                 viewModel: recitations,
-                storageBytes: storageBytes,
+                resourcesBytes: usedBytes,
               ),
             for (final section in viewModel.sections)
               PackCategorySection(
                 key: ValueKey(section.kind),
                 section: section,
-                storageBytes: storageBytes,
+                resourcesBytes: usedBytes,
                 viewModel: viewModel,
               ),
           ],

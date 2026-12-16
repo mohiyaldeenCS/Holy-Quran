@@ -11,18 +11,18 @@ import 'package:holyquran/ui/features/resources/view_models/recitation_section_v
 import 'package:holyquran/ui/features/resources/views/sections/recitation_block.dart';
 
 /// The recitations of the resource manager (`OF-01`, `AU-13`): the category
-/// name, the space its recitations use out of [storageBytes] (`OF-03`), the
+/// name, the space its recitations use out of [resourcesBytes] (`OF-03`), the
 /// Wi-Fi-only choice that every download below follows, and each listed
 /// recitation. Nothing shows while no recitation is listed.
 class RecitationSection extends StatelessWidget {
   const RecitationSection({
     required this.viewModel,
-    required this.storageBytes,
+    required this.resourcesBytes,
     super.key,
   });
 
   final RecitationSectionViewModel viewModel;
-  final int storageBytes;
+  final int resourcesBytes;
 
   @override
   Widget build(BuildContext context) {
@@ -48,7 +48,7 @@ class RecitationSection extends StatelessWidget {
             StorageBar(
               label: l10n.resourceCategoryRecitations,
               usedBytes: viewModel.usedBytes,
-              totalBytes: storageBytes,
+              totalBytes: resourcesBytes,
             ),
             Switch(
               label: l10n.wifiOnly,

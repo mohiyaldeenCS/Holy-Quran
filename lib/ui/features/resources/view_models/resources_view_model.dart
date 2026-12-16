@@ -102,10 +102,6 @@ final class ResourcesViewModel extends ChangeNotifier {
   /// The free space of the device; null while it is not known (`OF-03`).
   int? get freeBytes => _free;
 
-  /// What the installed packs use plus the free space: the whole every
-  /// category's share is measured against.
-  int get storageBytes => installedBytes + (_free ?? 0);
-
   void download(String packId) {
     _forgetRollbackFailure(packId);
     if (_catalogue.catalogue?.pack(packId) case final entry?) {

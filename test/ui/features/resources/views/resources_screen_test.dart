@@ -213,7 +213,7 @@ void main() {
     ]);
   });
 
-  testWidgets('each category has its storage bar out of the whole', (
+  testWidgets('each category has its storage bar out of what resources use', (
     tester,
   ) async {
     _everyState();
@@ -224,8 +224,12 @@ void main() {
       [_l10n.resourceCategoryTafsirs, _l10n.resourceCategoryRiwayat],
     );
     expect([for (final bar in bars) bar.usedBytes], [4000, 0]);
-    expect({for (final bar in bars) bar.totalBytes}, {viewModel.storageBytes});
-    expect(viewModel.storageBytes, 4000 + 6000);
+    expect({for (final bar in bars) bar.totalBytes}, {viewModel.installedBytes});
+    expect(viewModel.installedBytes, 4000);
+    expect(
+      tester.getSemantics(find.byType(StorageBar).first).value,
+      _l10n.percentValue('١٠٠'),
+    );
   });
 
   testWidgets('says «تعذّر الاتصال» when no catalogue can be had', (
