@@ -145,7 +145,7 @@ Widget _untilSurahChosen(
   final settings = context.read<AppSettingsRepository?>();
   if (settings == null) return page(context);
   return ValueListenableBuilder<ReaderMode?>(
-    valueListenable: readerModeChoice(settings),
+    valueListenable: settings.readerModeChoice,
     builder: (context, chosen, _) =>
         chosen == ReaderMode.surah ? surah(context) : page(context),
   );
@@ -154,7 +154,7 @@ Widget _untilSurahChosen(
 // Null where the app keeps no settings: no mode is remembered then.
 ReaderMode? _modeInForce(BuildContext context) =>
     switch (context.read<AppSettingsRepository?>()) {
-      final settings? => readerModeOf(settings),
+      final settings? => settings.readerModeInForce,
       null => null,
     };
 

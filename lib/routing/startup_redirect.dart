@@ -10,7 +10,6 @@ import 'package:holyquran/domain/models/reader_mode.dart';
 import 'package:holyquran/domain/use_cases/is_ayah_of_pack.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/routing/routes/onboarding_routes.dart';
-import 'package:holyquran/ui/features/mushaf/view_models/reader_mode_view_model.dart';
 import 'package:holyquran/ui/features/onboarding/view_models/setup_step.dart';
 import 'package:provider/provider.dart';
 
@@ -57,7 +56,7 @@ String? _lastPosition(BuildContext context, AppSettingsRepository settings) {
       !isAyahOfPack(last, riwaya: index.riwaya, surahs: index.surahs)) {
     return null;
   }
-  return readerModeOf(settings) == ReaderMode.page
+  return settings.readerModeInForce == ReaderMode.page
       ? Routes.mushafPageOf(last)
       : Routes.mushafRead(last);
 }
