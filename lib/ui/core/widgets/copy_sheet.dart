@@ -1,4 +1,4 @@
-import 'package:flutter/semantics.dart' show SemanticsRole;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import 'package:holyquran/domain/models/copy_form.dart';
@@ -269,9 +269,11 @@ class CopySheetTitle extends StatelessWidget {
 ///
 /// By default the whole sheet scrolls when the screen is shorter than its
 /// content. Given [scrolling], only that part scrolls, in the room [children]
-/// and [footer] leave, so that [footer], the sheet's action, stays in reach
+/// and [footer] leave, so that [footer], the sheet's action, stays in view
 /// however long [scrolling] is; at its natural height it looks as it would
-/// among [children].
+/// among [children]. When [children] and [footer] alone are taller than the
+/// screen, as on a phone held sideways, the whole sheet scrolls instead, and
+/// [footer] is reached by scrolling.
 class CopySheetFrame extends StatelessWidget {
   const CopySheetFrame({
     required this.children,
@@ -300,32 +302,27 @@ class CopySheetFrame extends StatelessWidget {
     final scrolling = this.scrolling;
     // The sheet route keeps no safe area at the bottom; the button stays
     // above the home indicator and the gesture strip.
-    // CSS adds the border to the padding; Flutter draws it over the
-    // padding, so the content is moved down by its width.
+    // CSS adds the border to the padding; Flutter draws it over the padding,
+    // so the content is moved down by its width.
     final padding = _padding.copyWith(
       top: _padding.top + _topBorder,
       bottom: _padding.bottom + MediaQuery.viewPaddingOf(context).bottom,
     );
-    final column = Column(
+    final handle = Center(
+      child: Container(
+        width: _handleSize.width,
+        height: _handleSize.height,
+        decoration: BoxDecoration(
+          color: colors.line,
+          borderRadius: _handleRadius,
+        ),
+      ),
+    );
+    Widget column(List<Widget> parts) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: _gap,
-      children: [
-        Center(
-          child: Container(
-            width: _handleSize.width,
-            height: _handleSize.height,
-            decoration: BoxDecoration(
-              color: colors.line,
-              borderRadius: _handleRadius,
-            ),
-          ),
-        ),
-        ...children,
-        if (scrolling != null)
-          Flexible(child: SingleChildScrollView(child: scrolling)),
-        ...footer,
-      ],
+      children: parts,
     );
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -337,10 +334,137 @@ class CopySheetFrame extends StatelessWidget {
         boxShadow: context.shadows.shadowSheet,
       ),
       child: scrolling == null
-          ? SingleChildScrollView(padding: padding, child: column)
-          : Padding(padding: padding, child: column),
+          ? SingleChildScrollView(
+              padding: padding,
+              child: column([handle, ...children, ...footer]),
+            )
+          : LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                padding: padding,
+                child: _FitOrScroll(
+                  available: constraints.maxHeight - padding.vertical,
+                  gap: _gap,
+                  children: [
+                    column([handle, ...children]),
+                    SingleChildScrollView(child: scrolling),
+                    column(footer),
+                  ],
+                ),
+              ),
+            ),
     );
   }
+}
+
+/// Lays out, top to bottom and a gap apart, the fixed head, the scrolling
+/// body and the fixed foot of a sheet. When the head and the foot fit in
+/// [available] the body is held to what they leave; when they do not, it
+/// takes its own height and the sheet, in the scroll view around this, scrolls
+/// as a whole, so that the foot can still be reached.
+class _FitOrScroll extends MultiChildRenderObjectWidget {
+  const _FitOrScroll({
+    required this.available,
+    required this.gap,
+    required super.children,
+  });
+
+  final double available;
+  final double gap;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderFitOrScroll(available: available, gap: gap);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderFitOrScroll renderObject,
+  ) {
+    renderObject
+      ..available = available
+      ..gap = gap;
+  }
+}
+
+class _RenderFitOrScroll extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, MultiChildLayoutParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, MultiChildLayoutParentData> {
+  _RenderFitOrScroll({required this._available, required this._gap});
+
+  double _available;
+  double get available => _available;
+  set available(double value) {
+    if (_available == value) return;
+    _available = value;
+    markNeedsLayout();
+  }
+
+  double _gap;
+  double get gap => _gap;
+  set gap(double value) {
+    if (_gap == value) return;
+    _gap = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! MultiChildLayoutParentData) {
+      child.parentData = MultiChildLayoutParentData();
+    }
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _layout(constraints, ChildLayoutHelper.dryLayoutChild);
+
+  @override
+  void performLayout() {
+    size = _layout(constraints, ChildLayoutHelper.layoutChild);
+    final parts = _parts;
+    var top = 0.0;
+    for (final part in parts) {
+      (part.parentData! as MultiChildLayoutParentData).offset = Offset(0, top);
+      top += part.size.height + gap;
+    }
+  }
+
+  List<RenderBox> get _parts {
+    final head = firstChild!;
+    final body = childAfter(head)!;
+    return [head, body, childAfter(body)!];
+  }
+
+  Size _layout(BoxConstraints constraints, ChildLayouter layoutChild) {
+    final width = constraints.maxWidth;
+    final tight = BoxConstraints.tightFor(width: width);
+    final [head, body, foot] = _parts;
+    final headHeight = layoutChild(head, tight).height;
+    final footHeight = layoutChild(foot, tight).height;
+    final fixed = headHeight + footHeight + 2 * gap;
+    final room = available - fixed;
+    final bodyHeight = layoutChild(
+      body,
+      BoxConstraints(
+        maxWidth: width,
+        maxHeight: room >= 0 ? room : double.infinity,
+      ).copyWith(minWidth: width),
+    ).height;
+    return constraints.constrain(Size(width, fixed + bodyHeight));
+  }
+
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) =>
+      defaultComputeDistanceToHighestActualBaseline(baseline);
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
 }
 
 String _labelOf(CopyForm form, AppLocalizations l10n) => switch (form) {
