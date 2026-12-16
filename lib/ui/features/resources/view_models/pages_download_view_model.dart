@@ -30,7 +30,6 @@ final class PagesDownloadViewModel extends ChangeNotifier {
 
   final CatalogueRepository _catalogue;
   final PackInstallRepository _installs;
-  final _progress = DownloadProgressMemory();
 
   /// The user's Wi-Fi-only choice; null where the app keeps none, which
   /// reads as its default.
@@ -77,7 +76,6 @@ final class PagesDownloadViewModel extends ChangeNotifier {
     return PackRowState(
       resource,
       integrityFailed: false,
-      lastProgress: _progress.of(resource),
       bytesToFetch: entry.bytesToFetch([?installed?.manifest]),
     );
   }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/data/models/catalogue_json.dart';
 import 'package:holyquran/domain/models/catalogue_entry.dart';
+import 'package:holyquran/domain/models/download_progress.dart';
 import 'package:holyquran/domain/models/install_job.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
 import 'package:holyquran/domain/models/resource_state.dart';
@@ -134,12 +135,14 @@ void main() {
       Resource(
         entry: entry,
         state: const ResourceDownloading(
-          InstallWaitingForNetwork(wifiOnly: false),
+          InstallWaitingForNetwork(
+            wifiOnly: false,
+            progress: DownloadProgress(receivedBytes: 600, totalBytes: 1000),
+          ),
         ),
         failure: null,
       ),
       integrityFailed: false,
-      lastProgress: 0.6,
     );
     await _pump(tester, row);
     expect(find.text(_l10n.waitingForNetwork), findsOneWidget);

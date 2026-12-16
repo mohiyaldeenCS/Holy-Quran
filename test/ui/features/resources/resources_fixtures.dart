@@ -81,6 +81,12 @@ const sixtyPercent = InstallDownloading(
   DownloadProgress(receivedBytes: 600, totalBytes: 1000),
 );
 
+/// Waiting for its network after 600 of 1000 bytes arrived.
+const waitingAtSixtyPercent = InstallWaitingForNetwork(
+  wifiOnly: false,
+  progress: DownloadProgress(receivedBytes: 600, totalBytes: 1000),
+);
+
 InstallFailed verificationFailed(String id) => InstallFailed(
   VerificationFailed(id, FileHashMismatch(id, 'tafsir.sqlite')),
 );
