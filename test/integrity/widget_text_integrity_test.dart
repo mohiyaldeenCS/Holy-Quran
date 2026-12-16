@@ -143,6 +143,9 @@ void main() {
               style: const TextStyle(),
               format: format,
               ayah: ayah,
+              lastAyah: format == SurahNameFormat.copyReferenceRange
+                  ? ayah
+                  : null,
             ),
           ),
         );
@@ -384,7 +387,8 @@ List<String> _nameProblems(
 bool _carriesAyah(SurahNameFormat format) => switch (format) {
   SurahNameFormat.withAyah ||
   SurahNameFormat.titledWithAyah ||
-  SurahNameFormat.copyReference => true,
+  SurahNameFormat.copyReference ||
+  SurahNameFormat.copyReferenceRange => true,
   SurahNameFormat.name ||
   SurahNameFormat.titled ||
   SurahNameFormat.copyReferenceSurah => false,
@@ -402,6 +406,8 @@ List<int> _filled(SurahNameFormat format, List<int> name, int? ayah) {
     SurahNameFormat.copyReference => _templates['copyReferenceFull']! as String,
     SurahNameFormat.copyReferenceSurah =>
       _templates['copyReferenceSurah']! as String,
+    SurahNameFormat.copyReferenceRange =>
+      _templates['copyReferenceRange']! as String,
   };
   final bytes = <int>[];
   var at = 0;
@@ -411,7 +417,7 @@ List<int> _filled(SurahNameFormat format, List<int> name, int? ayah) {
       ..addAll(switch (placeholder[1]) {
         // The copy reference names them as the copy format does.
         'name' || 'surah' => name,
-        'ayah' || 'number' => utf8.encode(
+        'ayah' || 'number' || 'first' || 'last' => utf8.encode(
           arabicDigits(ayah ?? fail('${format.name} has no ayah')),
         ),
         final other => fail('${format.name} has the placeholder $other'),

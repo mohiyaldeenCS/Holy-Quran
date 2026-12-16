@@ -4,6 +4,7 @@ import 'package:holyquran/domain/models/pack_text.dart';
 import 'package:holyquran/domain/models/search_match.dart';
 import 'package:holyquran/domain/models/word_span.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
+import 'package:holyquran/ui/core/l10n/arabic_digits.dart';
 import 'package:holyquran/ui/core/theme/ramps.g.dart';
 import 'package:holyquran/ui/core/theme/theme_context.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
@@ -62,6 +63,7 @@ final class QuranText extends StatelessWidget {
   }) : cardFontSize = null,
        after = null,
        _word = null,
+       _range = null,
        _quoted = false;
 
   /// The ayah on a share card (D-085, D-089): centred, line height 2.2, at
@@ -78,6 +80,7 @@ final class QuranText extends StatelessWidget {
        align = QuranTextAlign.center,
        after = null,
        _word = null,
+       _range = null,
        matches = const [],
        _quoted = false;
 
@@ -94,8 +97,32 @@ final class QuranText extends StatelessWidget {
       colour = QuranTextColour.quranInk,
       cardFontSize = null,
       _word = null,
+      _range = null,
       matches = const [],
       _quoted = true;
+
+  /// The ayat of a range in the copy sheet's preview, quoted as
+  /// [QuranText.quoted] does: [ayat], each whole and followed by its number,
+  /// from [firstAyah] on, in [numberStyle], which does not inherit, so that
+  /// nothing of the Quran style reaches the number; one space between the
+  /// ayat, all between the same brackets. [text] is the first of them.
+  QuranText.quotedRange(
+    List<PackText> ayat, {
+    required int firstAyah,
+    required TextStyle numberStyle,
+    this.after,
+    super.key,
+  }) : assert(ayat.isNotEmpty),
+       assert(!numberStyle.inherit),
+       text = ayat.first,
+       size = QuranTextSize.compact,
+       align = QuranTextAlign.center,
+       colour = QuranTextColour.quranInk,
+       cardFontSize = null,
+       _word = null,
+       _range = (ayat: ayat, first: firstAyah, numberStyle: numberStyle),
+       matches = const [],
+       _quoted = true;
 
   /// One word of the ayah [text], cut at the offsets [span] stores for it: the
   /// selected word of `WordSheet`. [text] is still the whole ayah, as the
@@ -113,6 +140,7 @@ final class QuranText extends StatelessWidget {
   }) : cardFontSize = null,
        after = null,
        _word = span,
+       _range = null,
        matches = const [],
        _quoted = false;
 
@@ -136,6 +164,7 @@ final class QuranText extends StatelessWidget {
   final SurahNameSpan? after;
 
   final WordSpan? _word;
+  final _QuotedRange? _range;
   final bool _quoted;
 
   @override
@@ -191,9 +220,20 @@ final class QuranText extends StatelessWidget {
 
   List<InlineSpan> _quotedSpans(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final range = _range;
     return [
       TextSpan(text: l10n.ayahQuoteOpen),
-      TextSpan(text: text.verbatim),
+      if (range == null)
+        TextSpan(text: text.verbatim)
+      else
+        for (final (index, ayah) in range.ayat.indexed) ...[
+          if (index > 0) const TextSpan(text: ' '),
+          TextSpan(text: ayah.verbatim),
+          TextSpan(
+            text: l10n.copyRangeAyahNumber(arabicDigits(range.first + index)),
+            style: range.numberStyle,
+          ),
+        ],
       TextSpan(text: l10n.ayahQuoteClose),
       ?after,
     ];
@@ -212,6 +252,12 @@ TextStyle _styleOf(QuranTextSize size) => switch (size) {
   QuranTextSize.focus => AppTextStyles.quranFocus,
   QuranTextSize.compact => _quranCompact,
 };
+
+typedef _QuotedRange = ({
+  List<PackText> ayat,
+  int first,
+  TextStyle numberStyle,
+});
 
 const Locale _arabic = Locale('ar');
 

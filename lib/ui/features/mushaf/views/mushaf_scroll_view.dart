@@ -42,7 +42,7 @@ import 'package:holyquran/ui/features/mushaf/views/surah_info_text.dart';
 /// Its gestures are the reader's (PRD §7.4): a tap or long press reaches the
 /// view model, which selects an ayah or toggles the interface; a pinch steps
 /// the text size (`RD-07`) and keeps the ayah under the fingers in place; the
-/// margins show the marks and the ribbons of bookmarks.
+/// margins show the marks, the ribbons of bookmarks and the mark of a note.
 ///
 /// It also follows the recitation (`SY-03`): when the view model asks, it
 /// brings the ayah being recited into view, unless that ayah is already in
@@ -432,8 +432,11 @@ final class _MushafScrollViewState extends State<MushafScrollView> {
   Widget _margin(BuildContext context, BlockLayout layout) =>
       ValueListenableBuilder(
         valueListenable: _model.bookmarks.ribbons,
-        builder: (context, ribbons, _) =>
-            BlockMargin(layout: layout, bookmarks: ribbons),
+        builder: (context, ribbons, _) => ValueListenableBuilder(
+          valueListenable: _model.notes.annotated,
+          builder: (context, notes, _) =>
+              BlockMargin(layout: layout, bookmarks: ribbons, notes: notes),
+        ),
       );
 
   void _loadNextIfNear([ScrollMetrics? metrics]) {

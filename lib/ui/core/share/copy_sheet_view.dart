@@ -6,7 +6,7 @@ import 'package:holyquran/ui/core/share/copy_sheet_view_model.dart';
 import 'package:holyquran/ui/core/widgets/copy_sheet.dart';
 
 /// The copy sheet for the view model [create] makes. It closes once the
-/// ayah is on the clipboard, and tells a screen reader so, in words only it
+/// ayat are on the clipboard, and tells a screen reader so, in words only it
 /// hears (D-168).
 class CopySheetView extends StatefulWidget {
   const CopySheetView({required this.create, super.key});
@@ -32,7 +32,9 @@ class _CopySheetViewState extends State<CopySheetView> {
         (ModalRoute.isCurrentOf(context) ?? false)) {
       SemanticsService.sendAnnouncement(
         View.of(context),
-        AppLocalizations.of(context).copyConfirmed,
+        _viewModel.count > 1
+            ? AppLocalizations.of(context).copyConfirmedRange
+            : AppLocalizations.of(context).copyConfirmed,
         Directionality.of(context),
       );
       Navigator.of(context).pop();
@@ -55,8 +57,14 @@ class _CopySheetViewState extends State<CopySheetView> {
       onSelected: _viewModel.select,
       onCopy: _viewModel.copy.running ? null : _viewModel.copy.execute,
       ayah: _viewModel.preview?.ayah,
-      surahName: _viewModel.preview?.surahName,
+      surahName:
+          _viewModel.preview?.surahName ?? _viewModel.rangePreview?.surahName,
       ayahNumber: _viewModel.preview?.ayahNumber,
+      count: _viewModel.count,
+      maxCount: _viewModel.maxCount,
+      onCountChanged: _viewModel.setCount,
+      ayat: _viewModel.rangePreview?.ayat,
+      firstAyah: _viewModel.rangePreview?.first,
     ),
   );
 }

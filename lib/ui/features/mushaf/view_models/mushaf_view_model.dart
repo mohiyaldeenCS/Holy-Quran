@@ -6,6 +6,7 @@ import 'package:holyquran/data/repositories/app_settings_repository.dart';
 import 'package:holyquran/data/repositories/bookmark_repository.dart';
 import 'package:holyquran/data/repositories/category_repository.dart';
 import 'package:holyquran/data/repositories/keep_awake_repository.dart';
+import 'package:holyquran/data/repositories/note_repository.dart';
 import 'package:holyquran/data/repositories/pack_integrity_repository.dart';
 import 'package:holyquran/data/repositories/player_repository.dart';
 import 'package:holyquran/data/repositories/quran_index_repository.dart';
@@ -25,6 +26,7 @@ import 'package:holyquran/ui/core/reader/reader_text_scale.dart';
 import 'package:holyquran/ui/core/reader/surah_text.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/reader_bookmarks.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/reader_keep_awake.dart';
+import 'package:holyquran/ui/features/mushaf/view_models/reader_notes.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/reader_surah.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/recitation_follow.dart';
 import 'package:holyquran/utils/command.dart';
@@ -81,6 +83,7 @@ final class MushafViewModel extends ChangeNotifier {
     AppSettingsRepository? settings,
     BookmarkRepository? bookmarks,
     CategoryRepository? categories,
+    NoteRepository? notes,
     KeepAwakeRepository? keepAwake,
     PlayerRepository? player,
     SpokenRangeRepository? spokenRange,
@@ -91,6 +94,7 @@ final class MushafViewModel extends ChangeNotifier {
          bookmarks: bookmarks,
          categories: categories,
        ),
+       notes = ReaderNotes(notes),
        follow = RecitationFollow(player, spokenRange: spokenRange),
        _textStep = _stepOf(settings) {
     _integrity?.addListener(_onIntegrity);
@@ -100,6 +104,7 @@ final class MushafViewModel extends ChangeNotifier {
     _recitationHeard = follow.heard != null;
     follow.addListener(_onFollow);
     unawaited(this.bookmarks.load());
+    unawaited(this.notes.load());
   }
 
   static int _stepOf(AppSettingsRepository? settings) => settings == null
@@ -114,6 +119,9 @@ final class MushafViewModel extends ChangeNotifier {
 
   /// The bookmarks of the ayat the reader shows.
   final ReaderBookmarks bookmarks;
+
+  /// The ayat that have a note.
+  final ReaderNotes notes;
 
   /// The recitation the reader follows.
   final RecitationFollow follow;
@@ -612,6 +620,7 @@ final class MushafViewModel extends ChangeNotifier {
       ..removeListener(_onFollow)
       ..dispose();
     bookmarks.dispose();
+    notes.dispose();
     _integrity?.removeListener(_onIntegrity);
     _positions?.removeListener(_onPositions);
     _settings?.removeListener(_onSettings);

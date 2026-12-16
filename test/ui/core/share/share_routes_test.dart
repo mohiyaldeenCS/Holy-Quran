@@ -16,6 +16,7 @@ import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/routing/router.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/ui/core/app.dart';
+import 'package:holyquran/ui/core/l10n/arabic_digits.dart';
 import 'package:holyquran/ui/core/share/ayah_copy_text.dart';
 import 'package:holyquran/ui/core/share/share_card_sheet.dart';
 import 'package:holyquran/ui/core/share/share_card_sheet_view.dart';
@@ -107,6 +108,64 @@ void main() {
     expect(clipboard.copied.map(utf8.encode), [
       utf8.encode((expected as Ok<String>).value),
     ]);
+    expect(find.byType(CopySheet), findsNothing);
+  });
+
+  testWidgets('the copy sheet copies several ayat once the stepper is '
+      'raised, announces them, and closes', (tester) async {
+    final announced = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<dynamic>(
+      SystemChannels.accessibility,
+      (message) async {
+        if (message case {
+          'type': 'announce',
+          'data': {'message': final text},
+        }) {
+          announced.add(text as String);
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger
+          .setMockDecodedMessageHandler<dynamic>(
+            SystemChannels.accessibility,
+            null,
+          ),
+    );
+    final (router, clipboard) = await pumpApp(tester);
+    final address = ayat.firstWhere((a) => a.address.surah == 2).address;
+    unawaited(router.push(Routes.copySheet(address)));
+    await tester.pumpAndSettle();
+    expect(find.text(_l10n.copySheetTitle), findsOneWidget);
+    expect(find.text(_l10n.copyRangeCount), findsOneWidget);
+
+    final plus = find.bySemanticsLabel(
+      _l10n.stepperIncrease(_l10n.copyRangeCount),
+    );
+    await tester.tap(plus);
+    await tester.pumpAndSettle();
+    await tester.tap(plus);
+    await tester.pumpAndSettle();
+    expect(find.text(_l10n.copySheetTitleRange), findsOneWidget);
+    expect(find.text(arabicDigits(3)), findsOneWidget);
+    final range = tester.widget<CopySheet>(find.byType(CopySheet));
+    expect(range.ayat, hasLength(3));
+    expect(range.firstAyah, address.ayah);
+
+    final copy = find.widgetWithText(Button, _l10n.copyAction);
+    await tester.ensureVisible(copy);
+    await tester.pumpAndSettle();
+    await tester.tap(copy);
+    await tester.pumpAndSettle();
+    final expected = await AyahCopyText(
+      pack.openRepository(),
+      _l10n,
+    ).compose(address, CopyForm.withSurahAndNumber, count: 3);
+    expect(clipboard.copied.map(utf8.encode), [
+      utf8.encode((expected as Ok<String>).value),
+    ]);
+    expect(announced, [_l10n.copyConfirmedRange]);
     expect(find.byType(CopySheet), findsNothing);
   });
 
