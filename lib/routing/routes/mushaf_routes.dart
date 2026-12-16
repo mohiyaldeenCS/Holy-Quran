@@ -80,8 +80,11 @@ FeatureRoutes mushafRoutesFor(({String id, int version})? basePack) =>
             path: '${Routes.mushaf}/${RoutePaths.mushafPage}',
             builder: (context, state) => _untilSurahChosen(
               context,
-              page: (context) =>
-                  _pageReader(context, page: Routes.pageNumberOf(state)),
+              page: (context) => _pageReader(
+                context,
+                page: Routes.pageNumberOf(state),
+                savesOpening: true,
+              ),
               surah: (context) => _reader(context, null, basePack?.id),
             ),
           ),
@@ -91,8 +94,12 @@ FeatureRoutes mushafRoutesFor(({String id, int version})? basePack) =>
               final address = Routes.addressOf(state);
               return _untilSurahChosen(
                 context,
-                page: (context) =>
-                    _pageReader(context, address: address, declineAt: address),
+                page: (context) => _pageReader(
+                  context,
+                  address: address,
+                  declineAt: address,
+                  savesOpening: true,
+                ),
                 surah: (context) => _reader(context, address, basePack?.id),
               );
             },
@@ -211,6 +218,8 @@ Widget _reader(
       integrity: context.read<PackIntegrityRepository?>(),
       basePackId: basePackId,
       address: address,
+      // A reader opened at an address is where the user asked to go.
+      savesOpening: address != null,
       settings: context.read<AppSettingsRepository?>(),
       bookmarks: context.read<BookmarkRepository?>(),
       categories: context.read<CategoryRepository?>(),
@@ -257,12 +266,15 @@ AyahTools _ayahTools(BuildContext context) {
 // reader opens at [declineAt], the ayah the page reader was opened at. The tab
 // root's page reader and the one the redirects open at the last position are
 // told apart from a link by that position: the tab's own reader opens there,
-// so a decline goes to the tab and leaves one reader, as Back leaves it.
+// so a decline goes to the tab and leaves one reader, as Back leaves it. A
+// reader opened by a link saves where it opens as the user's position
+// ([savesOpening]); the tab's own reader saves nothing until the user turns.
 Widget _pageReader(
   BuildContext context, {
   int? page,
   QuranAddress? address,
   QuranAddress? declineAt,
+  bool savesOpening = false,
 }) => _withModeChoice(
   context,
   MultiProvider(
@@ -279,6 +291,7 @@ Widget _pageReader(
           player: context.read<PlayerRepository?>(),
           tools: _ayahTools(context),
           position: _pagePosition(context),
+          savesOpening: savesOpening,
         ),
       ),
       ChangeNotifierProvider<PagesDownloadViewModel?>(create: _pagesDownload),

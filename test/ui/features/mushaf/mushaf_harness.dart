@@ -117,6 +117,7 @@ final class MushafRig {
 
   MushafViewModel viewModel({
     QuranAddress? address,
+    bool savesOpening = false,
     ReadingPositionRepository? positions,
     AppSettingsRepository? settings,
     BookmarkRepository? bookmarks,
@@ -132,6 +133,7 @@ final class MushafRig {
     positions: positions,
     integrity: integrity,
     address: address,
+    savesOpening: savesOpening,
     settings: settings,
     bookmarks: bookmarks,
     categories: categories,
@@ -278,12 +280,23 @@ final class SheetLog {
     Set<String> without = const {},
   }) => GoRouter(
     routes: [
-      GoRoute(
-        path: '/',
-        builder: (context, state) => SizedBox.fromSize(
-          size: const Size(readerWidth, readerHeight),
-          child: MushafScreen(key: ObjectKey(viewModel), viewModel: viewModel),
-        ),
+      // The reader sits in a navigator of its own, as the tab's reader does,
+      // and the sheets lie over it on the root's: the reader stays the
+      // current route of its navigator while a sheet is open.
+      ShellRoute(
+        builder: (context, state, child) => child,
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, state) => SizedBox.fromSize(
+              size: const Size(readerWidth, readerHeight),
+              child: MushafScreen(
+                key: ObjectKey(viewModel),
+                viewModel: viewModel,
+              ),
+            ),
+          ),
+        ],
       ),
       for (final path in [
         RoutePaths.playOptionsSheet,

@@ -42,13 +42,18 @@ void main() {
     WidgetTester tester,
     FakeReadingPositionRepository positions, {
     QuranAddress? address,
+    bool savesOpening = false,
   }) async {
     setReaderView(tester);
     shown = ValueNotifier(true);
     chrome = ShellChrome();
     addTearDown(shown.dispose);
     addTearDown(chrome.dispose);
-    final viewModel = rig.viewModel(address: address, positions: positions);
+    final viewModel = rig.viewModel(
+      address: address,
+      positions: positions,
+      savesOpening: savesOpening,
+    );
     addTearDown(viewModel.dispose);
     await tester.pumpWidget(readerApp(viewModel, shown: shown, chrome: chrome));
     await tester.pumpAndSettle();
@@ -248,6 +253,48 @@ void main() {
         expect(positions.last, at(2, 30));
       });
     }
+
+    testWidgets('a reader the user asked to open at an ayah saves it, as '
+        'a scroll to it would', (tester) async {
+      final positions = FakeReadingPositionRepository(last: at(2, 30));
+      await pumpReader(
+        tester,
+        positions,
+        address: at(2, 5),
+        savesOpening: true,
+      );
+
+      expect(positions.saved, [at(2, 5)]);
+      expect(positions.last, at(2, 5));
+    });
+
+    testWidgets('one asked to open at the position it already is saves '
+        'nothing', (tester) async {
+      final positions = FakeReadingPositionRepository(last: at(2, 30));
+      await pumpReader(
+        tester,
+        positions,
+        address: at(2, 30),
+        savesOpening: true,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+
+      expect(positions.saved, isEmpty);
+    });
+
+    testWidgets('one asked to open at an address outside the edition saves '
+        'nothing', (tester) async {
+      final positions = FakeReadingPositionRepository(last: at(2, 30));
+      await pumpReader(
+        tester,
+        positions,
+        address: at(2, 400),
+        savesOpening: true,
+      );
+
+      expect(positions.saved, isEmpty);
+    });
 
     testWidgets('a reader only opened never overwrites the position', (
       tester,

@@ -61,7 +61,10 @@ final class ReaderUnavailable implements Exception {
 /// It opens at the address of its route, else at the last reading position,
 /// else at the first ayah. The first visible ayah is saved when a scroll the
 /// user made ends and when the reader is left (`RD-12`, D-106); a reader only
-/// opened, or only shown again, never overwrites the position. Shown again,
+/// opened, or only shown again, never overwrites the position; one the user
+/// asked to go to its address (a link, a search result, a bookmark, «اذهب
+/// إلى»), told by `savesOpening`, saves that ayah once it has opened there, as
+/// scrolling to it would. Shown again,
 /// it keeps what it has when no other reader saved a position meanwhile, and
 /// else reopens at the saved position (a reader opened over this one moves
 /// the position on).
@@ -80,6 +83,7 @@ final class MushafViewModel extends ChangeNotifier {
     this._integrity,
     this._basePackId,
     this._address,
+    this._savesOpening = false,
     AppSettingsRepository? settings,
     BookmarkRepository? bookmarks,
     CategoryRepository? categories,
@@ -130,6 +134,7 @@ final class MushafViewModel extends ChangeNotifier {
   final QuranIndexRepository? _index;
   final ReadingPositionRepository? _positions;
   final PackIntegrityRepository? _integrity;
+  final bool _savesOpening;
 
   /// The id of the base pack the app reads; null when it reads none.
   final String? _basePackId;
@@ -386,6 +391,7 @@ final class MushafViewModel extends ChangeNotifier {
         _surahs.any((surah) => surah.info.number == target.surah);
     _seen = _positions?.last;
     if (kept) return const Ok(null);
+    final first = !_opened;
     _opened = true;
     final surah = await _readSurah(target.surah);
     if (_disposed) return const Ok(null);
@@ -399,10 +405,19 @@ final class MushafViewModel extends ChangeNotifier {
         _position = null;
         showFirstVisible(target);
         notifyListeners();
+        if (first && _savesOpening && target == _address?.ayahAddress) {
+          unawaited(_saveReached(target));
+        }
         return const Ok(null);
       case Failure(:final error):
         return _unavailable(error);
     }
+  }
+
+  Future<void> _saveReached(QuranAddress ayah) async {
+    if (_positions?.last == ayah) return;
+    _seen = ayah;
+    await _positions?.save(ayah);
   }
 
   /// Whether [showAt] can show [address]: the reader has its text and the

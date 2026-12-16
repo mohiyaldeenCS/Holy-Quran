@@ -143,13 +143,15 @@ void main() {
     await pumpApp(tester, Routes.mushafPage(1), positions: positions);
     final model = modelOf(tester);
     await loaded(tester, model);
-    expect(positions.saved, isEmpty);
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    // Going to a page is a move too: the page opened at is the position.
+    final opening = [...positions.saved];
 
     model.turnTo(3);
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pumpAndSettle();
 
-    expect(positions.saved, [QuranAddress('hafs', 1, 5)]);
+    expect(positions.saved, [...opening, QuranAddress('hafs', 1, 5)]);
   });
 
   testWidgets('a word address in the canonical form opens its ayah\'s '

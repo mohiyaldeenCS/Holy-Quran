@@ -63,9 +63,49 @@ void main() {
     expect(positions.saved, [_at(2, 11)]);
   });
 
+  group('an ayah the user went to', () {
+    test('is saved as it is, not as the first ayah of its page', () async {
+      await position.reached(_at(2, 11));
+
+      expect(positions.saved, [_at(2, 11)]);
+      expect(positions.last, _at(2, 11));
+    });
+
+    test('is saved as an ayah when the address names a word', () async {
+      await position.reached(QuranAddress('hafs', 3, 4, 2));
+
+      expect(positions.saved, [_at(3, 4)]);
+    });
+
+    test('is not saved again when it is the position already', () async {
+      positions.last = _at(2, 11);
+
+      await position.reached(_at(2, 11));
+
+      expect(positions.saved, isEmpty);
+    });
+  });
+
   group('the page reader', () {
     late PageReaderViewModel model;
     var disposed = false;
+
+    Future<void> openAsked(
+      int page, {
+      QuranAddress? address,
+      bool savesOpening = true,
+    }) async {
+      disposed = false;
+      model = PageReaderViewModel(
+        pages: pages,
+        page: page,
+        address: address,
+        position: position,
+        savesOpening: savesOpening,
+      );
+      await model.open();
+      await _settle();
+    }
 
     Future<void> open(int page) async {
       disposed = false;
@@ -80,6 +120,39 @@ void main() {
 
     test('saves nothing for a page it was only opened at', () async {
       await open(5);
+
+      expect(positions.saved, isEmpty);
+    });
+
+    test('saves the first ayah of the page the user asked to go to', () async {
+      await openAsked(5);
+
+      expect(positions.saved, [_at(2, 10)]);
+    });
+
+    test(
+      'saves the ayah the user asked to go to, not its page\'s first',
+      () async {
+        pages.pages[_at(2, 11)] = const Ok(5);
+
+        await openAsked(1, address: _at(2, 11));
+
+        expect(model.page, 5);
+        expect(positions.saved, [_at(2, 11)]);
+      },
+    );
+
+    test('saves nothing for an ayah the pack has no page for', () async {
+      await openAsked(1, address: _at(2, 11));
+
+      expect(model.unplacedAddress, _at(2, 11));
+      expect(positions.saved, isEmpty);
+    });
+
+    test('saves nothing when it was not asked to go anywhere', () async {
+      pages.pages[_at(2, 11)] = const Ok(5);
+
+      await openAsked(5, address: _at(2, 11), savesOpening: false);
 
       expect(positions.saved, isEmpty);
     });
