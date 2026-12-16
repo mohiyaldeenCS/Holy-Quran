@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide IconButton;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/data/repositories/app_settings_repository.dart';
 import 'package:holyquran/data/repositories/catalogue_repository.dart';
+import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/data/repositories/pack_install_repository.dart';
 import 'package:holyquran/data/repositories/pack_integrity_repository.dart';
 import 'package:holyquran/domain/models/install_job.dart';
@@ -19,6 +20,7 @@ import 'package:holyquran/ui/core/widgets/progress_bar.dart';
 import 'package:holyquran/ui/core/widgets/resource_row.dart';
 import 'package:holyquran/ui/core/widgets/small_button.dart';
 import 'package:holyquran/ui/core/widgets/storage_bar.dart';
+import 'package:holyquran/ui/features/resources/view_models/recitation_section_view_model.dart';
 import 'package:holyquran/ui/features/resources/view_models/resources_view_model.dart';
 import 'package:holyquran/ui/features/resources/views/pack_row.dart';
 import 'package:holyquran/ui/features/resources/views/resources_screen.dart';
@@ -30,8 +32,11 @@ import '../../../../../testing/fakes/fake_app_settings_repository.dart';
 import '../../../../../testing/fakes/fake_catalogue_repository.dart';
 import '../../../../../testing/fakes/fake_pack_install_repository.dart';
 import '../../../../../testing/fakes/fake_pack_integrity_repository.dart';
+import '../../../../../testing/fakes/fake_quran_index_repository.dart';
+import '../../../../../testing/fakes/fake_recitation_repository.dart';
 import '../../../../../testing/golden.dart';
 import '../pages_fixtures.dart';
+import '../recitation_downloads_fixtures.dart';
 import '../resources_fixtures.dart';
 
 final _l10n = lookupAppLocalizations(const Locale('ar'));
@@ -241,6 +246,65 @@ void main() {
     expect(
       tester.getSemantics(find.byType(StorageBar).first).value,
       _l10n.percentValue('١٠٠'),
+    );
+  });
+
+  testWidgets('recitation audio counts in the total every bar is out of', (
+    tester,
+  ) async {
+    final downloads = FakeRecitationDownloadRepository()
+      ..onDevice = {ayahPath(64, 1, 1), ayahPath(64, 1, 2)};
+    _installs.installed = [
+      installedRecitationPack(),
+      installedTafsir(downloadedId),
+    ];
+    final recitations = RecitationSectionViewModel(
+      recitations: FakeRecitationRepository(_catalogue.catalogue!.recitations),
+      catalogue: _catalogue,
+      installs: _installs,
+      integrity: _integrity,
+      downloads: downloads,
+      settings: InMemoryDownloadSettingsRepository(),
+      index: FakeQuranIndexRepository.synthetic(),
+      refreshEvery: Duration.zero,
+    );
+    addTearDown(recitations.dispose);
+    tester.view
+      ..physicalSize = const Size(400, 2400)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final viewModel = ResourcesViewModel(
+      catalogue: _catalogue,
+      installs: _installs,
+      integrity: _integrity,
+      freeBytes: () async => 6000000,
+    );
+    addTearDown(viewModel.dispose);
+    await tester.pumpWidget(
+      goldenApp(
+        ReadingTheme.paper,
+        ResourcesScreen(viewModel: viewModel, recitations: recitations),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    const audio = 2 * fileBytes;
+    expect(recitations.audioBytes, audio);
+    StorageBar bar(String label) => tester.widget<StorageBar>(
+      find.byWidgetPredicate(
+        (widget) => widget is StorageBar && widget.label == label,
+      ),
+    );
+    final tafsirs = bar(_l10n.resourceCategoryTafsirs);
+    final recitationBar = bar(_l10n.resourceCategoryRecitations);
+    expect(tafsirs.usedBytes, 1000);
+    expect(tafsirs.totalBytes, 1000 + audio);
+    expect(recitationBar.totalBytes, 1000 + audio);
+    expect(recitationBar.usedBytes, audio);
+    expect(tafsirs.usedBytes / tafsirs.totalBytes, lessThan(0.01));
+    expect(
+      recitationBar.usedBytes,
+      lessThanOrEqualTo(recitationBar.totalBytes),
     );
   });
 

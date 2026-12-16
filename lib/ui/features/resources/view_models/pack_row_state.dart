@@ -54,9 +54,9 @@ final class PackRowState {
 
   ResourceState get state => resource.state;
 
-  /// From 0 to 1 while downloading, 0 while the size is not known, [lastProgress]
-  /// while the job waits for its network, and 1 once every file has arrived
-  /// and is being verified.
+  /// From 0 to 1 while downloading, 0 while the size is not known,
+  /// [lastProgress] while the job waits for its network, and 1 once every
+  /// file has arrived and is being verified.
   double get progress => switch (state) {
     ResourceDownloading(
       job: InstallDownloading(:final progress) ||
