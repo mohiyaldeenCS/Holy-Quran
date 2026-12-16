@@ -50,6 +50,7 @@ final class RecitationSectionViewModel extends ChangeNotifier {
   final RecitationRepository _recitations;
   final CatalogueRepository _catalogue;
   final PackInstallRepository _installs;
+  final _progress = DownloadProgressMemory();
   final PackIntegrityRepository _integrity;
   final RecitationDownloadRepository _downloads;
   final DownloadSettingsRepository _settings;
@@ -288,6 +289,7 @@ final class RecitationSectionViewModel extends ChangeNotifier {
       resource,
       integrityFailed:
           installed != null && _integrity.stateOf(entry.id) is IntegrityFailed,
+      lastProgress: _progress.of(resource),
     );
     final hasJob = jobs.values.any(
       (job) =>

@@ -118,18 +118,17 @@ void main() {
     final [tafsirs, riwayat] = model.sections;
     expect(tafsirs.usedBytes, 1000);
     expect(riwayat.usedBytes, 0);
-    expect(model.storageBytes, 1000 + 3000);
+    expect(model.installedBytes, 1000);
+    expect(model.freeBytes, 3000);
   });
 
-  test(
-    'an unknown free space leaves the installed packs as the whole',
-    () async {
-      installs.installed = [installedTafsir(downloadedId, bytes: 700)];
-      final model = viewModel(free: null);
-      await pumpEventQueue();
-      expect(model.storageBytes, 700);
-    },
-  );
+  test('an unknown free space is null', () async {
+    installs.installed = [installedTafsir(downloadedId, bytes: 700)];
+    final model = viewModel(free: null);
+    await pumpEventQueue();
+    expect(model.freeBytes, isNull);
+    expect(model.installedBytes, 700);
+  });
 
   test('download, delete and download again call the installer', () async {
     installs.installed = [installedTafsir(failedId)];
@@ -458,7 +457,7 @@ void main() {
       installs.installed = [installedTafsir(downloadedId, bytes: 500)];
       await pumpEventQueue();
       expect(reads, 2);
-      expect(model.storageBytes, 500 + 2900);
+      expect(model.freeBytes, 2900);
     },
   );
 
@@ -480,7 +479,7 @@ void main() {
     answers[1].complete(9000);
     answers[0].complete(9000);
     await pumpEventQueue();
-    expect(model.storageBytes, 500 + 2000);
+    expect(model.freeBytes, 2000);
   });
 
   test('says the catalogue is unreachable when none is kept', () async {

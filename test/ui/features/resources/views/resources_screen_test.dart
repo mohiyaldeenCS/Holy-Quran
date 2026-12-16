@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide IconButton;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/data/repositories/app_settings_repository.dart';
 import 'package:holyquran/data/repositories/catalogue_repository.dart';
+import 'package:holyquran/data/repositories/download_settings_repository.dart';
 import 'package:holyquran/data/repositories/pack_install_repository.dart';
 import 'package:holyquran/data/repositories/pack_integrity_repository.dart';
 import 'package:holyquran/domain/models/install_job.dart';
@@ -19,9 +20,11 @@ import 'package:holyquran/ui/core/widgets/progress_bar.dart';
 import 'package:holyquran/ui/core/widgets/resource_row.dart';
 import 'package:holyquran/ui/core/widgets/small_button.dart';
 import 'package:holyquran/ui/core/widgets/storage_bar.dart';
+import 'package:holyquran/ui/features/resources/view_models/recitation_section_view_model.dart';
 import 'package:holyquran/ui/features/resources/view_models/resources_view_model.dart';
 import 'package:holyquran/ui/features/resources/views/pack_row.dart';
 import 'package:holyquran/ui/features/resources/views/resources_screen.dart';
+import 'package:holyquran/ui/features/resources/views/sections/delete_resource_sheet.dart';
 import 'package:holyquran/ui/features/resources/views/storage_summary.dart';
 import 'package:provider/provider.dart';
 
@@ -29,11 +32,19 @@ import '../../../../../testing/fakes/fake_app_settings_repository.dart';
 import '../../../../../testing/fakes/fake_catalogue_repository.dart';
 import '../../../../../testing/fakes/fake_pack_install_repository.dart';
 import '../../../../../testing/fakes/fake_pack_integrity_repository.dart';
+import '../../../../../testing/fakes/fake_quran_index_repository.dart';
+import '../../../../../testing/fakes/fake_recitation_repository.dart';
 import '../../../../../testing/golden.dart';
 import '../pages_fixtures.dart';
+import '../recitation_downloads_fixtures.dart';
 import '../resources_fixtures.dart';
 
 final _l10n = lookupAppLocalizations(const Locale('ar'));
+
+Finder _inSheet(String text) => find.descendant(
+  of: find.byType(DeleteResourceSheet),
+  matching: find.text(text),
+);
 
 late FakeCatalogueRepository _catalogue;
 late FakePackInstallRepository _installs;
@@ -199,6 +210,9 @@ void main() {
 
     await tester.tap(_inRow(firstUseId, find.text(_l10n.resourceDownload)));
     await tester.tap(_inRow(downloadedId, find.text(_l10n.resourceDelete)));
+    await tester.pumpAndSettle();
+    await tester.tap(_inSheet(_l10n.resourceDelete));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(
       _inRow(failedId, find.text(_l10n.resourceRedownload)),
     );
@@ -213,7 +227,7 @@ void main() {
     ]);
   });
 
-  testWidgets('each category has its storage bar out of the whole', (
+  testWidgets('each category has its storage bar out of what resources use', (
     tester,
   ) async {
     _everyState();
@@ -224,8 +238,100 @@ void main() {
       [_l10n.resourceCategoryTafsirs, _l10n.resourceCategoryRiwayat],
     );
     expect([for (final bar in bars) bar.usedBytes], [4000, 0]);
-    expect({for (final bar in bars) bar.totalBytes}, {viewModel.storageBytes});
-    expect(viewModel.storageBytes, 4000 + 6000);
+    expect(
+      {for (final bar in bars) bar.totalBytes},
+      {viewModel.installedBytes},
+    );
+    expect(viewModel.installedBytes, 4000);
+    expect(
+      tester.getSemantics(find.byType(StorageBar).first).value,
+      _l10n.percentValue('١٠٠'),
+    );
+  });
+
+  testWidgets('recitation audio counts in the total every bar is out of', (
+    tester,
+  ) async {
+    final downloads = FakeRecitationDownloadRepository()
+      ..onDevice = {ayahPath(64, 1, 1), ayahPath(64, 1, 2)};
+    _installs.installed = [
+      installedRecitationPack(),
+      installedTafsir(downloadedId),
+    ];
+    final recitations = RecitationSectionViewModel(
+      recitations: FakeRecitationRepository(_catalogue.catalogue!.recitations),
+      catalogue: _catalogue,
+      installs: _installs,
+      integrity: _integrity,
+      downloads: downloads,
+      settings: InMemoryDownloadSettingsRepository(),
+      index: FakeQuranIndexRepository.synthetic(),
+      refreshEvery: Duration.zero,
+    );
+    addTearDown(recitations.dispose);
+    tester.view
+      ..physicalSize = const Size(400, 2400)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final viewModel = ResourcesViewModel(
+      catalogue: _catalogue,
+      installs: _installs,
+      integrity: _integrity,
+      freeBytes: () async => 6000000,
+    );
+    addTearDown(viewModel.dispose);
+    await tester.pumpWidget(
+      goldenApp(
+        ReadingTheme.paper,
+        ResourcesScreen(viewModel: viewModel, recitations: recitations),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    const audio = 2 * fileBytes;
+    expect(recitations.audioBytes, audio);
+    StorageBar bar(String label) => tester.widget<StorageBar>(
+      find.byWidgetPredicate(
+        (widget) => widget is StorageBar && widget.label == label,
+      ),
+    );
+    final tafsirs = bar(_l10n.resourceCategoryTafsirs);
+    final recitationBar = bar(_l10n.resourceCategoryRecitations);
+    expect(tafsirs.usedBytes, 1000);
+    expect(tafsirs.totalBytes, 1000 + audio);
+    expect(recitationBar.totalBytes, 1000 + audio);
+    expect(recitationBar.usedBytes, audio);
+    expect(tafsirs.usedBytes / tafsirs.totalBytes, lessThan(0.01));
+    expect(
+      recitationBar.usedBytes,
+      lessThanOrEqualTo(recitationBar.totalBytes),
+    );
+  });
+
+  testWidgets('deleting a pack asks first, and cancelling deletes nothing', (
+    tester,
+  ) async {
+    _everyState();
+    await _pump(tester);
+
+    await tester.tap(_inRow(downloadedId, find.text(_l10n.resourceDelete)));
+    await tester.pumpAndSettle();
+    expect(find.byType(DeleteResourceSheet), findsOneWidget);
+    expect(_installs.calls, isEmpty);
+    expect(
+      _inSheet(
+        _l10n.resourceDeleteNamed(
+          _catalogue.catalogue!.pack(downloadedId)!.title,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(_l10n.deletePackBody), findsOneWidget);
+
+    await tester.tap(_inSheet(_l10n.resourceCancel));
+    await tester.pumpAndSettle();
+    expect(find.byType(DeleteResourceSheet), findsNothing);
+    expect(_installs.calls, isEmpty);
   });
 
   testWidgets('says «تعذّر الاتصال» when no catalogue can be had', (
@@ -535,7 +641,10 @@ void main() {
       _catalogue.catalogue = pagesCatalogue();
       await tester.pumpAndSettle();
       await tester.tap(_inRow(pagesId, find.text(_l10n.resourceDelete)));
-      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(_installs.calls, isEmpty);
+      await tester.tap(_inSheet(_l10n.resourceDelete));
+      await tester.pumpAndSettle();
       expect(_installs.calls, [('delete', pagesId)]);
     });
   });

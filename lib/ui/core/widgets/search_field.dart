@@ -121,58 +121,64 @@ class _SearchFieldState extends State<SearchField> {
       ),
     );
     // :focus-within: the clear button's focus turns the ring too.
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      includeSemantics: false,
-      onFocusChange: _onFocusChange,
-      child: DecoratedBox(
-        // A border drawn inside the box, as an inset box-shadow: no layout.
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(AppRadius.radiusButton),
-          border: Border.all(
-            color: _focused ? colors.primary : colors.lineStrong,
-            width: _focused
-                ? SearchFieldBox.focusedRingWidth
-                : SearchFieldBox.ringWidth,
-          ),
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: SearchFieldBox.height),
-          child: Padding(
-            padding: const EdgeInsetsDirectional.only(
-              start: AppSpacing.space4,
-              end: _endInset,
+    // A boundary of its own: without one, the field's node takes in the
+    // loose texts of its neighbours and spans their whole area, an unnamed
+    // text field to a screen reader.
+    return Semantics(
+      container: true,
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        includeSemantics: false,
+        onFocusChange: _onFocusChange,
+        child: DecoratedBox(
+          // A border drawn inside the box, as an inset box-shadow: no layout.
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(AppRadius.radiusButton),
+            border: Border.all(
+              color: _focused ? colors.primary : colors.lineStrong,
+              width: _focused
+                  ? SearchFieldBox.focusedRingWidth
+                  : SearchFieldBox.ringWidth,
             ),
-            child: ValueListenableBuilder<TextEditingValue>(
-              valueListenable: widget.controller,
-              builder: (context, value, field) => Row(
-                spacing: _gap,
-                children: [
-                  Icon(
-                    IconName.search,
-                    size: _iconSize,
-                    color: colors.inkMuted,
-                  ),
-                  Expanded(
-                    child: Semantics(
-                      // `aria-label`: the shown hint names the empty field;
-                      // once it holds text, the hint is gone and this does.
-                      label: value.text.isEmpty ? null : hint,
-                      child: field,
-                    ),
-                  ),
-                  if (value.text.isNotEmpty)
-                    IconButton(
-                      icon: IconName.close,
-                      label: l10n.searchFieldClear,
-                      iconSize: _iconSize,
-                      onPressed: _clear,
-                    ),
-                ],
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: SearchFieldBox.height),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(
+                start: AppSpacing.space4,
+                end: _endInset,
               ),
-              child: input,
+              child: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: widget.controller,
+                builder: (context, value, field) => Row(
+                  spacing: _gap,
+                  children: [
+                    Icon(
+                      IconName.search,
+                      size: _iconSize,
+                      color: colors.inkMuted,
+                    ),
+                    Expanded(
+                      child: Semantics(
+                        // `aria-label`: the shown hint names the empty field;
+                        // once it holds text, the hint is gone and this does.
+                        label: value.text.isEmpty ? null : hint,
+                        child: field,
+                      ),
+                    ),
+                    if (value.text.isNotEmpty)
+                      IconButton(
+                        icon: IconName.close,
+                        label: l10n.searchFieldClear,
+                        iconSize: _iconSize,
+                        onPressed: _clear,
+                      ),
+                  ],
+                ),
+                child: input,
+              ),
             ),
           ),
         ),

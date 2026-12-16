@@ -53,6 +53,7 @@ final class ResourcesViewModel extends ChangeNotifier {
 
   final CatalogueRepository _catalogue;
   final PackInstallRepository _installs;
+  final _progress = DownloadProgressMemory();
   final PackIntegrityRepository _integrity;
   final Future<int?> Function() _freeBytes;
 
@@ -101,10 +102,6 @@ final class ResourcesViewModel extends ChangeNotifier {
 
   /// The free space of the device; null while it is not known (`OF-03`).
   int? get freeBytes => _free;
-
-  /// What the installed packs use plus the free space: the whole every
-  /// category's share is measured against.
-  int get storageBytes => installedBytes + (_free ?? 0);
 
   void download(String packId) {
     _forgetRollbackFailure(packId);
@@ -166,6 +163,7 @@ final class ResourcesViewModel extends ChangeNotifier {
           resource,
           integrityFailed: _installedFailed(resource.entry.id),
           rollbackFailed: _rollbackFailed.contains(resource.entry.id),
+          lastProgress: _progress.of(resource),
           previousVersion: _installs.installed
               .where((pack) => pack.id == resource.entry.id)
               .firstOrNull

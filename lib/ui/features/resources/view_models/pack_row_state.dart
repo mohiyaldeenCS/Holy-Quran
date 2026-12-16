@@ -25,6 +25,7 @@ final class PackRowState {
     required this.integrityFailed,
     this.previousVersion,
     this.rollbackFailed = false,
+    this.lastProgress = 0,
     this._bytesToFetch,
   });
 
@@ -38,6 +39,10 @@ final class PackRowState {
   /// The user's last rollback of this pack failed.
   final bool rollbackFailed;
 
+  /// How far the job had got when it last fetched, which the row keeps
+  /// showing while the job waits for its network.
+  final double lastProgress;
+
   final int? _bytesToFetch;
 
   CatalogueEntry get entry => resource.entry;
@@ -49,8 +54,9 @@ final class PackRowState {
 
   ResourceState get state => resource.state;
 
-  /// From 0 to 1 while downloading, 0 while the size is not known, and 1
-  /// once every file has arrived and is being verified.
+  /// From 0 to 1 while downloading, 0 while the size is not known,
+  /// [lastProgress] while the job waits for its network, and 1 once every
+  /// file has arrived and is being verified.
   double get progress => switch (state) {
     ResourceDownloading(
       job: InstallDownloading(:final progress) ||
@@ -58,7 +64,14 @@ final class PackRowState {
     ) =>
       progress.fraction ?? 0,
     ResourceDownloading(job: InstallVerifying()) => 1,
+    ResourceDownloading(job: InstallWaitingForNetwork()) => lastProgress,
     _ => 0,
+  };
+
+  /// The job waits for a network, or for Wi-Fi when its `wifiOnly` is set.
+  InstallWaitingForNetwork? get waiting => switch (state) {
+    ResourceDownloading(job: final InstallWaitingForNetwork waiting) => waiting,
+    _ => null,
   };
 
   /// A job that can be stopped: it waits, fetches or has not started.
@@ -107,5 +120,32 @@ final class PackRowState {
       DownloadFailed() => PackRowAlert.connection,
       _ => null,
     };
+  }
+}
+
+/// Remembers how far each pack's job got, because a job that waits for its
+/// network carries no progress of its own: the row would fall back to zero.
+final class DownloadProgressMemory {
+  final _fractions = <String, double>{};
+
+  /// The fraction of [resource]'s job to draw now. Call it each time the row
+  /// is built; it forgets a pack once it has no job.
+  double of(Resource resource) {
+    final id = resource.entry.id;
+    final fraction = switch (resource.state) {
+      ResourceDownloading(
+        job: InstallDownloading(:final progress) ||
+            InstallPaused(:final progress),
+      ) =>
+        progress.fraction ?? 0,
+      ResourceDownloading(job: InstallVerifying()) => 1.0,
+      ResourceDownloading() => _fractions[id] ?? 0,
+      _ => null,
+    };
+    if (fraction == null) {
+      _fractions.remove(id);
+      return 0;
+    }
+    return _fractions[id] = fraction;
   }
 }
