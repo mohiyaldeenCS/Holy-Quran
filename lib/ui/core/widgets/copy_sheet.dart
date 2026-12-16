@@ -71,6 +71,21 @@ class CopySheet extends StatelessWidget {
     final onCountChanged = this.onCountChanged;
     final title = count > 1 ? l10n.copySheetTitleRange : l10n.copySheetTitle;
     return CopySheetFrame(
+      scrolling: ayat != null
+          ? _RangePreview(
+              ayat: ayat,
+              firstAyah: firstAyah!,
+              surahName: surahName,
+              numbered: selected == CopyForm.withSurahAndNumber,
+            )
+          : ayah != null
+          ? _Preview(ayah: ayah, surahName: surahName, ayahNumber: ayahNumber)
+          : null,
+      footer: [
+        CopySheetFrame.action(
+          Button(label: l10n.copyAction, onPressed: onCopy),
+        ),
+      ],
       children: [
         CopySheetTitle(title),
         Semantics(
@@ -102,18 +117,6 @@ class CopySheet extends StatelessWidget {
             max: maxCount,
             onChanged: onCountChanged,
           ),
-        if (ayat != null)
-          _RangePreview(
-            ayat: ayat,
-            firstAyah: firstAyah!,
-            surahName: surahName,
-            numbered: selected == CopyForm.withSurahAndNumber,
-          )
-        else if (ayah != null)
-          _Preview(ayah: ayah, surahName: surahName, ayahNumber: ayahNumber),
-        CopySheetFrame.action(
-          Button(label: l10n.copyAction, onPressed: onCopy),
-        ),
       ],
     );
   }
@@ -262,10 +265,20 @@ class CopySheetTitle extends StatelessWidget {
 
 /// The copy sheet's frame (Share.dc.html): `surface` with the sheet shadow,
 /// rounded top corners, the handle, and [children] a fixed gap apart. The
-/// share sheet, which the identity does not draw, takes it too. It scrolls
-/// when the screen is shorter than its content.
+/// share sheet, which the identity does not draw, takes it too.
+///
+/// By default the whole sheet scrolls when the screen is shorter than its
+/// content. Given [scrolling], only that part scrolls, in the room [children]
+/// and [footer] leave, so that [footer], the sheet's action, stays in reach
+/// however long [scrolling] is; at its natural height it looks as it would
+/// among [children].
 class CopySheetFrame extends StatelessWidget {
-  const CopySheetFrame({required this.children, super.key});
+  const CopySheetFrame({
+    required this.children,
+    this.scrolling,
+    this.footer = const [],
+    super.key,
+  });
 
   /// [button] with the space the board sets above the sheet's button.
   static Widget action(Widget button) => Padding(
@@ -275,9 +288,45 @@ class CopySheetFrame extends StatelessWidget {
 
   final List<Widget> children;
 
+  /// The part that scrolls inside the sheet, between [children] and [footer].
+  final Widget? scrolling;
+
+  /// What stays below [scrolling], in view.
+  final List<Widget> footer;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final scrolling = this.scrolling;
+    // The sheet route keeps no safe area at the bottom; the button stays
+    // above the home indicator and the gesture strip.
+    // CSS adds the border to the padding; Flutter draws it over the
+    // padding, so the content is moved down by its width.
+    final padding = _padding.copyWith(
+      top: _padding.top + _topBorder,
+      bottom: _padding.bottom + MediaQuery.viewPaddingOf(context).bottom,
+    );
+    final column = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: _gap,
+      children: [
+        Center(
+          child: Container(
+            width: _handleSize.width,
+            height: _handleSize.height,
+            decoration: BoxDecoration(
+              color: colors.line,
+              borderRadius: _handleRadius,
+            ),
+          ),
+        ),
+        ...children,
+        if (scrolling != null)
+          Flexible(child: SingleChildScrollView(child: scrolling)),
+        ...footer,
+      ],
+    );
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.surface,
@@ -287,34 +336,9 @@ class CopySheetFrame extends StatelessWidget {
         ),
         boxShadow: context.shadows.shadowSheet,
       ),
-      child: SingleChildScrollView(
-        // The sheet route keeps no safe area at the bottom; the button stays
-        // above the home indicator and the gesture strip.
-        // CSS adds the border to the padding; Flutter draws it over the
-        // padding, so the content is moved down by its width.
-        padding: _padding.copyWith(
-          top: _padding.top + _topBorder,
-          bottom: _padding.bottom + MediaQuery.viewPaddingOf(context).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: _gap,
-          children: [
-            Center(
-              child: Container(
-                width: _handleSize.width,
-                height: _handleSize.height,
-                decoration: BoxDecoration(
-                  color: colors.line,
-                  borderRadius: _handleRadius,
-                ),
-              ),
-            ),
-            ...children,
-          ],
-        ),
-      ),
+      child: scrolling == null
+          ? SingleChildScrollView(padding: padding, child: column)
+          : Padding(padding: padding, child: column),
     );
   }
 }
