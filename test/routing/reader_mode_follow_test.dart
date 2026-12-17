@@ -30,6 +30,7 @@ import 'package:provider/provider.dart';
 
 import '../../testing/fakes/fake_app_settings_repository.dart';
 import '../../testing/fakes/fake_reading_position_repository.dart';
+import '../../testing/open_files.dart';
 import '../ui/features/mushaf/mushaf_harness.dart';
 import '../ui/features/mushaf/page_reader_rig.dart';
 
@@ -50,7 +51,7 @@ void main() {
   });
   tearDownAll(() async {
     surahs.close();
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   // The app with no pages pack, so page mode shows the download prompt.

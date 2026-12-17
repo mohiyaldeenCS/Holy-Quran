@@ -21,6 +21,7 @@ import 'package:holyquran/ui/features/mushaf/views/page_deck.dart';
 import 'package:holyquran/utils/result.dart';
 
 import '../../../../testing/golden.dart';
+import '../../../../testing/open_files.dart';
 import 'page_reader_fakes.dart';
 import 'page_reader_rig.dart';
 import 'page_reader_touch_rig.dart';
@@ -60,7 +61,7 @@ void main() {
   });
   tearDownAll(() async {
     await rig.close();
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   var disposed = false;

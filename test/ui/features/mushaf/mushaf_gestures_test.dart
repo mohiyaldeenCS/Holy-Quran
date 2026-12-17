@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-
 import 'package:holyquran/domain/models/bookmark.dart';
 import 'package:holyquran/domain/models/category.dart';
 import 'package:holyquran/domain/models/pack_integrity.dart';
@@ -28,6 +27,7 @@ import '../../../../testing/fakes/fake_app_settings_repository.dart';
 import '../../../../testing/fakes/fake_bookmark_repository.dart';
 import '../../../../testing/fakes/fake_category_repository.dart';
 import '../../../../testing/fakes/fake_keep_awake_repository.dart';
+import '../../../../testing/open_files.dart';
 import 'mushaf_harness.dart';
 
 /// A widget test with semantics on, for finding the toolbar by its labels.
@@ -52,7 +52,7 @@ void main() {
   });
   tearDownAll(() async {
     rig.close();
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   QuranAddress at(int surah, int ayah) => QuranAddress('hafs', surah, ayah);

@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-
 import 'package:holyquran/ui/core/shell_chrome.dart';
 import 'package:holyquran/ui/core/widgets/reader_player_bar.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
@@ -12,6 +11,7 @@ import 'package:holyquran/ui/features/mushaf/views/mushaf_screen.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../testing/fakes/fake_player_repository.dart';
+import '../../../../testing/open_files.dart';
 import 'mushaf_harness.dart';
 import 'recitation_fixture.dart';
 
@@ -25,7 +25,7 @@ void main() {
   });
   tearDownAll(() async {
     rig.close();
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   late FakePlayerRepository player;

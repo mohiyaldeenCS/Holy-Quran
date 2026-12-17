@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/ui/core/l10n/arabic_digits.dart';
@@ -14,6 +13,7 @@ import 'package:holyquran/ui/core/widgets/surah_header.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/mushaf_screen.dart';
 
+import '../../../../testing/open_files.dart';
 import 'mushaf_harness.dart';
 
 final _l10n = lookupAppLocalizations(const Locale('ar'));
@@ -28,7 +28,7 @@ void main() {
   });
   tearDownAll(() async {
     rig.close();
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   Future<MushafViewModel> pumpReader(

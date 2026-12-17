@@ -40,6 +40,7 @@ import 'package:provider/provider.dart';
 import '../../testing/fakes/fake_app_settings_repository.dart';
 import '../../testing/fakes/fake_quran_index_repository.dart';
 import '../../testing/fakes/fake_reading_position_repository.dart';
+import '../../testing/open_files.dart';
 import '../ui/features/mushaf/mushaf_harness.dart';
 import '../ui/features/mushaf/page_reader_rig.dart';
 
@@ -64,7 +65,7 @@ void main() {
   tearDownAll(() async {
     surahs.close();
     await packs.close();
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   // The pages pack's own division: page p holds the ayat 2p-1 and 2p of the

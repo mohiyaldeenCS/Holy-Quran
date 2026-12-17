@@ -1,10 +1,14 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/data/models/pack_manifest_json.dart';
 import 'package:holyquran/data/repositories/local_pack_repository.dart';
 import 'package:holyquran/data/repositories/mushaf_page_repository.dart';
+import 'package:holyquran/data/repositories/pack_integrity_repository.dart'
+    show PackCheck;
 import 'package:holyquran/data/services/manifest_signature.dart';
 import 'package:holyquran/data/services/pack_file_service.dart';
 import 'package:holyquran/domain/models/ayah_span.dart';
@@ -14,10 +18,12 @@ import 'package:holyquran/domain/models/pack_integrity.dart';
 import 'package:holyquran/domain/models/pack_manifest.dart';
 import 'package:holyquran/domain/models/pages_failure.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/domain/models/verified_pack.dart';
 import 'package:holyquran/utils/result.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../../../testing/fakes/fake_pack_integrity_repository.dart';
+import '../../../testing/open_files.dart';
 import '../../../testing/packs/hqpath_encoder.dart';
 import '../../../testing/packs/synthetic_flat_page.dart';
 import '../../../testing/packs/synthetic_pages_manifest.dart';
@@ -50,6 +56,56 @@ E _failure<E extends Exception>(Result<Object?> result) => switch (result) {
   _ => fail('not a ${E.toString()}: $result'),
 };
 
+/// A [PackFileService] whose hash comes from [_hash], counting the asks.
+final class _FakeFiles implements PackFileService {
+  _FakeFiles(this._hash);
+
+  final Future<String?> Function() _hash;
+  var hashed = 0;
+
+  @override
+  Future<String?> sha256Of(String path) {
+    hashed++;
+    return _hash();
+  }
+
+  @override
+  Future<Uint8List?> readIfExists(String path) => throw UnimplementedError();
+
+  @override
+  Future<int?> sizeOf(String path) => throw UnimplementedError();
+}
+
+/// The real hash, but it holds the file open until [release] completes, as
+/// the real hash holds it while it streams.
+final class _HoldingFiles implements PackFileService {
+  final opened = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<String?> sha256Of(String path) async {
+    final held = await File(path).open();
+    try {
+      opened.complete();
+      await release.future;
+      return await const PackFileService().sha256Of(path);
+    } finally {
+      await held.close();
+    }
+  }
+
+  @override
+  Future<Uint8List?> readIfExists(String path) => throw UnimplementedError();
+
+  @override
+  Future<int?> sizeOf(String path) => throw UnimplementedError();
+}
+
+const _realFiles = LocalPackRepository(
+  files: PackFileService(),
+  signatures: SignatureNotConfigured(),
+);
+
 void main() {
   late Directory root;
   late SyntheticPagesPack pack;
@@ -64,7 +120,7 @@ void main() {
     root = await Directory.systemTemp.createTemp('mushaf_page_repository');
     pack = await buildSyntheticPagesPack(root);
   });
-  tearDownAll(() => root.delete(recursive: true));
+  tearDownAll(() => deleteExpectingNoOpenFiles(root));
 
   setUp(() async {
     integrity = FakePackIntegrityRepository();
@@ -82,16 +138,16 @@ void main() {
     integrity.dispose();
   });
 
-  PackMushafPageRepository create() {
+  PackMushafPageRepository create({
+    PackCheck? verifySizes,
+    PackFileService files = const PackFileService(),
+  }) {
     final repository = PackMushafPageRepository(
       installed: () => installed,
       textPacks: () => texts,
       changes: changes,
-      verifySizes: const LocalPackRepository(
-        files: PackFileService(),
-        signatures: SignatureNotConfigured(),
-      ).verifySizes,
-      files: const PackFileService(),
+      verifySizes: verifySizes ?? _realFiles.verifySizes,
+      files: files,
       integrityOf: integrity.stateOf,
       report: (id, state, version) =>
           integrity.report(id, state, version: version),
@@ -530,6 +586,153 @@ void main() {
 
       await repository.close();
       await repository.close();
+    });
+
+    group('while a part is opening', () {
+      // The reader still holds the pack it was handed before close(), so a
+      // part asked for afterwards must not open a file nobody will close.
+      late Result<VerifiedPack> sizes;
+      late String hash;
+
+      setUp(() async {
+        sizes = await _realFiles.verifySizes(pack.directory.path);
+        hash = installed.single.manifest.pagesLayout.parts.first.sha256;
+      });
+
+      PackMushafPageRepository repositoryWith(
+        _FakeFiles files, {
+        PackCheck? verifySizes,
+      }) => create(
+        verifySizes: verifySizes ?? (_) => Future.value(sizes),
+        files: files,
+      );
+
+      void expectReportedNothing() => expect(integrity.reports, isEmpty);
+
+      test('fails a read that asks for a part after close', () async {
+        final gate = Completer<Result<VerifiedPack>>();
+        final files = _FakeFiles(() async => hash);
+        final repository = repositoryWith(
+          files,
+          verifySizes: (_) => gate.future,
+        );
+        final read = repository.drawing(1);
+
+        await repository.close();
+        gate.complete(sizes);
+
+        _failure<PackInconsistent>(await read);
+        expect(files.hashed, 0, reason: 'a closed pack hashes no file');
+        expectReportedNothing();
+        expectNoOpenFilesUnder(root);
+      });
+
+      test('opens nothing when close comes while it is hashed', () async {
+        final hashing = Completer<String?>();
+        final files = _FakeFiles(() => hashing.future);
+        final repository = repositoryWith(files);
+        final read = repository.drawing(1);
+        await pumpEventQueue();
+        expect(files.hashed, 1);
+
+        final closing = repository.close();
+        hashing.complete(hash);
+        await closing;
+
+        _failure<PackInconsistent>(await read);
+        expectReportedNothing();
+        expectNoOpenFilesUnder(root);
+      });
+
+      test(
+        'waits for a part still being hashed to let go of its file',
+        () async {
+          final files = _HoldingFiles();
+          final repository = create(
+            verifySizes: (_) => Future.value(sizes),
+            files: files,
+          );
+          final read = repository.drawing(1);
+          await files.opened.future;
+          if (Platform.isLinux) {
+            expect(
+              () => expectNoOpenFilesUnder(pack.directory),
+              throwsA(isA<TestFailure>()),
+              reason: 'the part is held open while it is hashed',
+            );
+          }
+
+          final closing = repository.close();
+          files.release.complete();
+          await closing;
+
+          expectNoOpenFilesUnder(pack.directory);
+          _failure<PackInconsistent>(await read);
+          expectReportedNothing();
+        },
+      );
+
+      test('does not serve or report a part opened across close', () async {
+        final hashing = Completer<String?>();
+        final files = _FakeFiles(() => hashing.future);
+        final repository = repositoryWith(files);
+        final read = repository.drawing(1);
+        await pumpEventQueue();
+
+        // The open goes on into the isolate that decodes the shared table.
+        hashing.complete(hash);
+        await Future<void>.microtask(() {});
+        if (Platform.isLinux) {
+          expect(
+            () => expectNoOpenFilesUnder(root),
+            throwsA(isA<TestFailure>()),
+            reason: 'the part is open while its table is decoded',
+          );
+        }
+        await repository.close();
+
+        _failure<PackInconsistent>(await read);
+        expectReportedNothing();
+        expectNoOpenFilesUnder(root);
+      });
+
+      // Isolate.run never answers inside fakeAsync, so these hold a part
+      // exactly where the open is waiting for the isolate.
+      test('closes a part waiting for its table to be decoded', () async {
+        final files = _FakeFiles(() async => hash);
+        final repository = repositoryWith(files);
+
+        fakeAsync((async) {
+          unawaited(repository.drawing(1));
+          async.flushMicrotasks();
+          expect(files.hashed, 1);
+
+          unawaited(repository.close());
+          async.flushMicrotasks();
+
+          expectNoOpenFilesUnder(root);
+        });
+      });
+
+      test('does not open a part whose hash returns after close', () async {
+        fakeAsync((async) {
+          // Made inside, so that completing it is a microtask of this zone.
+          final hashing = Completer<String?>();
+          final files = _FakeFiles(() => hashing.future);
+          final repository = repositoryWith(files);
+          unawaited(repository.drawing(1));
+          async.flushMicrotasks();
+          expect(files.hashed, 1);
+
+          var closed = false;
+          unawaited(repository.close().then((_) => closed = true));
+          hashing.complete(hash);
+          async.flushMicrotasks();
+
+          expect(closed, isTrue, reason: 'close ends with the open');
+          expectNoOpenFilesUnder(root);
+        });
+      });
     });
   });
 

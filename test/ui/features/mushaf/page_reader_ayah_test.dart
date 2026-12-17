@@ -12,6 +12,7 @@ import 'package:holyquran/ui/core/widgets/position_bar.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 import 'package:holyquran/utils/result.dart';
 
+import '../../../../testing/open_files.dart';
 import 'page_reader_fakes.dart';
 import 'page_reader_rig.dart';
 import 'page_reader_touch_rig.dart';
@@ -32,7 +33,7 @@ void main() {
   });
   tearDownAll(() async {
     await rig.close();
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   Future<void> open(

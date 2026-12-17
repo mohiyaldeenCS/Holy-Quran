@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-
 import 'package:holyquran/l10n/app_localizations.dart';
 import 'package:holyquran/ui/core/l10n/arabic_digits.dart';
 import 'package:holyquran/ui/core/reader/page_mark.dart';
@@ -19,6 +18,7 @@ import 'package:holyquran/ui/features/mushaf/views/text_scale_fit.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../testing/fakes/fake_player_repository.dart';
+import '../../../../testing/open_files.dart';
 import '../bookmarks/gated_text_repository.dart';
 import 'mushaf_harness.dart';
 import 'recitation_fixture.dart';
@@ -41,7 +41,7 @@ void main() {
   });
   tearDownAll(() async {
     rig.close();
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   late FakePlayerRepository player;

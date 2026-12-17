@@ -9,6 +9,7 @@ import 'package:holyquran/domain/models/pack_manifest.dart';
 import 'package:holyquran/utils/result.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import '../../../testing/open_files.dart';
 import '../../../testing/packs/synthetic_pages_pack.dart';
 
 // A pages pack part (docs/CONTENT_PACKS.md, "Part files") read through
@@ -33,7 +34,7 @@ void main() {
       Failure(:final error) => fail('$error'),
     };
   });
-  tearDownAll(() => root.delete(recursive: true));
+  tearDownAll(() => deleteExpectingNoOpenFiles(root));
 
   PagesPackDatabase open(File file) =>
       PagesPackDatabase.open(file.path, formatVersion: 5);

@@ -9,6 +9,7 @@ import 'package:holyquran/ui/core/widgets/ayah_toolbar.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/mushaf_screen.dart';
 
+import '../../../../testing/open_files.dart';
 import 'mushaf_harness.dart';
 
 // The selected ayah of the surah reader ends with the reader being shown: when
@@ -24,7 +25,7 @@ void main() {
   });
   tearDownAll(() async {
     rig.close();
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   final ayah = QuranAddress('hafs', 2, 2);

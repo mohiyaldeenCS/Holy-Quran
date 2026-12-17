@@ -27,6 +27,7 @@ import 'package:holyquran/utils/result.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../testing/fakes/fake_app_settings_repository.dart';
+import '../../../../testing/open_files.dart';
 import '../mushaf/mushaf_harness.dart';
 
 final _l10n = lookupAppLocalizations(const Locale('ar'));
@@ -45,7 +46,7 @@ void main() {
   });
   tearDownAll(() async {
     rig.close();
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   late MushafViewModel viewModel;

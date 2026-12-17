@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:holyquran/data/repositories/quran_text_repository.dart';
 import 'package:holyquran/domain/models/edition_map.dart';
 import 'package:holyquran/domain/models/mark_span.dart';
@@ -17,6 +16,7 @@ import 'package:holyquran/utils/result.dart';
 
 import '../../../../testing/fakes/fake_keep_awake_repository.dart';
 import '../../../../testing/fakes/fake_reading_position_repository.dart';
+import '../../../../testing/open_files.dart';
 import 'mushaf_harness.dart';
 
 /// The rig's text, with the ayat of one surah held back until [gate] opens,
@@ -77,7 +77,7 @@ void main() {
   });
   tearDownAll(() async {
     rig.close();
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   QuranAddress at(int surah, int ayah) => QuranAddress('hafs', surah, ayah);

@@ -11,6 +11,7 @@ import 'package:holyquran/ui/core/widgets/integrity_alert.dart';
 import 'package:holyquran/ui/core/widgets/quran_text.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
 
+import '../../testing/open_files.dart';
 import '../../testing/packs/synthetic_pack.dart';
 import '../ui/features/mushaf/mushaf_harness.dart';
 import '../ui/features/mushaf/provided_pack_harness.dart';
@@ -39,7 +40,7 @@ void main() {
   tearDownAll(() async {
     rig.close();
     distinct.close();
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   tearDown(() => rig.integrity.report(MushafRig.packId, const IntegrityOk()));

@@ -10,6 +10,7 @@ import 'package:holyquran/ui/core/widgets/tab_bar.dart' as shell;
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 
 import '../../../../testing/fakes/fake_player_repository.dart';
+import '../../../../testing/open_files.dart';
 import 'page_reader_rig.dart';
 import 'page_reader_touch_rig.dart';
 import 'recitation_fixture.dart';
@@ -35,7 +36,7 @@ void main() {
   });
   tearDownAll(() async {
     await rig.close();
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   Future<void> open(WidgetTester tester, Size size, {int page = 5}) async {

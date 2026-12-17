@@ -14,6 +14,7 @@ import 'package:holyquran/utils/result.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../testing/fakes/fake_player_repository.dart';
+import '../../../../testing/open_files.dart';
 import 'mushaf_harness.dart';
 import 'page_reader_rig.dart';
 import 'page_reader_touch_rig.dart';
@@ -58,7 +59,7 @@ void main() {
   });
   tearDownAll(() async {
     await rig.close();
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   late FakePlayerRepository player;
