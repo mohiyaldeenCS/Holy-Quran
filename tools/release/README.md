@@ -142,7 +142,7 @@ bash tools/release/apk.sh OUT
 Builds the pre-release APK with the pack named by the pin bundled (`hafs-kfgqpc`
 2). `OUT` must be missing or empty and outside
 the repository. The lead runs it with `dispatch_release`: script `apk.sh`, tag
-`apk-<apk_version>`, pre-release (the tag follows `apk_version` from the pin; today `apk-0.7.0`). It writes into
+`apk-<apk_version>`, pre-release (the tag follows `apk_version` from the pin; today `apk-0.8.0`). It writes into
 `OUT` exactly `holyquran-<version>.apk`, `holyquran-<version>.apk.sha256` and
 `holyquran-<version>.size.json` (the size check, below; no
 `to-sign.txt`: nothing in it is signed by the publish job). The pack, its font
@@ -154,7 +154,7 @@ is acceptable for this pre-release, installed on the owner's phone; store signin
 keys are the owner's (O-11) and are not added here. This signature is Android's
 and has nothing to do with the pack key. The build passes `--build-name` and
 `--build-number` from `apk_version` and `apk_build_number` in the pin (today
-`0.7.0` and `10`, as read from `base_pack.json`) so the APK's version matches its file name.
+`0.8.0` and `11`, as read from `base_pack.json`) so the APK's version matches its file name.
 
 ### The K1 dependency
 
