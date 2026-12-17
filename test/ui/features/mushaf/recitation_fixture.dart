@@ -56,6 +56,12 @@ PlaybackSegment surahSegment(int surah) => PlaybackSegment(
 );
 
 extension RecitationStates on FakePlayerRepository {
+  /// The player publishes [plan] before its first segment, as the real one
+  /// does when it starts: the segment it still holds is the plan before's, or
+  /// the one a stop left behind.
+  void publish(PlaybackPlan plan) =>
+      state = state.copyWith(plan: plan, playing: true, stopReason: () => null);
+
   /// The player reaches [segment] of [plan], as the real one announces an
   /// ayah's segment together with its ayah event.
   void reach(PlaybackPlan plan, PlaybackSegment segment, {int index = 0}) {

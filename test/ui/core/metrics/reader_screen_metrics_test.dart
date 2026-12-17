@@ -60,4 +60,21 @@ void main() {
       isNegative,
     );
   });
+
+  // The page number's line is 15 × 1.6 = 24 within 10 below it; the padded
+  // player bar is 88 (68 + 20).
+  test('the surah foot at scale 1 is the number, and the number with the '
+      'padded bar, and its header budget follows the page reader\'s rule', () {
+    expect(ReaderScreenMetrics.surahFootHeight(playerBar: false), 34);
+    expect(ReaderScreenMetrics.surahFootHeight(playerBar: true), 34 + 88);
+    expect(ReaderScreenMetrics.surahHeaderBudget(640, playerBar: false), 320);
+    expect(
+      ReaderScreenMetrics.surahHeaderBudget(400, playerBar: true),
+      400 - 2 * 122,
+    );
+    expect(
+      ReaderScreenMetrics.surahHeaderBudget(200, playerBar: true),
+      isNegative,
+    );
+  });
 }

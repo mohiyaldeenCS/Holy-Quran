@@ -50,8 +50,9 @@ final class RecitationFollow extends ChangeNotifier {
     _plan = state.plan;
     _recited = _heard(state, ayahOnly: true);
     _heardNow = _heard(state);
-    _following = !_running(state);
+    _following = !_isRunning(state);
     _playing = state.playing;
+    _running = _isRunning(state);
     player.addListener(_onPlayer);
   }
 
@@ -77,6 +78,7 @@ final class RecitationFollow extends ChangeNotifier {
   bool _handOver = false;
   bool _stand = false;
   bool _playing = false;
+  bool _running = false;
   FollowRequest? _request;
 
   /// The ayah being recited, or null when the plan reached none, stopped, or
@@ -98,6 +100,12 @@ final class RecitationFollow extends ChangeNotifier {
 
   /// Whether a recitation is sounding, for the screen to stay on (`RD-16`).
   bool get playing => _playing;
+
+  /// Whether the player holds a plan with ayah boundaries that has not
+  /// stopped (D-296): from the plan's publication, before it has a segment of
+  /// its own, and through a hand-over to a queued plan. The reader holds the
+  /// player controls while it is true.
+  bool get running => _running;
 
   /// Whether «عُد إلى موضع التلاوة» is offered: a recitation is running and
   /// the reader no longer follows it.
@@ -161,7 +169,7 @@ final class RecitationFollow extends ChangeNotifier {
   void _onPlayer() {
     final state = _player!.state;
     if (_handingOver(state)) return;
-    final before = (_recited, _heardNow, _plan, _following, _playing);
+    final before = (_recited, _heardNow, _plan, _following, _playing, _running);
     if (!identical(state.plan, _plan)) {
       // The segment the player holds is the old plan's; after a stop the
       // plan was forgotten and the segment noted then still is.
@@ -193,7 +201,9 @@ final class RecitationFollow extends ChangeNotifier {
     }
     _heardNow = _heard(state) ?? (_carryFrom != null ? _heardNow : null);
     _playing = state.playing;
-    if (before != (_recited, _heardNow, _plan, _following, _playing)) {
+    _running = _isRunning(state);
+    if (before !=
+        (_recited, _heardNow, _plan, _following, _playing, _running)) {
       notifyListeners();
     }
   }
@@ -214,7 +224,7 @@ final class RecitationFollow extends ChangeNotifier {
 
   // Whether the player holds a recitation with ayah events that has not
   // stopped; a basmala before the first ayah counts.
-  bool _running(PlayerState state) =>
+  bool _isRunning(PlayerState state) =>
       (state.plan?.hasAyahBoundaries ?? false) && state.stopReason == null;
 
   // The ayah of the segment being heard, once the plan has one of its own. A
