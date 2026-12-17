@@ -13,6 +13,7 @@ import 'package:holyquran/ui/core/widgets/quran_font.dart';
 import 'package:holyquran/ui/core/widgets/reader_player_bar.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_reader_stage.dart';
+import 'package:holyquran/ui/features/mushaf/views/text_scale_fit.dart';
 
 import '../../../../testing/fakes/fake_player_repository.dart';
 import 'page_reader_rig.dart';
@@ -304,11 +305,11 @@ void main() {
       expect(before.stage, closeTo(after.stage, 1e-9));
       await tester.pumpWidget(const SizedBox());
 
-      // The header's room does not depend on anything below it: the largest
+      // The header's room depends on the foot's alone (D-299): the largest
       // step that is kept when the system asks for it is the cap.
       double? header;
       for (final step in ladder(scale).reversed) {
-        await reader(tester, size, step, playing: false);
+        await reader(tester, size, step);
         final kept = scaleOf(tester, find.byType(PositionBar));
         await tester.pumpWidget(const SizedBox());
         if ((kept - step).abs() < 1e-9) {
@@ -421,6 +422,90 @@ void main() {
     expect(again.band, back.band);
     expect(again.header, back.header);
     expect(tester.takeException(), isNull);
+  });
+
+  // What the two fits hold is whole: the foot and the header's parts lie
+  // within the boxes of their fits, so that nothing is clipped.
+  void keepsWithinItsBox(
+    WidgetTester tester,
+    String reason, {
+    bool header = true,
+  }) {
+    final fits = find.byType(TextScaleFit);
+    final headerBox = tester.getRect(fits.first);
+    final foot = tester.getRect(fits.last);
+    final band = tester.getRect(find.byKey(const ValueKey('foot')));
+    expect(band.top, greaterThanOrEqualTo(foot.top - 0.01), reason: reason);
+    expect(band.bottom, lessThanOrEqualTo(foot.bottom + 0.01), reason: reason);
+    for (final key in header ? const ['bar', 'mode'] : const <String>[]) {
+      final part = find.byKey(ValueKey(key));
+      if (part.evaluate().isEmpty) continue;
+      final rect = tester.getRect(part);
+      expect(
+        rect.bottom,
+        lessThanOrEqualTo(headerBox.bottom + 0.01),
+        reason: key,
+      );
+    }
+  }
+
+  // The inputs change while the interface is hidden, and what the band and
+  // the header end at, once it is back, is what a fresh open's are.
+  Future<void> turnsWhileHidden(
+    WidgetTester tester, {
+    required Size from,
+    required Size to,
+    required Future<void> Function(PageReaderViewModel, FakePlayerRepository)
+    change,
+  }) async {
+    final shell = await reader(tester, from, 3, playing: false);
+    shell.model.setDistractionFree(true);
+    await tester.pumpAndSettle();
+    await change(shell.model, shell.player);
+    await tester.pumpAndSettle();
+    keepsWithinItsBox(tester, 'hidden', header: false);
+
+    shell.model.setDistractionFree(false);
+    await tester.pumpAndSettle();
+    keepsWithinItsBox(tester, 'shown again');
+    final shown = shot(tester);
+    await tester.pumpWidget(const SizedBox());
+
+    final fresh = await reader(tester, to, 3);
+    final open = shot(tester);
+    expect(shown.band, closeTo(open.band, 1e-9));
+    expect(shown.header, closeTo(open.header, 1e-9));
+    expect(shown.deck, closeTo(open.deck, 1e-9));
+    expect(fresh.model.status, PageReaderStatus.ready);
+    expect(tester.takeException(), isNull);
+  }
+
+  testWidgets('turning the window while the interface is hidden searches as '
+      'it does shown: the band, the header when it comes back and the page '
+      'box are those of a fresh open, and nothing is clipped', (tester) async {
+    await turnsWhileHidden(
+      tester,
+      from: const Size(390, 844),
+      to: const Size(844, 390),
+      change: (model, player) async {
+        player.reach(recitationPlan(), ayahSegment(1, 1));
+        tester.view.physicalSize = const Size(844, 390);
+      },
+    );
+  });
+
+  testWidgets('a recitation that starts while the interface is hidden '
+      'searches as it does shown: the band, the header when it comes back and '
+      'the page box are those of a fresh open, and nothing is clipped', (
+    tester,
+  ) async {
+    await turnsWhileHidden(
+      tester,
+      from: const Size(390, 844),
+      to: const Size(390, 844),
+      change: (model, player) async =>
+          player.reach(recitationPlan(), ayahSegment(1, 1)),
+    );
   });
 
   testWidgets('a height that climbs over ten frames ends at the cap a single '

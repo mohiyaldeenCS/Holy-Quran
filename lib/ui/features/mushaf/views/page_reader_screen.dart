@@ -38,7 +38,8 @@ import 'package:provider/provider.dart';
 /// paused, and holds the shell's mini player hidden for as long (D-290). The
 /// page box keeps at least half of the height under the header: the foot and
 /// the player bar, at the system text scale, are held to the rest by capping
-/// their text scale (D-293); the header itself is held to half the column.
+/// their text scale (D-293); the header itself is held to half the column and
+/// to what leaves the foot room (D-294, D-299).
 ///
 /// In a short window (D-295), one under [ReaderScreenMetrics.pageShortHeight]
 /// below the status bar, that is not enough: while it shows a page the reader
@@ -219,10 +220,14 @@ class _Reader extends StatelessWidget {
       builder: (context, constraints) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // The header, held to half the column at most, so that it never
-          // leaves the page no room (D-293).
+          // The header, held to half the column at most and to what leaves
+          // the foot room, so that it never leaves the page none (D-299).
           TextScaleFit(
             maxHeight: constraints.maxHeight,
+            budget: ReaderScreenMetrics.pageHeaderBudget(
+              constraints.maxHeight,
+              playerBar: viewModel.hasPlayerBar,
+            ),
             hold: viewModel.distractionFree,
             child: Column(
               mainAxisSize: MainAxisSize.min,

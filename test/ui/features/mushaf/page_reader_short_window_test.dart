@@ -587,15 +587,7 @@ void main() {
               final box = tester.getRect(deck());
               final band = tester.getRect(foot());
               expect(box.height, greaterThan(0));
-              // The header may take up to half the column (D-297), so that
-              // the band, at its floor of 1, can take more than half of what
-              // is left: only above 1 is it held to the page's half.
-              if (scaleOf(tester, foot()) > 1) {
-                expect(
-                  box.height,
-                  greaterThanOrEqualTo(stage.height / 2 - 0.5),
-                );
-              }
+              expect(box.height, greaterThanOrEqualTo(stage.height / 2 - 0.5));
               if (playing) {
                 expect(
                   tester.getRect(bar()).top,
@@ -725,9 +717,6 @@ void main() {
           'first one included', (tester) async {
         await open(tester, size, scale: 3);
         void keepsHalf(String reason) {
-          // Only above its floor of 1 is the band held to the page's half
-          // (D-295): the header may take up to half the column (D-297).
-          if (scaleOf(tester, foot()) <= 1) return;
           final stage = tester.getSize(find.byType(PageReaderStage)).height;
           expect(
             tester.getSize(deck()).height,
