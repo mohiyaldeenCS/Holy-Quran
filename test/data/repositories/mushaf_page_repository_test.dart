@@ -76,6 +76,31 @@ final class _FakeFiles implements PackFileService {
   Future<int?> sizeOf(String path) => throw UnimplementedError();
 }
 
+/// The real hash, but it holds the file open until [release] completes, as
+/// the real hash holds it while it streams.
+final class _HoldingFiles implements PackFileService {
+  final opened = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<String?> sha256Of(String path) async {
+    final held = await File(path).open();
+    try {
+      opened.complete();
+      await release.future;
+      return await const PackFileService().sha256Of(path);
+    } finally {
+      await held.close();
+    }
+  }
+
+  @override
+  Future<Uint8List?> readIfExists(String path) => throw UnimplementedError();
+
+  @override
+  Future<int?> sizeOf(String path) => throw UnimplementedError();
+}
+
 const _realFiles = LocalPackRepository(
   files: PackFileService(),
   signatures: SignatureNotConfigured(),
@@ -618,6 +643,34 @@ void main() {
         expectReportedNothing();
         expectNoOpenFilesUnder(root);
       });
+
+      test(
+        'waits for a part still being hashed to let go of its file',
+        () async {
+          final files = _HoldingFiles();
+          final repository = create(
+            verifySizes: (_) => Future.value(sizes),
+            files: files,
+          );
+          final read = repository.drawing(1);
+          await files.opened.future;
+          if (Platform.isLinux) {
+            expect(
+              () => expectNoOpenFilesUnder(pack.directory),
+              throwsA(isA<TestFailure>()),
+              reason: 'the part is held open while it is hashed',
+            );
+          }
+
+          final closing = repository.close();
+          files.release.complete();
+          await closing;
+
+          expectNoOpenFilesUnder(pack.directory);
+          _failure<PackInconsistent>(await read);
+          expectReportedNothing();
+        },
+      );
 
       test('does not serve or report a part opened across close', () async {
         final hashing = Completer<String?>();
