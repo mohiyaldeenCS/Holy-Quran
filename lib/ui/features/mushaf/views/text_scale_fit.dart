@@ -22,7 +22,12 @@ typedef _Search = ({int low, int high, double budget});
 /// down from it, and nothing is searched if the child in view still fits. A
 /// child in view that no longer fits its budget with the inputs unchanged,
 /// because its content grew, starts a search down from the cap in force
-/// (D-299). Whatever else changes starts the search over.
+/// (D-299). Whatever else changes starts the search over, the cap in force
+/// still in view: it is tried first, and the search goes up from it if the
+/// child fits there, else down. With a budget at or below zero the cap is 1
+/// at once, with no search; while another screen covers this one, which is
+/// then not laid out, the search waits, asking for no frame, until it is
+/// shown again.
 ///
 /// While the factor in use is above 1 [child] is held to the budget, so that no
 /// frame shows the page under half, and what does not fit is clipped, not
@@ -77,6 +82,8 @@ class _TextScaleFitState extends State<TextScaleFit> {
 
   _Inputs? _now;
   bool _scheduled = false;
+  // Off while another screen covers this one, which then is not laid out.
+  bool _active = true;
 
   // Held with a cap found for this width, system scale and basis.
   bool get _frozen => widget.hold && _found != null;
@@ -89,6 +96,14 @@ class _TextScaleFitState extends State<TextScaleFit> {
       steps.add(step);
     }
     return [...steps, system];
+  }
+
+  // The largest step not above [cap], null for the top step.
+  int? _stepAtMost(double cap) {
+    final index = _ladder.lastIndexWhere(
+      (step) => step <= cap + ReaderScreenMetrics.scaleFitStepTolerance,
+    );
+    return index < 0 || index == _ladder.length - 1 ? null : index;
   }
 
   double? _taken(GlobalKey key) {
@@ -120,8 +135,15 @@ class _TextScaleFitState extends State<TextScaleFit> {
   void _afterFrame(Duration _) {
     _scheduled = false;
     final now = _now;
-    if (!mounted || now == null || _frozen) return;
+    if (!mounted || now == null || _frozen || !_active) return;
     final top = _ladder.length - 1;
+    if (now.budget <= 0 && top > 0) {
+      // No room above the least scale.
+      _capIndex = 0;
+      _found = now;
+      _search = null;
+      return;
+    }
     final search = _search;
     if (search != null) {
       if (search.low >= search.high) return _finish(now, search.low);
@@ -146,7 +168,7 @@ class _TextScaleFitState extends State<TextScaleFit> {
       if (taken == null) return;
       if (taken > now.budget) return _start(now, 0, current - 1);
     }
-    if (found != null && now.budget > found.budget && current < top) {
+    if (current < top && (found == null || now.budget > found.budget)) {
       return _start(now, current, top);
     }
     _found = now;
@@ -155,6 +177,7 @@ class _TextScaleFitState extends State<TextScaleFit> {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
+    _active = TickerMode.valuesOf(context).enabled;
     final system = media.textScaler;
     final factor = system.scale(1);
     final budget = widget.budget;
@@ -164,9 +187,13 @@ class _TextScaleFitState extends State<TextScaleFit> {
       basis: widget.basis,
     );
     if (basis != _basis) {
+      // The cap in force stays in view until the search for the new inputs
+      // ends, and is its first bound (D-297 (2)).
+      final capIndex = _capIndex;
+      final cap = capIndex == null ? _basis?.system : _ladder[capIndex];
       _basis = basis;
       _ladder = _ladderOf(factor);
-      _capIndex = null;
+      _capIndex = cap == null ? null : _stepAtMost(cap);
       _found = null;
       _search = null;
     }
@@ -179,7 +206,7 @@ class _TextScaleFitState extends State<TextScaleFit> {
 
     final top = _ladder.length - 1;
     var search = _search;
-    if (_frozen) {
+    if (_frozen || budget <= 0) {
       search = null;
     } else if (search != null && search.budget != budget) {
       final grew = budget > search.budget;

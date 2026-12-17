@@ -188,4 +188,52 @@ void main() {
     expect(factor(tester), closeTo(narrow, 1e-9));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a cap at 1.7 survives a rise of the system scale to 2: the '
+      'factor in view never drops below it during the search', (tester) async {
+    final scale = ValueNotifier(1.7);
+    addTearDown(scale.dispose);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.rtl,
+        child: ValueListenableBuilder(
+          valueListenable: scale,
+          builder: (context, value, _) => MediaQuery(
+            data: MediaQueryData(
+              size: const Size(400, 800),
+              textScaler: TextScaler.linear(value),
+            ),
+            child: const Align(
+              alignment: Alignment.topCenter,
+              child: TextScaleFit(
+                maxHeight: 800,
+                budget: 110,
+                child: Text(
+                  'x\nx\nx',
+                  key: key,
+                  style: TextStyle(fontSize: 20, height: 1),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // 1 + 14 * 0.05 is 1.7000000000000002, the first step off its decimal.
+    expect(factor(tester), closeTo(1.7, 1e-9));
+
+    scale.value = 2.0;
+    await tester.pump();
+    final seen = <double>[];
+    for (var i = 0; i < 20; i++) {
+      seen.add(factor(tester));
+      if (!tester.binding.hasScheduledFrame) break;
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    seen.add(factor(tester));
+    expect(seen.reduce((a, b) => a < b ? a : b), greaterThanOrEqualTo(1.7));
+    // 3 lines of 60 a factor: 1.8 is the last step under 110.
+    expect(seen.last, closeTo(1.8, 1e-9));
+  });
 }
