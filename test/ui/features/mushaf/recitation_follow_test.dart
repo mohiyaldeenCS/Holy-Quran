@@ -378,6 +378,103 @@ void main() {
     expect(follow.showReturn, isTrue);
   });
 
+  group('running (D-296)', () {
+    test('is false before a plan and with none', () {
+      expect(follow.running, isFalse);
+      expect(RecitationFollow(null).running, isFalse);
+    });
+
+    test('is true from the plan\'s publication while the old segment is held, '
+        'through its first segment', () {
+      final old = recitationPlan();
+      player.reach(old, ayahSegment(2, 40));
+      final next = recitationPlan();
+
+      player.publish(next);
+      expect(follow.running, isTrue);
+      expect(follow.heard, ayahAt(2, 40));
+      expect(follow.recited, isNull);
+
+      player.reach(next, basmalaSegment(3));
+      expect(follow.running, isTrue);
+      player.reach(next, ayahSegment(3, 1), index: 1);
+      expect(follow.running, isTrue);
+      expect(follow.recited, ayahAt(3, 1));
+    });
+
+    test('is true between a first plan and its first segment, and notifies '
+        'when it changes', () async {
+      final plan = recitationPlan();
+
+      await player.play(plan);
+      expect(follow.running, isTrue);
+      expect(follow.heard, isNull);
+      expect(notified, 1);
+
+      player.reach(plan, ayahSegment(2, 1));
+      await player.stop();
+      expect(follow.running, isFalse);
+      expect(notified, greaterThan(1));
+    });
+
+    test('is true through a hand-over to a queued plan', () async {
+      player.reach(recitationPlan(), ayahSegment(2, 2));
+      final seen = <bool>[];
+      follow.addListener(() => seen.add(follow.running));
+
+      await player.handOver(
+        recitationPlan(),
+        ayahSegment(2, 3),
+        between: () async => seen.add(follow.running),
+      );
+
+      expect(seen, everyElement(isTrue));
+      expect(follow.running, isTrue);
+    });
+
+    test('is false after a stop, a user stop with a plan queued included', () {
+      player.reach(recitationPlan(), ayahSegment(2, 2));
+      player.enqueue(recitationPlan());
+      player.state = player.state.copyWith(
+        playing: false,
+        stopReason: () => StopReason.user,
+      );
+
+      expect(follow.running, isFalse);
+    });
+
+    test('is false when a plan ends with nothing queued, and true again for '
+        'a plan after it', () async {
+      final plan = recitationPlan();
+      player.reach(plan, ayahSegment(2, 2));
+      player.state = player.state.copyWith(
+        playing: false,
+        stopReason: () => StopReason.endOfPlan,
+      );
+      expect(follow.running, isFalse);
+
+      player.publish(recitationPlan());
+      expect(follow.running, isTrue);
+    });
+
+    test('is false for a plan without ayah boundaries, whatever it holds', () {
+      final plan = recitationPlan(boundaries: false);
+      player.publish(plan);
+      expect(follow.running, isFalse);
+
+      player.reach(plan, surahSegment(2));
+      expect(follow.running, isFalse);
+    });
+
+    test('is true for a reader opened while a recitation runs', () {
+      player.reach(recitationPlan(), ayahSegment(2, 2));
+      final late = RecitationFollow(player);
+      addTearDown(late.dispose);
+
+      expect(late.running, isTrue);
+    });
+  });
+
   group('a plan that ends with another queued behind it', () {
     test('hands over without a moment in which nothing is heard', () async {
       player.reach(recitationPlan(), ayahSegment(2, 2));

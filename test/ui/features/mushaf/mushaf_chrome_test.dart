@@ -67,6 +67,72 @@ void main() {
     expect(chrome.tabBarVisible, isTrue);
   });
 
+  testWidgets('between a plan\'s start and its first segment the mini player '
+      'is hidden and no bar is drawn, then the bar comes (D-296)', (
+    tester,
+  ) async {
+    setReaderView(tester);
+    final viewModel = reader();
+    await tester.pumpWidget(readerApp(viewModel, chrome: chrome));
+    await tester.pumpAndSettle();
+    expect(chrome.miniPlayerVisible, isTrue);
+
+    final plan = recitationPlan();
+    player.publish(plan);
+    await tester.pumpAndSettle();
+    expect(viewModel.holdsPlayer, isTrue);
+    expect(viewModel.hasPlayerBar, isFalse);
+    expect(chrome.miniPlayerVisible, isFalse);
+    expect(find.byType(ReaderPlayerBar), findsNothing);
+
+    player.reach(plan, ayahSegment(2, 2));
+    await tester.pumpAndSettle();
+    expect(viewModel.hasPlayerBar, isTrue);
+    expect(chrome.miniPlayerVisible, isFalse);
+    expect(find.byType(ReaderPlayerBar), findsOneWidget);
+
+    await player.stop();
+    await tester.pumpAndSettle();
+    expect(viewModel.holdsPlayer, isFalse);
+    expect(chrome.miniPlayerVisible, isTrue);
+    expect(find.byType(ReaderPlayerBar), findsNothing);
+  });
+
+  testWidgets('a plan of whole surahs leaves the mini player shown and draws '
+      'no bar (D-296)', (tester) async {
+    setReaderView(tester);
+    final viewModel = reader();
+    await tester.pumpWidget(readerApp(viewModel, chrome: chrome));
+    await tester.pumpAndSettle();
+
+    final plan = recitationPlan(boundaries: false);
+    player.publish(plan);
+    player.reach(plan, surahSegment(2));
+    await tester.pumpAndSettle();
+
+    expect(viewModel.holdsPlayer, isFalse);
+    expect(chrome.miniPlayerVisible, isTrue);
+    expect(find.byType(ReaderPlayerBar), findsNothing);
+  });
+
+  testWidgets('a heard ayah without a surah name draws no bar and leaves the '
+      'mini player shown (D-296)', (tester) async {
+    setReaderView(tester);
+    final viewModel = reader();
+    await tester.pumpWidget(readerApp(viewModel, chrome: chrome));
+    await tester.pumpAndSettle();
+
+    final plan = recitationPlan();
+    player.publish(plan);
+    player.reach(plan, ayahSegment(999, 1));
+    await tester.pumpAndSettle();
+
+    expect(viewModel.playerSurahName, isNull);
+    expect(viewModel.holdsPlayer, isFalse);
+    expect(chrome.miniPlayerVisible, isTrue);
+    expect(find.byType(ReaderPlayerBar), findsNothing);
+  });
+
   testWidgets('readers stacked over each other keep them hidden until the '
       'last lets go', (tester) async {
     setReaderView(tester);

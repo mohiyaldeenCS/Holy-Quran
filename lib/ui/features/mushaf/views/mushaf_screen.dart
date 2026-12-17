@@ -137,9 +137,9 @@ class _MushafScreenState extends State<MushafScreen> {
   // The tab bar and the mini player are the shell's, which keeps them hidden
   // while any holder asks. This reader hides the tab bar while it is shown
   // in distraction-free mode, and in a short window while it shows a text
-  // (D-298), and the mini player while it is shown with a recitation to
-  // control, whose controls it draws itself and hides with the rest of the
-  // interface. It always lets go.
+  // (D-298), and the mini player while it is shown with a running recitation
+  // (D-296), whose controls it draws itself once it hears an ayah and hides
+  // with the rest of the interface. It always lets go.
   void _syncChrome() {
     final chrome = _chrome;
     if (chrome == null) return;
@@ -151,7 +151,7 @@ class _MushafScreenState extends State<MushafScreen> {
       _tabBarHidden = hide;
       chrome.holdTabBarHidden(this, hide);
     }
-    final hideMini = _active && _model.hasPlayerBar;
+    final hideMini = _active && _model.holdsPlayer;
     if (hideMini != _miniHidden) {
       _miniHidden = hideMini;
       chrome.holdMiniPlayerHidden(this, hideMini);
