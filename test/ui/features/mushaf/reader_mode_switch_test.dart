@@ -30,6 +30,41 @@ QuranAddress _at(int surah, int ayah) => QuranAddress('hafs', surah, ayah);
 // The extras the stub routes were given, in order.
 final _extras = <Object?>[];
 
+ScrollPosition modeStrip(WidgetTester tester) => tester
+    .state<ScrollableState>(
+      find.descendant(
+        of: find.byType(ModeChips),
+        matching: find.byType(Scrollable),
+      ),
+    )
+    .position;
+
+double modeScale(WidgetTester tester) => MediaQuery.textScalerOf(
+  tester.element(
+    find
+        .descendant(of: find.byType(ModeChips), matching: find.byType(Text))
+        .first,
+  ),
+).scale(1);
+
+// Both chips whole in the strip, the text scale capped to what lets them, and
+// not lower than that (the header's own cap, D-299, is a factor of the same
+// ladder, so it may only lower it further).
+void expectModesFit(WidgetTester tester, double system) {
+  expect(tester.takeException(), isNull);
+  expect(modeStrip(tester).maxScrollExtent, lessThanOrEqualTo(0.01));
+  expect(modeScale(tester), inInclusiveRange(1, system));
+  expect(modeScale(tester), lessThan(system));
+  final strip = tester.getRect(find.byType(ModeChips));
+  for (final label in [_l10n.displayModeSurah, _l10n.displayModePage]) {
+    final chip = tester.getRect(
+      find.descendant(of: find.byType(ModeChips), matching: find.text(label)),
+    );
+    expect(strip.left - 0.01, lessThanOrEqualTo(chip.left));
+    expect(chip.right, lessThanOrEqualTo(strip.right + 0.01));
+  }
+}
+
 // The mode switch of RD-04 in both readers: the other mode opens at the ayah
 // in view, and the choice is remembered.
 void main() {
@@ -195,9 +230,7 @@ void main() {
       expect(find.byType(ModeChips), findsNothing);
     });
 
-    testWidgets('stays reachable at 200% text, by scrolling the strip', (
-      tester,
-    ) async {
+    testWidgets('stays reachable at 200% text', (tester) async {
       setReaderView(tester);
       settings = FakeAppSettingsRepository();
       final model = rig.viewModel(settings: settings);
@@ -211,6 +244,35 @@ void main() {
         greaterThanOrEqualTo(48),
       );
       expect(chip(_l10n.displayModePage), findsOneWidget);
+    });
+
+    for (final width in [390.0, 360.0]) {
+      for (final scale in [2.0, 3.0]) {
+        testWidgets('both modes stand in ${width.toInt()} wide at x$scale, '
+            'without scrolling (D-300)', (tester) async {
+          final size = Size(width, readerHeight);
+          setReaderView(tester, size);
+          final model = rig.viewModel(settings: FakeAppSettingsRepository());
+          addTearDown(model.dispose);
+          await tester.pumpWidget(
+            readerApp(model, textScale: scale, size: size),
+          );
+          await tester.pumpAndSettle();
+
+          expectModesFit(tester, scale);
+        });
+      }
+    }
+
+    testWidgets('at the least scale the strip is as before', (tester) async {
+      setReaderView(tester, const Size(360, readerHeight));
+      final model = rig.viewModel(settings: FakeAppSettingsRepository());
+      addTearDown(model.dispose);
+      await tester.pumpWidget(readerApp(model));
+      await tester.pumpAndSettle();
+
+      expect(modeStrip(tester).maxScrollExtent, 0);
+      expect(modeScale(tester), 1);
     });
   });
 
@@ -246,6 +308,36 @@ void main() {
       await tester.pumpWidget(readerRouterApp(router));
       await loaded(tester, model);
       return model;
+    }
+
+    for (final width in [390.0, 360.0]) {
+      for (final scale in [2.0, 3.0]) {
+        testWidgets('both modes stand in ${width.toInt()} wide at x$scale, '
+            'without scrolling (D-300)', (tester) async {
+          final size = Size(width, 844);
+          tester.view
+            ..physicalSize = size
+            ..devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          fake = FakeMushafPageRepository()
+            ..spanResults[1] = Ok([spanOf(_at(1, 1)), spanOf(_at(1, 2))]);
+          addTearDown(fake.dispose);
+          final model = PageReaderViewModel(pages: fake, index: rig.index);
+          addTearDown(model.dispose);
+          final router = routerOf(
+            SizedBox.fromSize(
+              size: size,
+              child: PageReaderScreen(viewModel: model),
+            ),
+            [],
+          );
+          addTearDown(router.dispose);
+          await tester.pumpWidget(readerRouterApp(router, textScale: scale));
+          await loaded(tester, model);
+
+          expectModesFit(tester, scale);
+        });
+      }
     }
 
     testWidgets('is a radio group named «وضع العرض», page mode checked', (

@@ -78,5 +78,15 @@ void main() {
 
       expect(chrome.miniPlayerVisible, isTrue);
     });
+
+    test('a holder that lets go after the chrome is disposed does nothing', () {
+      final chrome = ShellChrome();
+      final holder = Object();
+      chrome.holdTabBarHidden(holder, true);
+      chrome.dispose();
+
+      expect(() => chrome.holdTabBarHidden(holder, false), returnsNormally);
+      expect(() => chrome.holdMiniPlayerHidden(holder, true), returnsNormally);
+    });
   });
 }

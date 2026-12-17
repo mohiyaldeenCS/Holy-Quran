@@ -39,3 +39,23 @@ final class PageMark extends StatelessWidget {
     );
   }
 }
+
+/// The page's name, read and not drawn, over the [child] that has taken the
+/// number's place (AX-02, D-300). It is a node of its own with the area of
+/// the [child], because a node with no area is dropped from the semantics
+/// tree. The [child] is a node under it, so that what it says is not merged
+/// into the page's name and its own nodes stay reachable by themselves. It
+/// adds no room and draws nothing.
+final class PageAnnounced extends StatelessWidget {
+  const PageAnnounced({required this.page, required this.child, super.key});
+
+  final int page;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    label: AppLocalizations.of(context).pageLabel(arabicDigits(page)),
+    child: Semantics(container: true, child: child),
+  );
+}
