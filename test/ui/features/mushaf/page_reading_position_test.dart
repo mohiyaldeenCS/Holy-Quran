@@ -5,8 +5,10 @@ import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.
 import 'package:holyquran/ui/features/mushaf/view_models/page_reading_position.dart';
 import 'package:holyquran/utils/result.dart';
 
+import '../../../../testing/fakes/fake_player_repository.dart';
 import '../../../../testing/fakes/fake_reading_position_repository.dart';
 import 'page_reader_fakes.dart';
+import 'recitation_fixture.dart';
 
 QuranAddress _at(int surah, int ayah) => QuranAddress('hafs', surah, ayah);
 
@@ -63,9 +65,49 @@ void main() {
     expect(positions.saved, [_at(2, 11)]);
   });
 
+  group('an ayah the user went to', () {
+    test('is saved as it is, not as the first ayah of its page', () async {
+      await position.reached(_at(2, 11));
+
+      expect(positions.saved, [_at(2, 11)]);
+      expect(positions.last, _at(2, 11));
+    });
+
+    test('is saved as an ayah when the address names a word', () async {
+      await position.reached(QuranAddress('hafs', 3, 4, 2));
+
+      expect(positions.saved, [_at(3, 4)]);
+    });
+
+    test('is not saved again when it is the position already', () async {
+      positions.last = _at(2, 11);
+
+      await position.reached(_at(2, 11));
+
+      expect(positions.saved, isEmpty);
+    });
+  });
+
   group('the page reader', () {
     late PageReaderViewModel model;
     var disposed = false;
+
+    Future<void> openAsked(
+      int page, {
+      QuranAddress? address,
+      bool savesOpening = true,
+    }) async {
+      disposed = false;
+      model = PageReaderViewModel(
+        pages: pages,
+        page: page,
+        address: address,
+        position: position,
+        savesOpening: savesOpening,
+      );
+      await model.open();
+      await _settle();
+    }
 
     Future<void> open(int page) async {
       disposed = false;
@@ -83,6 +125,82 @@ void main() {
 
       expect(positions.saved, isEmpty);
     });
+
+    test('saves the first ayah of the page the user asked to go to', () async {
+      await openAsked(5);
+
+      expect(positions.saved, [_at(2, 10)]);
+    });
+
+    test('saves its opening place once: a pack that is updated before the '
+        'user turns the page does not save it again', () async {
+      await openAsked(5);
+      expect(positions.saved, [_at(2, 10)]);
+      // The repository would not write the same ayah twice; forgetting it
+      // makes a second save of the opening place show.
+      positions.last = null;
+
+      pages.layoutResult = Ok(fakeLayout(digest: 'b'));
+      pages.changed();
+      await _settle();
+      await _settle();
+
+      expect(model.status, PageReaderStatus.ready);
+      expect(model.page, 5);
+      expect(positions.saved, [_at(2, 10)]);
+    });
+
+    test(
+      'saves the ayah the user asked to go to, not its page\'s first',
+      () async {
+        pages.pages[_at(2, 11)] = const Ok(5);
+
+        await openAsked(1, address: _at(2, 11));
+
+        expect(model.page, 5);
+        expect(positions.saved, [_at(2, 11)]);
+      },
+    );
+
+    test('saves nothing for an ayah the pack has no page for', () async {
+      await openAsked(1, address: _at(2, 11));
+
+      expect(model.unplacedAddress, _at(2, 11));
+      expect(positions.saved, isEmpty);
+    });
+
+    test('saves nothing when it was not asked to go anywhere', () async {
+      pages.pages[_at(2, 11)] = const Ok(5);
+
+      await openAsked(5, address: _at(2, 11), savesOpening: false);
+
+      expect(positions.saved, isEmpty);
+    });
+
+    test(
+      'saves nothing when the page shown is not the one the ayah is on, '
+      'as when a recitation in stand mode takes the reader elsewhere',
+      () async {
+        pages.pages[_at(2, 11)] = const Ok(5);
+        pages.pages[_at(1, 1)] = const Ok(6);
+        final player = FakePlayerRepository();
+        player.reach(recitationPlan(), ayahSegment(1, 1));
+        disposed = false;
+        model = PageReaderViewModel(
+          pages: pages,
+          address: _at(2, 11),
+          position: position,
+          savesOpening: true,
+          player: player,
+        );
+        model.follow.stand = true;
+        await model.open();
+        await _settle();
+
+        expect(model.page, 6);
+        expect(positions.saved, isEmpty);
+      },
+    );
 
     test('saves the page the user turns to', () async {
       await open(5);

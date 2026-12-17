@@ -97,8 +97,11 @@ class PageReaderViewModel extends ChangeNotifier {
   /// text of the shown page's ayat, which a screen reader reads as in surah
   /// mode; without it they are read by number. [bookmarks] and [categories]
   /// serve the selected ayah's bookmark, and [tools] says which of its other
-  /// tools can work. [position] saves the page the user turns to (`RD-12`).
-  /// [player] is the recitation to follow; without it none is.
+  /// tools can work. [position] saves the page the user turns to (`RD-12`),
+  /// and, when [savesOpening] says the user asked to go to the page or ayah
+  /// the reader opens at (a link, a search result, a bookmark, «اذهب إلى»),
+  /// that place too, as turning to it would. [player] is the recitation to
+  /// follow; without it none is.
   PageReaderViewModel({
     required this._pages,
     this._index,
@@ -110,6 +113,7 @@ class PageReaderViewModel extends ChangeNotifier {
     PlayerRepository? player,
     this.tools = AyahTools.none,
     this._position,
+    this._savesOpening = false,
   }) : follow = RecitationFollow(player),
        bookmarks = ReaderBookmarks(
          bookmarks: bookmarks,
@@ -125,6 +129,8 @@ class PageReaderViewModel extends ChangeNotifier {
   final QuranTextRepository? _text;
   final QuranAddress? _address;
   final PageReadingPosition? _position;
+  final bool _savesOpening;
+  ({QuranAddress address, int page})? _reached;
 
   /// The selected ayah's tools that can work.
   final AyahTools tools;
@@ -153,6 +159,7 @@ class PageReaderViewModel extends ChangeNotifier {
   FollowRequest? _answered;
   QuranAddress? _recitedShown;
   bool _returnShown = false;
+  (QuranAddress?, bool, String?) _barShown = (null, false, null);
   int _turns = 0;
 
   PageReaderStatus get status => _status;
@@ -248,6 +255,27 @@ class PageReaderViewModel extends ChangeNotifier {
   /// Whether «عُد إلى موضع التلاوة» is offered: a recitation runs and the
   /// reader no longer follows it (`SY-03`).
   bool get showReturn => follow.showReturn;
+
+  /// The name of the surah being recited, for the player bar; null when
+  /// nothing is recited, as with a plan of whole surahs, or the pack's
+  /// surahs cannot be read.
+  PackText? get playerSurahName {
+    final heard = follow.heard;
+    final names = _index?.surahs;
+    if (heard == null || names == null || heard.surah > names.length) {
+      return null;
+    }
+    return names[heard.surah - 1].name;
+  }
+
+  /// Whether the reader owns the player controls while a recitation plays or
+  /// is paused: it draws the player bar in place of the shell's mini player.
+  bool get hasPlayerBar =>
+      _status == PageReaderStatus.ready && playerSurahName != null;
+
+  /// Whether the player bar is drawn: the distraction-free state hides it
+  /// with the rest of the interface.
+  bool get showPlayerBar => hasPlayerBar && !_distractionFree;
 
   /// The rectangles of the ayah being recited on [page], in the drawing's own
   /// units; empty when none is recited or it has no part on that page.
@@ -354,7 +382,8 @@ class PageReaderViewModel extends ChangeNotifier {
   }
 
   // The recitation's changes: the page it moved to is shown while it is
-  // followed, and the highlight and the way back follow what it holds.
+  // followed, and the highlight, the way back and the player bar follow what
+  // it holds.
   void _onFollow() {
     if (_disposed) return;
     final request = follow.request;
@@ -364,9 +393,13 @@ class PageReaderViewModel extends ChangeNotifier {
     }
     final recited = follow.recited;
     final showReturn = follow.showReturn;
-    if (recited != _recitedShown || showReturn != _returnShown) {
+    final bar = (follow.heard, follow.playing, follow.reciter);
+    if (recited != _recitedShown ||
+        showReturn != _returnShown ||
+        bar != _barShown) {
       _recitedShown = recited;
       _returnShown = showReturn;
+      _barShown = bar;
       notifyListeners();
     }
   }
@@ -468,6 +501,7 @@ class PageReaderViewModel extends ChangeNotifier {
         switch (result) {
           case Ok(:final value):
             _current = value;
+            _reached = (address: address, page: value);
           case Failure(error: AddressNotInPack()):
             _unplaced = address;
           case Failure():
@@ -482,12 +516,29 @@ class PageReaderViewModel extends ChangeNotifier {
       if (_disposed || ticket != _reads) return;
       if (follow.heard != heard) continue;
       if (result case Ok(:final value)) _alignWith(value);
+      final first = !_placed;
       _placed = true;
       _current = _current.clamp(1, pageCount);
       _status = PageReaderStatus.ready;
+      if (first && _savesOpening) _saveOpening();
       notifyListeners();
       _keepReady(generation);
       return;
+    }
+  }
+
+  // Where the user asked to go is the position, as a turn to it would make
+  // it: the ayah asked for when its page is the one shown, else the first
+  // ayah of the page shown. An ayah the pack does not place saves nothing.
+  void _saveOpening() {
+    final position = _position;
+    if (position == null || _unplaced != null) return;
+    switch (_reached) {
+      case (:final address, :final page) when page == _current:
+        unawaited(position.reached(address));
+      case null when _address == null:
+        unawaited(position.turned(_current));
+      case _:
     }
   }
 

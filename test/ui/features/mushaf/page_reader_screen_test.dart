@@ -425,13 +425,13 @@ void main() {
       await tester.tap(pages);
       await tester.pumpAndSettle();
       expect(find.byType(PositionBar), findsNothing);
-      expect(find.byType(PageMark), findsNothing);
+      expect(find.byType(PageMark).hitTestable(), findsNothing);
       expect(pages, findsOneWidget);
 
       await tester.tap(pages);
       await tester.pumpAndSettle();
       expect(find.byType(PositionBar), findsOneWidget);
-      expect(find.byType(PageMark), findsOneWidget);
+      expect(find.byType(PageMark).hitTestable(), findsOneWidget);
     });
 
     testWidgets('hides the shell\'s tab bar and mini player while it lasts, '

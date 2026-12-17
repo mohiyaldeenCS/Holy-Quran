@@ -12,13 +12,18 @@ import 'package:holyquran/ui/core/theme/tokens.g.dart';
 
 import 'drawing_builder.dart';
 
-// The camera that places a page: fitted by orientation, magnified about the
-// fingers up to 4x and no further, never moved past the page's edges, and the
-// one reading of a point of the box that painting, selection and taps share.
+// The camera that places a page: fitted by the window's orientation,
+// magnified about the fingers up to 4x and no further, never moved past the
+// page's edges, and the one reading of a point of the box that painting,
+// selection and taps share.
 // The page of these tests is 100 by 200 points.
 const _page = Size(100, 200);
 
-PageCamera _camera(Size viewport) => PageCamera(pageSize: _page)..fit(viewport);
+// The window is taken to be landscape when the box is wider than tall, as
+// when the box is the window; a test of the two apart says [landscape].
+PageCamera _camera(Size viewport, {bool? landscape}) =>
+    PageCamera(pageSize: _page)
+      ..fit(viewport, landscape: landscape ?? viewport.width > viewport.height);
 
 void main() {
   group('fitting', () {
@@ -38,13 +43,43 @@ void main() {
       expect(camera.offset, const Offset(0, 100));
     });
 
-    test('a box wider than tall takes the page at the width of the box, '
+    test('a landscape window takes the page at the width of the box, '
         'from its top, and the page reaches below it', () {
-      final camera = _camera(const Size(400, 300));
+      final camera = _camera(const Size(400, 300), landscape: true);
 
       expect(camera.fitted, const Size(400, 800));
       expect(camera.offset, Offset.zero);
       expect(camera.scale, 4);
+    });
+
+    test('a portrait window contains the page in a box wider than tall, '
+        'centred', () {
+      final camera = _camera(const Size(400, 300), landscape: false);
+
+      expect(camera.fitted, const Size(150, 300));
+      expect(camera.offset, const Offset(125, 0));
+      expect(camera.scale, 1.5);
+    });
+
+    test('a landscape window fills the width even in a box taller than '
+        'wide', () {
+      final camera = _camera(const Size(300, 400), landscape: true);
+
+      expect(camera.fitted, const Size(300, 600));
+      expect(camera.offset, Offset.zero);
+    });
+
+    test('the window turning starts again at 1x though the box kept its '
+        'size', () {
+      final camera = _camera(const Size(400, 300), landscape: true)
+        ..startGesture(const Offset(200, 150))
+        ..updateGesture(const Offset(200, 150), 3);
+      expect(camera.zoomed, isTrue);
+
+      camera.fit(const Size(400, 300), landscape: false);
+
+      expect(camera.zoom, 1);
+      expect(camera.fitted, const Size(150, 300));
     });
 
     test('is drawn nowhere in a box with no area', () {
@@ -61,7 +96,7 @@ void main() {
         ..updateGesture(const Offset(200, 150), 3);
       final zoom = camera.zoom;
 
-      camera.fit(const Size(400, 360));
+      camera.fit(const Size(400, 360), landscape: true);
 
       expect(camera.zoom, zoom);
       expect(camera.zoomed, isTrue);
@@ -79,7 +114,7 @@ void main() {
         ..updateGesture(const Offset(150, 150), 3);
       expect(camera.zoomed, isTrue);
 
-      camera.fit(const Size(400, 300));
+      camera.fit(const Size(400, 300), landscape: true);
 
       expect(camera.zoom, 1);
       expect(camera.offset, Offset.zero);
@@ -265,7 +300,8 @@ void main() {
         ink: ink,
         ground: const Color(0xFFEEDDCC),
       );
-      final camera = PageCamera(pageSize: page)..fit(const Size(100, 100));
+      final camera = PageCamera(pageSize: page)
+        ..fit(const Size(100, 100), landscape: false);
       // Magnify about the bottom-left corner of the page.
       camera
         ..startGesture(const Offset(0, 100))
@@ -302,7 +338,7 @@ void main() {
       Canvas(recorder);
       final picture = recorder.endRecording();
       final before = PagePainter(picture: picture, camera: camera);
-      camera.fit(const Size(400, 300));
+      camera.fit(const Size(400, 300), landscape: true);
       final after = PagePainter(picture: picture, camera: camera);
 
       expect(after.shouldRepaint(before), isTrue);

@@ -63,8 +63,12 @@ FeatureRoutes mushafRoutesFor(({String id, int version})? basePack) =>
         ShellTab.mushaf: [
           GoRoute(
             path: RoutePaths.mushafRead,
-            builder: (context, state) =>
-                _reader(context, Routes.addressOf(state), basePack?.id),
+            builder: (context, state) => _reader(
+              context,
+              Routes.addressOf(state),
+              basePack?.id,
+              savesOpening: _asksToGo(state),
+            ),
           ),
         ],
       },
@@ -80,8 +84,11 @@ FeatureRoutes mushafRoutesFor(({String id, int version})? basePack) =>
             path: '${Routes.mushaf}/${RoutePaths.mushafPage}',
             builder: (context, state) => _untilSurahChosen(
               context,
-              page: (context) =>
-                  _pageReader(context, page: Routes.pageNumberOf(state)),
+              page: (context) => _pageReader(
+                context,
+                page: Routes.pageNumberOf(state),
+                savesOpening: _asksToGo(state),
+              ),
               surah: (context) => _reader(context, null, basePack?.id),
             ),
           ),
@@ -91,9 +98,18 @@ FeatureRoutes mushafRoutesFor(({String id, int version})? basePack) =>
               final address = Routes.addressOf(state);
               return _untilSurahChosen(
                 context,
-                page: (context) =>
-                    _pageReader(context, address: address, declineAt: address),
-                surah: (context) => _reader(context, address, basePack?.id),
+                page: (context) => _pageReader(
+                  context,
+                  address: address,
+                  declineAt: address,
+                  savesOpening: _asksToGo(state),
+                ),
+                surah: (context) => _reader(
+                  context,
+                  address,
+                  basePack?.id,
+                  savesOpening: _asksToGo(state),
+                ),
               );
             },
           ),
@@ -125,6 +141,11 @@ FeatureRoutes mushafRoutesFor(({String id, int version})? basePack) =>
         ),
       ],
     );
+
+// Whether the user asked to go to the place a reader opens at (a link, a search
+// result, «اذهب إلى»): its opening is then the reading position (`RD-12`). The
+// mode switch keeps the place instead, and opens its reader without saving.
+bool _asksToGo(GoRouterState state) => state.extra != Routes.keepsPlaceExtra;
 
 // Whether the tab's first screen is the page reader: page mode is remembered
 // (`RD-04`) and the going does not ask for the surah reader.
@@ -167,8 +188,10 @@ ReaderMode? _modeInForce(BuildContext context) =>
 String? _openInChosenMode(BuildContext context, GoRouterState state) {
   if (!_opensPageReader(context, state)) return null;
   if (state.uri.path == Routes.mushaf) {
+    // With no position the tab stays: its own reader opens the first page,
+    // which no one asked for, so that nothing is saved (D-106).
     final last = context.read<ReadingPositionRepository?>()?.last;
-    return last == null ? Routes.mushafPage(1) : Routes.mushafPageOf(last);
+    return last == null ? null : Routes.mushafPageOf(last);
   }
   if (state.fullPath != '${Routes.mushaf}/${RoutePaths.mushafRead}') {
     return null;
@@ -200,8 +223,9 @@ Widget _tabReader(
 Widget _reader(
   BuildContext context,
   QuranAddress? address,
-  String? basePackId,
-) => _withModeChoice(
+  String? basePackId, {
+  bool savesOpening = true,
+}) => _withModeChoice(
   context,
   ChangeNotifierProvider(
     create: (context) => MushafViewModel(
@@ -211,6 +235,9 @@ Widget _reader(
       integrity: context.read<PackIntegrityRepository?>(),
       basePackId: basePackId,
       address: address,
+      // A reader opened at an address is where the user asked to go, unless the
+      // mode switch opened it.
+      savesOpening: address != null && savesOpening,
       settings: context.read<AppSettingsRepository?>(),
       bookmarks: context.read<BookmarkRepository?>(),
       categories: context.read<CategoryRepository?>(),
@@ -257,12 +284,15 @@ AyahTools _ayahTools(BuildContext context) {
 // reader opens at [declineAt], the ayah the page reader was opened at. The tab
 // root's page reader and the one the redirects open at the last position are
 // told apart from a link by that position: the tab's own reader opens there,
-// so a decline goes to the tab and leaves one reader, as Back leaves it.
+// so a decline goes to the tab and leaves one reader, as Back leaves it. A
+// reader opened by a link saves where it opens as the user's position
+// ([savesOpening]); the tab's own reader saves nothing until the user turns.
 Widget _pageReader(
   BuildContext context, {
   int? page,
   QuranAddress? address,
   QuranAddress? declineAt,
+  bool savesOpening = false,
 }) => _withModeChoice(
   context,
   MultiProvider(
@@ -279,6 +309,7 @@ Widget _pageReader(
           player: context.read<PlayerRepository?>(),
           tools: _ayahTools(context),
           position: _pagePosition(context),
+          savesOpening: savesOpening,
         ),
       ),
       ChangeNotifierProvider<PagesDownloadViewModel?>(create: _pagesDownload),

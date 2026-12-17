@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:holyquran/domain/models/ayah_span.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/routing/routes.dart';
+import 'package:holyquran/routing/routes/sheet_page.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_reader_screen.dart';
 import 'package:holyquran/utils/result.dart';
@@ -54,22 +55,44 @@ FakeMushafPageRepository fakeWithAyat() {
 
 /// The reader in a router, with the ayah sheet and «اذهب إلى» as stub routes
 /// that record where they were opened; [withSheet] false leaves out both.
+/// [around] puts the reader in what the shell puts it in, as the tab bar
+/// under it.
 final class PageReaderTouch {
-  PageReaderTouch(this.model, {bool withSheet = true}) {
+  PageReaderTouch(
+    this.model, {
+    bool withSheet = true,
+    Widget Function(BuildContext context, Widget reader)? around,
+  }) {
     router = GoRouter(
       routes: [
-        GoRoute(
-          path: '/',
-          builder: (context, state) =>
-              PageReaderScreen(key: ObjectKey(model), viewModel: model),
+        // The reader sits in a navigator of its own, as the tab's reader
+        // does, and the sheets lie over it on the root's, as bottom sheets
+        // that leave it on stage: the reader stays shown while a sheet is
+        // open.
+        ShellRoute(
+          builder: (context, state, child) =>
+              around == null ? child : around(context, child),
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (context, state) =>
+                  PageReaderScreen(key: ObjectKey(model), viewModel: model),
+            ),
+            // Another screen of the same tab, which a push puts over the
+            // reader.
+            GoRoute(path: '/other', builder: (_, _) => const SizedBox()),
+          ],
         ),
         if (withSheet)
           for (final path in [RoutePaths.ayahSheet, RoutePaths.goToSheet])
             GoRoute(
               path: path,
-              builder: (context, state) {
+              pageBuilder: (context, state) {
                 opened.add(state.uri.toString());
-                return const SizedBox();
+                return SheetPage<Object?>(
+                  key: state.pageKey,
+                  child: const SizedBox(),
+                );
               },
             ),
       ],
@@ -80,14 +103,19 @@ final class PageReaderTouch {
   late final GoRouter router;
   final opened = <String>[];
 
-  /// Shows the reader at [size] and waits for its pages.
-  Future<void> pump(WidgetTester tester, Size size) async {
+  /// Shows the reader at [size], at system text scale [textScale], and waits
+  /// for its pages.
+  Future<void> pump(
+    WidgetTester tester,
+    Size size, {
+    double textScale = 1,
+  }) async {
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     addTearDown(router.dispose);
-    await tester.pumpWidget(readerRouterApp(router));
+    await tester.pumpWidget(readerRouterApp(router, textScale: textScale));
     await loaded(tester, model);
   }
 }
@@ -153,9 +181,9 @@ Future<void> pinch(
   await tester.pump();
 }
 
-/// Drags a finger from the middle of [where] by [total] as a finger does, in small steps: a recogniser
-/// takes the drag only after its slop, and what lies before it is not part of
-/// the drag.
+/// Drags a finger from the middle of [where] by [total] as a finger does, in
+/// small steps: a recogniser takes the drag only after its slop, and what lies
+/// before it is not part of the drag.
 Future<void> dragInSteps(
   WidgetTester tester,
   Finder where,
