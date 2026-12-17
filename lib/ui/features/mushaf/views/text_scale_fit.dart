@@ -22,10 +22,12 @@ typedef _Search = ({int low, int high, double budget});
 /// down from it, and nothing is searched if the child in view still fits. A
 /// child in view that no longer fits its budget with the inputs unchanged,
 /// because its content grew, starts a search down from the cap in force
-/// (D-299). Whatever else changes starts the search over. With a budget at or
-/// below zero the cap is 1 at once, with no search; while another screen
-/// covers this one, which is then not laid out, the search waits, asking for
-/// no frame, until it is shown again.
+/// (D-299). Whatever else changes starts the search over, the cap in force
+/// still in view: it is tried first, and the search goes up from it if the
+/// child fits there, else down. With a budget at or below zero the cap is 1
+/// at once, with no search; while another screen covers this one, which is
+/// then not laid out, the search waits, asking for no frame, until it is
+/// shown again.
 ///
 /// While the factor in use is above 1 [child] is held to the budget, so that no
 /// frame shows the page under half, and what does not fit is clipped, not
@@ -96,6 +98,12 @@ class _TextScaleFitState extends State<TextScaleFit> {
     return [...steps, system];
   }
 
+  // The largest step not above [cap], null for the top step.
+  int? _stepAtMost(double cap) {
+    final index = _ladder.lastIndexWhere((step) => step <= cap);
+    return index < 0 || index == _ladder.length - 1 ? null : index;
+  }
+
   double? _taken(GlobalKey key) {
     final box = key.currentContext?.findRenderObject();
     return box is RenderBox && box.hasSize ? box.size.height : null;
@@ -158,7 +166,7 @@ class _TextScaleFitState extends State<TextScaleFit> {
       if (taken == null) return;
       if (taken > now.budget) return _start(now, 0, current - 1);
     }
-    if (found != null && now.budget > found.budget && current < top) {
+    if (current < top && (found == null || now.budget > found.budget)) {
       return _start(now, current, top);
     }
     _found = now;
@@ -177,9 +185,13 @@ class _TextScaleFitState extends State<TextScaleFit> {
       basis: widget.basis,
     );
     if (basis != _basis) {
+      // The cap in force stays in view until the search for the new inputs
+      // ends, and is its first bound (D-297 (2)).
+      final capIndex = _capIndex;
+      final cap = capIndex == null ? _basis?.system : _ladder[capIndex];
       _basis = basis;
       _ladder = _ladderOf(factor);
-      _capIndex = null;
+      _capIndex = cap == null ? null : _stepAtMost(cap);
       _found = null;
       _search = null;
     }

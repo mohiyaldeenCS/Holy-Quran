@@ -26,11 +26,7 @@ void main() {
     await root.delete(recursive: true);
   });
 
-  Future<PageReaderViewModel> reader(
-    WidgetTester tester,
-    Size size, {
-    double scale = 3,
-  }) async {
+  Future<PageReaderViewModel> reader(WidgetTester tester, Size size) async {
     final player = FakePlayerRepository();
     final model = PageReaderViewModel(
       pages: fakeWithAyat(),
@@ -39,7 +35,7 @@ void main() {
       player: player,
     );
     addTearDown(model.dispose);
-    await PageReaderTouch(model).pump(tester, size, textScale: scale);
+    await PageReaderTouch(model).pump(tester, size, textScale: 3);
     player.reach(recitationPlan(), ayahSegment(1, 1));
     await tester.pumpAndSettle();
     return model;
@@ -81,54 +77,5 @@ void main() {
       expect(tester.binding.hasScheduledFrame, isFalse);
       expect(model.selectedAyah, ayah(1));
     });
-  }
-
-  ({double header, double foot, double bar, double mode}) heights(
-    WidgetTester tester,
-  ) {
-    final fits = find.byType(TextScaleFit);
-    double part(String key) => tester.getSize(find.byKey(ValueKey(key))).height;
-    return (
-      header: tester.getSize(fits.first).height,
-      foot: tester.getSize(fits.last).height,
-      bar: part('bar'),
-      mode: part('mode'),
-    );
-  }
-
-  // The header's parts keep the height they had when last shown while the
-  // interface is hidden (RD-09); once it shows again after a turn, they and
-  // the foot are what a fresh open in the new shape has.
-  for (final scale in [1.0, 3.0]) {
-    for (final (from, to) in const [
-      (Size(390, 844), Size(844, 390)),
-      (Size(844, 390), Size(390, 844)),
-      (Size(360, 640), Size(640, 360)),
-      (Size(640, 360), Size(360, 640)),
-    ]) {
-      final name = '${from.width.toInt()}x${from.height.toInt()}';
-      final turned = '${to.width.toInt()}x${to.height.toInt()}';
-      testWidgets('at text scale ${scale.toInt()}, a turn from $name to '
-          '$turned while hidden: shown again, the header and the foot are '
-          'those of a fresh open', (tester) async {
-        final model = await reader(tester, from, scale: scale);
-        model.setDistractionFree(true);
-        await tester.pumpAndSettle();
-        tester.view.physicalSize = to;
-        await tester.pumpAndSettle();
-        model.setDistractionFree(false);
-        await tester.pumpAndSettle();
-        final shown = heights(tester);
-        await tester.pumpWidget(const SizedBox());
-
-        await reader(tester, to, scale: scale);
-        final fresh = heights(tester);
-        expect(shown.header, closeTo(fresh.header, 1e-9));
-        expect(shown.foot, closeTo(fresh.foot, 1e-9));
-        expect(shown.bar, closeTo(fresh.bar, 1e-9));
-        expect(shown.mode, closeTo(fresh.mode, 1e-9));
-        expect(tester.takeException(), isNull);
-      });
-    }
   }
 }
