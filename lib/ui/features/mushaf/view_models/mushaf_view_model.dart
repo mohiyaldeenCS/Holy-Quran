@@ -198,8 +198,9 @@ final class MushafViewModel extends ChangeNotifier {
   /// it whatever a tap says.
   bool get distractionFree => _distractionFree || _standMode;
 
-  /// The name of the surah being recited, for the player bar; null when
-  /// nothing is recited, as with a plan of whole surahs, or the pack's
+  /// The name of the surah being recited, for the player bar. Null when no
+  /// ayah is heard: before a plan's first segment, after a stop, or for a plan
+  /// without ayah boundaries (the catalogue has none); also when the pack's
   /// surahs cannot be read.
   PackText? get playerSurahName {
     final heard = follow.heard;
@@ -215,6 +216,12 @@ final class MushafViewModel extends ChangeNotifier {
   /// (Screens board, the reader while reciting).
   bool get hasPlayerBar =>
       status == ReaderStatus.ready && playerSurahName != null;
+
+  /// Whether the reader holds the player while it has a ready text and a
+  /// recitation with ayah boundaries runs, from its plan's publication to its
+  /// stop (D-296): the shell's mini player is hidden, and the bar is drawn
+  /// once [hasPlayerBar].
+  bool get holdsPlayer => status == ReaderStatus.ready && follow.running;
 
   /// Whether the player bar is drawn: the distraction-free state and stand
   /// mode hide it with the rest of the interface.

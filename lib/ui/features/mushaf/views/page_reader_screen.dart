@@ -142,10 +142,11 @@ class _PageReaderScreenState extends State<PageReaderScreen> {
   // The tab bar and the mini player are the shell's, which keeps them hidden
   // while any holder asks. This reader hides the tab bar while it is shown
   // with its interface hidden (`RD-09`), and the mini player then too and
-  // while it is shown with a recitation to control, whose controls it draws
-  // itself (D-290). In a short window it hides the tab bar alone while it
-  // shows a page (D-295): the mini player stays unless this reader draws the
-  // controls, so that a recitation is never left with none. It always lets go.
+  // while it is shown with a running recitation, whose controls it draws
+  // itself once it hears an ayah (D-290, D-296). In a short window it hides
+  // the tab bar alone while it shows a page (D-295): the mini player stays
+  // unless this reader holds a running recitation, so that a recitation is
+  // never left with none. It always lets go.
   void _syncChrome() {
     final chrome = _chrome;
     if (chrome == null) return;
@@ -157,7 +158,7 @@ class _PageReaderScreenState extends State<PageReaderScreen> {
       _tabBarHidden = hide;
       chrome.holdTabBarHidden(this, hide);
     }
-    final hideMini = _shown && (_model.distractionFree || _model.hasPlayerBar);
+    final hideMini = _shown && (_model.distractionFree || _model.holdsPlayer);
     if (hideMini != _miniHidden) {
       _miniHidden = hideMini;
       chrome.holdMiniPlayerHidden(this, hideMini);

@@ -34,7 +34,8 @@ final _l10n = lookupAppLocalizations(const Locale('ar'));
 
 // In a short window (D-295), one under `pageShortHeight` below the status
 // bar, the page reader holds the shell's tab bar hidden while it shows a
-// page (the mini player stays unless the reader draws the controls itself),
+// page (the mini player stays unless the reader holds a running recitation,
+// D-296, whose controls it draws once an ayah is heard),
 // and the player bar stands in the foot band instead of under it, so
 // that the page box keeps at least half of the column under the header
 // (D-293) in landscape too, with the shell, while a recitation plays.
@@ -319,6 +320,109 @@ void main() {
       expect(chrome.miniPlayerVisible, isTrue);
       expect(find.byType(MiniPlayer), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    // D-296: the mini player is hidden from the plan's publication, and the
+    // reader draws no bar until it hears an ayah.
+    for (final size in const [Size(844, 390), Size(640, 360), Size(390, 844)]) {
+      for (final scale in [1.0, 2.0]) {
+        testWidgets('at ${size.width.toInt()}x${size.height.toInt()}, text '
+            'scale ${scale.toInt()}, between a plan\'s start and its first '
+            'segment the mini player and the bar are both absent, the page '
+            'box keeps its half, and the bar comes with the segment', (
+          tester,
+        ) async {
+          await open(tester, size, scale: scale, mini: true);
+          expect(chrome.miniPlayerVisible, isTrue);
+          expect(find.byType(MiniPlayer), findsOneWidget);
+
+          void keepsHalf(String reason) {
+            final stage = tester.getRect(find.byType(PageReaderStage));
+            expect(
+              tester.getSize(deck()).height,
+              greaterThanOrEqualTo(stage.height / 2 - 0.5),
+              reason: reason,
+            );
+          }
+
+          // The player holds the segment of the plan before, which the
+          // follower ignores.
+          player.reach(recitationPlan(), ayahSegment(1, 1));
+          await tester.pumpAndSettle();
+          await player.stop();
+          await tester.pumpAndSettle();
+          expect(chrome.miniPlayerVisible, isTrue);
+
+          final plan = recitationPlan();
+          player.publish(plan);
+          for (var frame = 0; frame < 5; frame++) {
+            await tester.pump(const Duration(milliseconds: 16));
+            expect(model.holdsPlayer, isTrue);
+            expect(model.hasPlayerBar, isFalse);
+            expect(chrome.miniPlayerVisible, isFalse);
+            expect(find.byType(MiniPlayer), findsNothing);
+            expect(bar(), findsNothing);
+            keepsHalf('frame $frame');
+          }
+          await tester.pumpAndSettle();
+          expect(chrome.miniPlayerVisible, isFalse);
+          expect(bar(), findsNothing);
+          keepsHalf('settled');
+
+          player.reach(plan, ayahSegment(1, 1));
+          await tester.pumpAndSettle();
+          expect(model.hasPlayerBar, isTrue);
+          expect(chrome.miniPlayerVisible, isFalse);
+          expect(find.byType(MiniPlayer), findsNothing);
+          expect(bar(), findsOneWidget);
+          keepsHalf('with the bar');
+          expect(tester.takeException(), isNull);
+
+          await player.stop();
+          await tester.pumpAndSettle();
+          expect(model.holdsPlayer, isFalse);
+          expect(chrome.miniPlayerVisible, isTrue);
+          expect(bar(), findsNothing);
+        });
+      }
+    }
+
+    testWidgets('a plan of whole surahs, from its start to its segment, never '
+        'hides the mini player', (tester) async {
+      await open(tester, const Size(844, 390), mini: true);
+
+      final plan = recitationPlan(boundaries: false);
+      player.publish(plan);
+      await tester.pumpAndSettle();
+      expect(model.holdsPlayer, isFalse);
+      expect(chrome.miniPlayerVisible, isTrue);
+
+      player.reach(plan, surahSegment(1));
+      await tester.pumpAndSettle();
+      expect(model.holdsPlayer, isFalse);
+      expect(chrome.miniPlayerVisible, isTrue);
+      expect(find.byType(MiniPlayer), findsOneWidget);
+      expect(bar(), findsNothing);
+    });
+
+    testWidgets('a hand-over to a queued plan keeps the mini player hidden '
+        'and the bar drawn in every step', (tester) async {
+      await open(tester, const Size(844, 390), playing: true, mini: true);
+      expect(bar(), findsOneWidget);
+
+      await player.handOver(
+        recitationPlan(),
+        ayahSegment(1, 2),
+        between: () async {
+          await tester.pump();
+          expect(chrome.miniPlayerVisible, isFalse);
+          expect(find.byType(MiniPlayer), findsNothing);
+        },
+      );
+      await tester.pumpAndSettle();
+
+      expect(bar(), findsOneWidget);
+      expect(chrome.miniPlayerVisible, isFalse);
     });
 
     testWidgets('distraction-free hides the mini player of a recitation the '
