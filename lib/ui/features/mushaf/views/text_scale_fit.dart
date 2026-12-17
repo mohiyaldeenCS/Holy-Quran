@@ -22,7 +22,8 @@ typedef _Search = ({int low, int high, double budget});
 /// down from it, and nothing is searched if the child in view still fits. A
 /// child in view that no longer fits its budget with the inputs unchanged,
 /// because its content grew, starts a search down from the cap in force
-/// (D-299). Whatever else changes starts the search over.
+/// (D-299). Whatever else changes starts the search over. With a budget at or
+/// below zero the cap is 1 at once, with no search.
 ///
 /// While the factor in use is above 1 [child] is held to the budget, so that no
 /// frame shows the page under half, and what does not fit is clipped, not
@@ -122,6 +123,13 @@ class _TextScaleFitState extends State<TextScaleFit> {
     final now = _now;
     if (!mounted || now == null || _frozen) return;
     final top = _ladder.length - 1;
+    if (now.budget <= 0 && top > 0) {
+      // As built: with no room above the least scale nothing larger fits.
+      _capIndex = 0;
+      _found = now;
+      _search = null;
+      return;
+    }
     final search = _search;
     if (search != null) {
       if (search.low >= search.high) return _finish(now, search.low);
@@ -179,7 +187,7 @@ class _TextScaleFitState extends State<TextScaleFit> {
 
     final top = _ladder.length - 1;
     var search = _search;
-    if (_frozen) {
+    if (_frozen || budget <= 0) {
       search = null;
     } else if (search != null && search.budget != budget) {
       final grew = budget > search.budget;
