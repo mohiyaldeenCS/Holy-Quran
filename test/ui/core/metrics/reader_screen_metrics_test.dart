@@ -40,4 +40,24 @@ void main() {
       ),
     );
   });
+
+  // D-295 (1) names the foot band 69 and the padded player bar 88.
+  test('the foot at scale 1 is the band, and the band with the padded bar', () {
+    expect(ReaderScreenMetrics.pageFootHeight(playerBar: false), 69);
+    expect(ReaderScreenMetrics.pageFootHeight(playerBar: true), 69 + 88);
+  });
+
+  test('the header budget is half the column, less where the foot needs the '
+      'room, and negative where the foot alone is over half', () {
+    expect(ReaderScreenMetrics.pageHeaderBudget(842, playerBar: false), 421);
+    expect(ReaderScreenMetrics.pageHeaderBudget(542, playerBar: false), 271);
+    expect(
+      ReaderScreenMetrics.pageHeaderBudget(542, playerBar: true),
+      542 - 2 * 157,
+    );
+    expect(
+      ReaderScreenMetrics.pageHeaderBudget(300, playerBar: true),
+      isNegative,
+    );
+  });
 }
