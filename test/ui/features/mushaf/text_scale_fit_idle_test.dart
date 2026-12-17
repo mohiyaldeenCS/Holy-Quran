@@ -60,6 +60,11 @@ void main() {
 
   int copies() => find.byKey(key, skipOffstage: false).evaluate().length;
 
+  // The child in view comes first in the tree, the copy searched after it.
+  double inView(WidgetTester tester) => MediaQuery.textScalerOf(
+    find.byKey(key, skipOffstage: false).evaluate().first,
+  ).scale(1);
+
   for (final budget in [0.0, -40.0]) {
     testWidgets('a budget of ${budget.toInt()} leaves the cap at 1 at once, '
         'with no copy searched off screen', (tester) async {
@@ -85,6 +90,23 @@ void main() {
       expect(factor(tester), 1);
     });
   }
+
+  testWidgets('a budget spent while a search runs ends it at once: no copy '
+      'is left, and the cap is 1', (tester) async {
+    await open(tester, budget: 100);
+    await tester.pumpAndSettle();
+    expect(factor(tester), closeTo(1.65, 1e-9));
+
+    room.value = 155;
+    await tester.pump();
+    await tester.pump();
+    expect(copies(), 2, reason: 'a search must be running');
+
+    room.value = 0;
+    await tester.pump();
+    expect(copies(), 1);
+    expect(factor(tester), 1);
+  });
 
   for (final before in [true, false]) {
     testWidgets('covered by an opaque screen while it searches (begun '
@@ -117,6 +139,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 16));
       }
       expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(inView(tester), closeTo(1.65, 1e-9), reason: 'nothing advances');
 
       navigator.currentState!.pop();
       await tester.pumpAndSettle();
