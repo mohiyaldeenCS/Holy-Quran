@@ -12,9 +12,15 @@ import 'package:holyquran/ui/core/theme/tokens.g.dart';
 /// marker's place so the text keeps flowing, and shrunk rather than cut if it
 /// does not fit. Read as «صفحة n».
 final class PageMark extends StatelessWidget {
-  const PageMark({required this.page, super.key});
+  const PageMark({required this.page, super.key}) : _drawn = true;
+
+  /// Only read, not drawn: where the interface gives the number's place to
+  /// something else, the page is still named to a screen reader (AX-02,
+  /// D-300). It takes no room.
+  const PageMark.announced({required this.page, super.key}) : _drawn = false;
 
   final int page;
+  final bool _drawn;
 
   @override
   Widget build(BuildContext context) {
@@ -22,20 +28,22 @@ final class PageMark extends StatelessWidget {
     return Semantics(
       container: true,
       label: AppLocalizations.of(context).pageLabel(digits),
-      child: ExcludeSemantics(
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            digits,
-            maxLines: 1,
-            softWrap: false,
-            style: AppTextStyles.secondary.copyWith(
-              fontWeight: FontWeight.w600,
-              color: context.colors.accent,
+      child: !_drawn
+          ? const SizedBox.shrink()
+          : ExcludeSemantics(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  digits,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: AppTextStyles.secondary.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: context.colors.accent,
+                  ),
+                ),
+              ),
             ),
-          ),
-        ),
-      ),
     );
   }
 }

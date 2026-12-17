@@ -231,7 +231,7 @@ class _Reader extends StatelessWidget {
     final showReturn =
         viewModel.follow.showReturn && !viewModel.distractionFree;
     // In a short window the player bar takes the page number's place in the
-    // foot (D-298).
+    // foot (D-298); the number is still read (AX-02, D-300).
     final showMark = chrome && !(shortWindow && viewModel.showPlayerBar);
     return LayoutBuilder(
       builder: (context, constraints) => Column(
@@ -325,7 +325,9 @@ class _Reader extends StatelessWidget {
                           Padding(
                             padding: ReaderScreenMetrics.footerPadding,
                             child: PageMark(page: position.page),
-                          ),
+                          )
+                        else if (chrome)
+                          PageMark.announced(page: position.page),
                         if (viewModel.showPlayerBar)
                           Padding(
                             padding: ReaderScreenMetrics.playerBarPadding,

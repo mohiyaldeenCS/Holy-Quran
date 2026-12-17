@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:holyquran/l10n/app_localizations.dart';
+import 'package:holyquran/ui/core/l10n/arabic_digits.dart';
 import 'package:holyquran/ui/core/reader/page_mark.dart';
 import 'package:holyquran/ui/core/shell_chrome.dart';
 import 'package:holyquran/ui/core/widgets/ayah_toolbar.dart';
@@ -18,6 +19,7 @@ import 'package:holyquran/ui/features/mushaf/views/text_scale_fit.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../testing/fakes/fake_player_repository.dart';
+import '../bookmarks/gated_text_repository.dart';
 import 'mushaf_harness.dart';
 import 'recitation_fixture.dart';
 
@@ -53,13 +55,27 @@ void main() {
     double scale = 1,
     double top = 0,
     bool playing = false,
+    bool pristine = false,
+    bool loading = false,
   }) async {
     player = FakePlayerRepository();
     chrome = ShellChrome();
     addTearDown(chrome.dispose);
     shown = ValueNotifier(true);
     addTearDown(shown.dispose);
-    viewModel = rig.viewModel(address: ayahAt(2, 1), player: player);
+    // A model with no text is unavailable as it opens; one whose reads wait
+    // stays loading.
+    viewModel = pristine
+        ? MushafViewModel()
+        : loading
+        ? MushafViewModel(
+            text: GatedTextRepository(rig.text),
+            index: rig.index,
+            integrity: rig.integrity,
+            address: ayahAt(2, 1),
+            player: player,
+          )
+        : rig.viewModel(address: ayahAt(2, 1), player: player);
     addTearDown(viewModel.dispose);
     // The reader gives the shell back what it holds as it is removed, in a
     // frame of its own: that is done before the shell is disposed.
@@ -131,11 +147,21 @@ void main() {
   Finder tabBar() => find.byType(shell.TabBar);
   Finder text() => find.byType(MushafScrollView);
   Finder bar() => find.byType(ReaderPlayerBar);
-  // The page number of the foot; the text carries marks of its own where a
-  // page begins.
+  // The page number of the foot as it is drawn; the text carries marks of its
+  // own where a page begins.
   Finder mark() => find.descendant(
+    of: find.descendant(
+      of: find.byType(TextScaleFit).at(1),
+      matching: find.byType(PageMark),
+    ),
+    matching: find.byType(Text),
+  );
+  // The same number as a screen reader is given it, drawn or not.
+  Finder announced() => find.descendant(
     of: find.byType(TextScaleFit).at(1),
-    matching: find.byType(PageMark),
+    matching: find.bySemanticsLabel(
+      _l10n.pageLabel(arabicDigits(viewModel.position!.page)),
+    ),
   );
   Finder fit(int index) => find.byType(TextScaleFit).at(index);
 
@@ -323,6 +349,73 @@ void main() {
       expect(chrome.miniPlayerVisible, isTrue);
       expect(chrome.tabBarVisible, isFalse);
     });
+
+    testWidgets('the page number is still read while the player bar holds the '
+        'foot, and takes no room', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await open(tester, const Size(844, 390));
+      expect(mark(), findsOneWidget);
+      expect(announced(), findsOneWidget);
+      final under0 = tester.getSize(fit(1));
+
+      player.reach(recitationPlan(), ayahSegment(2, 1));
+      await tester.pumpAndSettle();
+
+      expect(bar(), findsOneWidget);
+      expect(mark(), findsNothing);
+      expect(announced(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      // The number's own padding is not laid out in its place: the foot is
+      // the bar's alone.
+      expect(
+        tester.getSize(fit(1)).height,
+        lessThan(under0.height + tester.getSize(bar()).height),
+      );
+
+      viewModel.setDistractionFree(true);
+      await tester.pumpAndSettle();
+      expect(announced(), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('a short window that is loading or unavailable holds nothing: '
+        'the tab bar shows', (tester) async {
+      await open(tester, const Size(844, 390), pristine: true);
+
+      expect(viewModel.status, ReaderStatus.unavailable);
+      expect(chrome.tabBarVisible, isTrue);
+      expect(tabBar(), findsOneWidget);
+    });
+
+    testWidgets('a short window while the text loads holds nothing', (
+      tester,
+    ) async {
+      await open(tester, const Size(844, 390), loading: true);
+
+      expect(viewModel.status, ReaderStatus.loading);
+      expect(chrome.tabBarVisible, isTrue);
+      expect(tabBar(), findsOneWidget);
+    });
+
+    testWidgets('a window that turns gives the tab bar back in portrait and '
+        'takes it again in landscape', (tester) async {
+      await open(tester, const Size(844, 390));
+      expect(chrome.tabBarVisible, isFalse);
+
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpAndSettle();
+      expect(chrome.tabBarVisible, isTrue);
+      expect(tabBar(), findsOneWidget);
+
+      tester.view.physicalSize = const Size(844, 390);
+      await tester.pumpAndSettle();
+      expect(chrome.tabBarVisible, isFalse);
+      expect(tabBar(), findsNothing);
+
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpAndSettle();
+      expect(chrome.tabBarVisible, isTrue);
+    });
   });
 
   group('in a window that is not short', () {
@@ -364,6 +457,16 @@ void main() {
         }
       }
     }
+
+    testWidgets('the page number is drawn and read once, with or without a '
+        'recitation', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await open(tester, const Size(390, 844), top: 24, playing: true);
+      expect(mark(), findsOneWidget);
+      expect(announced(), findsOneWidget);
+      expect(bar(), findsOneWidget);
+      semantics.dispose();
+    });
 
     testWidgets('leaving the reader keeps the tab bar', (tester) async {
       await open(tester, const Size(390, 844), top: 24);

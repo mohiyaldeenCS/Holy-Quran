@@ -428,7 +428,7 @@ void main() {
             .scale(1);
 
     testWidgets('without it the strip scrolls at 200% text', (tester) async {
-      await _pump(tester, two(fit: false), textScale: 2, width: 360);
+      await _pump(tester, two(fit: false), textScale: 2);
       expect(extent(tester), greaterThan(0));
       expect(scaleOf(tester), 2);
     });
@@ -451,7 +451,7 @@ void main() {
     }
 
     testWidgets('at the least scale nothing changes', (tester) async {
-      await _pump(tester, two(), width: 360);
+      await _pump(tester, two());
       expect(extent(tester), 0);
       expect(scaleOf(tester), 1);
     });

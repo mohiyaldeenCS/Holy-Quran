@@ -268,9 +268,7 @@ void main() {
       setReaderView(tester, const Size(360, readerHeight));
       final model = rig.viewModel(settings: FakeAppSettingsRepository());
       addTearDown(model.dispose);
-      await tester.pumpWidget(
-        readerApp(model, size: const Size(360, readerHeight)),
-      );
+      await tester.pumpWidget(readerApp(model));
       await tester.pumpAndSettle();
 
       expect(modeStrip(tester).maxScrollExtent, 0);
