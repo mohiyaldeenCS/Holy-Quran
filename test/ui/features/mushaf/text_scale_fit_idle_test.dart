@@ -1,11 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/ui/features/mushaf/views/text_scale_fit.dart';
 
-// When `TextScaleFit` (D-297) has nothing to search for it builds no copy and
-// asks for no frame: a budget at or below zero leaves the cap at 1 at once.
-// The child is as in text_scale_fit_test.dart: three lines of Ahem at 20, 60
-// a factor.
+// When `TextScaleFit` (D-297) has nothing to search for, or cannot search, it
+// builds no copy and asks for no frame: a budget at or below zero leaves the
+// cap at 1 at once, and a reader covered by another screen waits for it to
+// go. The child is as in text_scale_fit_test.dart: three lines of Ahem at 20,
+// 60 a factor.
 void main() {
   const system = 3.0;
   const key = ValueKey('child');
@@ -80,6 +83,46 @@ void main() {
         expect(copies(), 1, reason: 'frame $i');
       }
       expect(factor(tester), 1);
+    });
+  }
+
+  for (final before in [true, false]) {
+    testWidgets('covered by an opaque screen while it searches (begun '
+        '${before ? 'before' : 'after'} the screen came), it asks for no '
+        'frame, and ends at the right cap once the screen is gone', (
+      tester,
+    ) async {
+      await open(tester, budget: 100);
+      await tester.pumpAndSettle();
+      expect(factor(tester), closeTo(1.65, 1e-9));
+
+      if (before) {
+        room.value = 155;
+        await tester.pump();
+        await tester.pump();
+        expect(copies(), 2, reason: 'a search must be running');
+      }
+      unawaited(
+        navigator.currentState!.push(
+          PageRouteBuilder<void>(
+            pageBuilder: (_, _, _) => const SizedBox.expand(),
+            transitionDuration: Duration.zero,
+            reverseTransitionDuration: Duration.zero,
+          ),
+        ),
+      );
+      await tester.pump();
+      if (!before) room.value = 155;
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      navigator.currentState!.pop();
+      await tester.pumpAndSettle();
+      // 3 lines of 60 a factor: 2.55 is the last step under 155.
+      expect(factor(tester), closeTo(2.55, 1e-9));
+      expect(copies(), 1);
     });
   }
 }

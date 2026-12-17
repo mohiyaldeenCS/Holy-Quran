@@ -23,7 +23,9 @@ typedef _Search = ({int low, int high, double budget});
 /// child in view that no longer fits its budget with the inputs unchanged,
 /// because its content grew, starts a search down from the cap in force
 /// (D-299). Whatever else changes starts the search over. With a budget at or
-/// below zero the cap is 1 at once, with no search.
+/// below zero the cap is 1 at once, with no search; while another screen
+/// covers this one, which is then not laid out, the search waits, asking for
+/// no frame, until it is shown again.
 ///
 /// While the factor in use is above 1 [child] is held to the budget, so that no
 /// frame shows the page under half, and what does not fit is clipped, not
@@ -78,6 +80,8 @@ class _TextScaleFitState extends State<TextScaleFit> {
 
   _Inputs? _now;
   bool _scheduled = false;
+  // Off while another screen covers this one, which then is not laid out.
+  bool _active = true;
 
   // Held with a cap found for this width, system scale and basis.
   bool get _frozen => widget.hold && _found != null;
@@ -121,7 +125,7 @@ class _TextScaleFitState extends State<TextScaleFit> {
   void _afterFrame(Duration _) {
     _scheduled = false;
     final now = _now;
-    if (!mounted || now == null || _frozen) return;
+    if (!mounted || now == null || _frozen || !_active) return;
     final top = _ladder.length - 1;
     if (now.budget <= 0 && top > 0) {
       // As built: with no room above the least scale nothing larger fits.
@@ -163,6 +167,7 @@ class _TextScaleFitState extends State<TextScaleFit> {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
+    _active = TickerMode.valuesOf(context).enabled;
     final system = media.textScaler;
     final factor = system.scale(1);
     final budget = widget.budget;
