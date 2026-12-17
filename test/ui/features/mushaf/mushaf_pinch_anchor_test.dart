@@ -28,8 +28,7 @@ void main() {
   });
   tearDownAll(() async {
     rig.close();
-    expectNoOpenFilesUnder(root);
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   late MushafViewModel viewModel;

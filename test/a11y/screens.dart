@@ -17,6 +17,7 @@ import 'package:provider/provider.dart';
 
 import '../../testing/fakes/fake_app_settings_repository.dart';
 import '../../testing/fakes/fake_recitation_repository.dart';
+import '../../testing/open_files.dart';
 import '../../testing/test_app.dart';
 import '../ui/features/bookmarks/bookmarks_harness.dart';
 import '../ui/features/home/home_harness.dart';
@@ -49,8 +50,11 @@ final class A11yWorld {
   Future<void> close() async {
     fixture.close();
     rig.close();
-    await _root.delete(recursive: true);
-    await _readerRoot.delete(recursive: true);
+    try {
+      await deleteExpectingNoOpenFiles(_root);
+    } finally {
+      await deleteExpectingNoOpenFiles(_readerRoot);
+    }
   }
 
   Future<GoRouter> _more(

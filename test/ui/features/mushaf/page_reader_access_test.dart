@@ -61,8 +61,7 @@ void main() {
   });
   tearDownAll(() async {
     await rig.close();
-    expectNoOpenFilesUnder(root);
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   var disposed = false;

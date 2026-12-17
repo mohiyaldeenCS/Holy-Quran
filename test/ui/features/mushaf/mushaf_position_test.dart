@@ -30,8 +30,7 @@ void main() {
   });
   tearDownAll(() async {
     rig.close();
-    expectNoOpenFilesUnder(root);
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   QuranAddress at(int surah, int ayah) => QuranAddress('hafs', surah, ayah);

@@ -57,8 +57,7 @@ void main() {
   tearDownAll(() async {
     surahs.close();
     await pages.close();
-    expectNoOpenFilesUnder(root);
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   Future<GoRouter> pumpApp(

@@ -78,8 +78,7 @@ void main() {
   });
   tearDownAll(() async {
     rig.close();
-    expectNoOpenFilesUnder(root);
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   setUp(_extras.clear);

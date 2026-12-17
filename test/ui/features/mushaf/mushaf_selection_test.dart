@@ -25,8 +25,7 @@ void main() {
   });
   tearDownAll(() async {
     rig.close();
-    expectNoOpenFilesUnder(root);
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   final ayah = QuranAddress('hafs', 2, 2);

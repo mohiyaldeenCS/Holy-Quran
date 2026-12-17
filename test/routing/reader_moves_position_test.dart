@@ -65,8 +65,7 @@ void main() {
   tearDownAll(() async {
     surahs.close();
     await packs.close();
-    expectNoOpenFilesUnder(root);
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   // The pages pack's own division: page p holds the ayat 2p-1 and 2p of the

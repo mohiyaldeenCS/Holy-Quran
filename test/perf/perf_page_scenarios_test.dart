@@ -19,8 +19,7 @@ void main() {
   });
   tearDownAll(() async {
     await rig.close();
-    expectNoOpenFilesUnder(root);
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   testWidgets('every swipe turns the page it asks for, forward then back', (

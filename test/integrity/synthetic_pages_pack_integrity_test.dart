@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import '../../testing/open_files.dart';
 import '../../testing/packs/hqpath_flat.dart';
 import '../../testing/packs/synthetic_pack.dart';
 import '../../testing/packs/synthetic_pages_manifest.dart';
@@ -51,7 +52,7 @@ void main() {
     text = await buildSyntheticPack(root, surahs: _textSurahs());
     valid = await buildSyntheticPagesPack(root, digests: text.surahSha256);
   });
-  tearDownAll(() => root.delete(recursive: true));
+  tearDownAll(() => deleteExpectingNoOpenFiles(root));
 
   definePagesPackIntegritySuite(
     'a synthetic pages pack',

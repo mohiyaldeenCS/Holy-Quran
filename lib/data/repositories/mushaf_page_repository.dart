@@ -340,6 +340,7 @@ final class _OpenPack {
   Future<Result<_OpenPart>> _open(int index) async {
     final entry = layout.parts[index];
     final path = '${_pack.directory}/${entry.file}';
+    if (_closed) return Failure(_closedBeforeOpen(path));
     PagesPackDatabase? database;
     try {
       final String? hash;
@@ -351,7 +352,7 @@ final class _OpenPack {
       if (hash != entry.sha256) {
         throw FileHashMismatch(_pack.directory, entry.file);
       }
-      if (_closed) throw PackInconsistent(path, 'was closed before it opened');
+      if (_closed) throw _closedBeforeOpen(path);
       final opened = database = PagesPackDatabase.open(
         path,
         formatVersion: _pack.manifest.formatVersion,
@@ -365,6 +366,10 @@ final class _OpenPack {
         Ok(:final value) => value,
         Failure(:final error) => throw error,
       };
+      // Closing closed the database but could not stop this open: end it
+      // here, closing the database again, without a report about a pack no
+      // longer in use.
+      if (_closed) throw _closedBeforeOpen(path);
       if (_integrityOf(id) is IntegrityMissing) {
         _report(id, const IntegrityOk(), _pack.version);
       }
@@ -376,6 +381,9 @@ final class _OpenPack {
     }
   }
 
+  static PackFailure _closedBeforeOpen(String path) =>
+      PackInconsistent(path, 'was closed before it opened');
+
   Future<void> close() async {
     _closed = true;
     final parts = [..._parts.nonNulls];
@@ -383,6 +391,8 @@ final class _OpenPack {
     for (final database in _databases) {
       database.close();
     }
+    // A part still being hashed holds its file until the hash returns, so
+    // wait for every open in flight: nothing is open once close() returns.
     for (final part in parts) {
       if (await part case Ok(:final value)) value.database.close();
     }

@@ -57,8 +57,7 @@ void main() {
   });
   tearDownAll(() async {
     await rig.close();
-    expectNoOpenFilesUnder(root);
-    await root.delete(recursive: true);
+    await deleteExpectingNoOpenFiles(root);
   });
 
   // [wholeSurah] is a plan of whole surahs: no ayah is heard, so the reader

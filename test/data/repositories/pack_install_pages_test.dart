@@ -18,6 +18,7 @@ import 'package:holyquran/domain/models/installed_pack.dart';
 import 'package:holyquran/domain/models/pack_manifest.dart';
 import 'package:holyquran/utils/result.dart';
 
+import '../../../testing/open_files.dart';
 import '../../../testing/packs/synthetic_pages_manifest.dart';
 import '../../../testing/packs/synthetic_pages_pack.dart';
 
@@ -138,7 +139,7 @@ void main() {
     await buildSyntheticPagesPack(served, version: 3, changed: {9});
   });
 
-  tearDownAll(() => temp.delete(recursive: true));
+  tearDownAll(() => deleteExpectingNoOpenFiles(temp));
 
   setUp(() async {
     support = await Directory('${temp.path}/support-${supports++}').create();
