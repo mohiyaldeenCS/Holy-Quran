@@ -8,7 +8,7 @@ corrected first.
 
 | | |
 | --- | --- |
-| Updated | 2026-12-16 (lead cycle 30) |
+| Updated | 2026-12-17 (lead cycle 31) |
 | Phase | 1 — opened before Gate 0's content items by the owner (D-099). Phase 0's engineering is merged |
 | Stream A — app | Phase 1 runs as the 40 tasks of `docs/plans/PHASE1.md`. **All 40 merged** (P1-35 as #91, 2026-11-09), of which 20 are partial (P1-12, P1-14, P1-15, P1-17, P1-22 to P1-34, P1-36, P1-37, P1-40). The composition root is wired (#72, D-151). **A local test copy with real text runs on the owner's phone (`HANDOFF.md` section 0); no real content is in `main` or any APK built from it** |
 | Stream B — content | In progress, by the planning session and the owner |
@@ -440,6 +440,13 @@ Stream B: the owner is extracting book 466. B0.11 (the pack pipeline) is on `mai
 **Owner's delegation, 2026-12-14 (D-240).** A local session does every step listed for the owner in #130 except money and app stores. Done: `tafsir-ziydia-unsigned` is a public pre-release. The two identity gaps are settled: the identity's `ProgressBar` while a recitation pack downloads; `ModeChips`' selected pattern (`primary-soft` fill and `check`) on the chosen reciter card.
 
 **Zaydi tafsir packs, 2026-12-14 (D-225): built.** The local session built the six linked books on the owner's machine (183, 276, 440, 471, 473, 514; version 1, unsigned, verifier and integrity suite passed) and put their files in the draft Release `tafsir-ziydia-unsigned`; rebuilt the same day with surah-level commentary shown (D-226), so 90% to 97% of each book ships. Next for the lead, after the D-224 (2) fix: `tools/release/tafsir.sh`, one signed Release per book, the six in the catalogue, the `first-use-tafsir` role, an APK (D-225 (5)).
+
+**Lead cycle 31, 2026-12-17 (autonomous lead, D-203).** Ledger at the start: $729.15 of $799 spent ($8 reserved); the lead's own cap $15.
+- **Merged #270** (cycle 30's records; main now carries D-293 to D-298).
+- **#271 D-297** (`agent/d297-text-scale-ladder`; build 49942610388, main merge 49950903790): review 49956318925 NOT READY (no must-fix; the header's correct climb left the page box 115 of 271 px at 360×640 ×2/×3 with a recitation, two assertions loosened; rotating in distraction-free reset the cap and clipped the band; mid-search re-seed untested), audit 49956360872 CONFORMS. Lead decision **D-299** (header budget min(½ column, column − 2 × F₁); hold freezes height only; a child that grew searches down). Fix 49958507298 (page box 169 of 336 px; assertions restored; 8459 passed; known gap: a few clipped frames during a search after a rotation in distraction-free). Final review 49967256941 and audit 49967295785 running.
+- **#272 D-296** (`agent/d296-hold-mini-player`, build 49943114085, 8459 passed): waits for #271's merge, then a main merge, review and audit.
+- **#273 D-298** (`agent/d298-surah-short-window`, built on #271's branch by 49956448198; `ShellChrome` ignores holds after dispose; text keeps half of the area under the header in every measured case; 4 golden images change): run 49967361478 merges #271's fix and applies D-299 (1) to surah mode. Then CI goldens (look at every image), review, audit.
+- **`agent/apk-pin-0.8.0`** (49956521370): pin 0.8.0 build 11; merge main and review after the features, then `apk-0.8.0`.
 
 **Lead cycle 30, 2026-12-16 (autonomous lead, D-203).** Ledger at the start: $704.98 of $799 spent; the lead's own cap $15.
 - Closed #268 (cycle 29's records, behind main by 12); this records branch carries its commits and **merges origin/main at the cycle's end, so the next cycle merges it first**.
