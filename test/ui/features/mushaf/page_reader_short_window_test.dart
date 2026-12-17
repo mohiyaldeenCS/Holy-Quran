@@ -405,6 +405,41 @@ void main() {
       expect(bar(), findsNothing);
     });
 
+    testWidgets('a heard ayah without a surah name draws no bar and leaves '
+        'the mini player shown (D-296)', (tester) async {
+      await open(tester, const Size(844, 390), mini: true);
+
+      final plan = recitationPlan();
+      player.publish(plan);
+      player.reach(plan, ayahSegment(999, 1));
+      await tester.pumpAndSettle();
+
+      expect(model.playerSurahName, isNull);
+      expect(model.holdsPlayer, isFalse);
+      expect(chrome.miniPlayerVisible, isTrue);
+      expect(find.byType(MiniPlayer), findsOneWidget);
+      expect(bar(), findsNothing);
+    });
+
+    testWidgets('a plan of whole surahs published over a plan with ayah '
+        'boundaries gives the mini player back before any segment', (
+      tester,
+    ) async {
+      await open(tester, const Size(844, 390), mini: true);
+
+      player.publish(recitationPlan());
+      await tester.pumpAndSettle();
+      expect(model.holdsPlayer, isTrue);
+      expect(chrome.miniPlayerVisible, isFalse);
+
+      player.publish(recitationPlan(boundaries: false));
+      await tester.pumpAndSettle();
+      expect(model.holdsPlayer, isFalse);
+      expect(chrome.miniPlayerVisible, isTrue);
+      expect(find.byType(MiniPlayer), findsOneWidget);
+      expect(bar(), findsNothing);
+    });
+
     testWidgets('a hand-over to a queued plan keeps the mini player hidden '
         'and the bar drawn in every step', (tester) async {
       await open(tester, const Size(844, 390), playing: true, mini: true);

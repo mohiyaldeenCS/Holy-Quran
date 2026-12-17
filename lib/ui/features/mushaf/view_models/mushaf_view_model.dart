@@ -217,11 +217,16 @@ final class MushafViewModel extends ChangeNotifier {
   bool get hasPlayerBar =>
       status == ReaderStatus.ready && playerSurahName != null;
 
-  /// Whether the reader holds the player while it has a ready text and a
+  /// Whether the reader holds the player: it has a ready text and a
   /// recitation with ayah boundaries runs, from its plan's publication to its
-  /// stop (D-296): the shell's mini player is hidden, and the bar is drawn
-  /// once [hasPlayerBar].
-  bool get holdsPlayer => status == ReaderStatus.ready && follow.running;
+  /// stop (D-296). The shell's mini player is hidden only while the reader
+  /// will draw the bar ([hasPlayerBar]) or no ayah is heard yet; a heard ayah
+  /// without a surah name draws no bar, so the mini player stays (identity
+  /// audit 49979161111 on D-296).
+  bool get holdsPlayer =>
+      status == ReaderStatus.ready &&
+      follow.running &&
+      (playerSurahName != null || follow.heard == null);
 
   /// Whether the player bar is drawn: the distraction-free state and stand
   /// mode hide it with the rest of the interface.

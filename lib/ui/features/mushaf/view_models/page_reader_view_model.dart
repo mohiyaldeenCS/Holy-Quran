@@ -274,11 +274,16 @@ class PageReaderViewModel extends ChangeNotifier {
   bool get hasPlayerBar =>
       _status == PageReaderStatus.ready && playerSurahName != null;
 
-  /// Whether the reader holds the player while it is shown with a ready text
-  /// and a recitation with ayah boundaries runs, from its plan's publication
-  /// to its stop (D-296): the shell's mini player is hidden, and the bar is
-  /// drawn once [hasPlayerBar].
-  bool get holdsPlayer => _status == PageReaderStatus.ready && follow.running;
+  /// Whether the reader holds the player: it has a ready text and a
+  /// recitation with ayah boundaries runs, from its plan's publication to its
+  /// stop (D-296). The shell's mini player is hidden only while the reader
+  /// will draw the bar ([hasPlayerBar]) or no ayah is heard yet; a heard ayah
+  /// without a surah name draws no bar, so the mini player stays (identity
+  /// audit 49979161111 on D-296).
+  bool get holdsPlayer =>
+      _status == PageReaderStatus.ready &&
+      follow.running &&
+      (playerSurahName != null || follow.heard == null);
 
   /// Whether the player bar is drawn: the distraction-free state hides it
   /// with the rest of the interface.

@@ -115,6 +115,24 @@ void main() {
     expect(find.byType(ReaderPlayerBar), findsNothing);
   });
 
+  testWidgets('a heard ayah without a surah name draws no bar and leaves the '
+      'mini player shown (D-296)', (tester) async {
+    setReaderView(tester);
+    final viewModel = reader();
+    await tester.pumpWidget(readerApp(viewModel, chrome: chrome));
+    await tester.pumpAndSettle();
+
+    final plan = recitationPlan();
+    player.publish(plan);
+    player.reach(plan, ayahSegment(999, 1));
+    await tester.pumpAndSettle();
+
+    expect(viewModel.playerSurahName, isNull);
+    expect(viewModel.holdsPlayer, isFalse);
+    expect(chrome.miniPlayerVisible, isTrue);
+    expect(find.byType(ReaderPlayerBar), findsNothing);
+  });
+
   testWidgets('readers stacked over each other keep them hidden until the '
       'last lets go', (tester) async {
     setReaderView(tester);
