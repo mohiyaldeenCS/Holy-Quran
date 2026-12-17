@@ -47,6 +47,7 @@ class PageReaderStage extends StatelessWidget {
         TextScaleFit(
           maxHeight: constraints.maxHeight,
           basis: viewModel.hasPlayerBar,
+          hold: viewModel.distractionFree,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,

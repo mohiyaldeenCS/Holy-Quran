@@ -223,6 +223,7 @@ class _Reader extends StatelessWidget {
           // leaves the page no room (D-293).
           TextScaleFit(
             maxHeight: constraints.maxHeight,
+            hold: viewModel.distractionFree,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,

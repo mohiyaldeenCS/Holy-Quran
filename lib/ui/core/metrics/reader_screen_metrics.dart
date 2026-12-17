@@ -112,10 +112,10 @@ abstract final class ReaderScreenMetrics {
   /// stands in the foot band. An engineering value, not a drawn one.
   static const double pageShortHeight = 538;
 
-  /// How much further than the proportion says each try goes while a text
-  /// scale is capped to fit, so that the search ends in a few frames: heights
-  /// grow in jumps as text wraps. An engineering choice, not a drawn value.
-  static const double scaleFitStep = 0.97;
+  /// The distance between two steps of the ladder of text scale factors the
+  /// cap is found on: 1, then steps of this, up to the system factor as the
+  /// top step (D-297). An engineering choice, not a drawn value.
+  static const double scaleFitRung = 0.05;
 
   /// The player bar under the reader, `margin: 0 16px 20px`
   /// (`Screens.dc.html` l.88, the paper reader with tajweed colours, the bar
