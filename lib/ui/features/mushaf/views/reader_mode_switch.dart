@@ -18,6 +18,8 @@ import 'package:provider/provider.dart';
 /// a new destination: the reader it opens saves nothing (D-106).
 ///
 /// The identity draws no icon for the modes; the chips name them in words.
+/// Both stand in the width at any system text scale, their scale capped as
+/// the tab bar's labels are (D-300).
 class ReaderModeSwitch extends StatelessWidget {
   const ReaderModeSwitch({required this.mode, required this.ayah, super.key});
 
@@ -57,6 +59,7 @@ class ReaderModeSwitch extends StatelessWidget {
         label: l10n.readerModeGroup,
         options: [l10n.displayModeSurah, l10n.displayModePage],
         selectedIndex: mode.index,
+        fitWidth: true,
         onChanged: (index) => _choose(context, ReaderMode.values[index]),
       ),
     );

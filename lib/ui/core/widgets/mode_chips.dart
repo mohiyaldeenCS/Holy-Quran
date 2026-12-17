@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter/widgets.dart' hide Icon;
 
@@ -23,6 +25,9 @@ const double _gap = 6;
 // ModeChips in index.jsx: <Icon name="check" size={16} />.
 const double _checkSize = 16;
 
+// .qk-chip: border 1px solid (Container adds it to the padding, below).
+const double _borderWidth = 1;
+
 // .qk-chip: font-size 15px; font-weight 500; .is-on: font-weight 600. No line
 // height is set, so it is the font's own (CSS `normal`); the style does not
 // inherit, so the ambient body line height cannot reach it.
@@ -45,12 +50,18 @@ const TextStyle _labelStyle = TextStyle(
 /// out the rest. The strip is 48 high: the chips' 40 and the 4 above and
 /// below that hold their hit area. At rest its first chip is flush with its
 /// start, so the caller places it on the content edge.
+///
+/// With [fitWidth] the chips' text scale is capped to the largest factor,
+/// never below 1, at which all of them stand in the strip's width without
+/// scrolling (D-300, as the tab bar caps its labels, D-293); the strip still
+/// scrolls where even the least scale does not fit.
 class ModeChips extends StatelessWidget {
   const ModeChips({
     required this.label,
     required this.options,
     required this.selectedIndex,
     required this.onChanged,
+    this.fitWidth = false,
     super.key,
   }) : assert(selectedIndex >= 0 && selectedIndex < options.length);
 
@@ -58,6 +69,7 @@ class ModeChips extends StatelessWidget {
   final List<String> options;
   final int selectedIndex;
   final ValueChanged<int> onChanged;
+  final bool fitWidth;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -67,26 +79,71 @@ class ModeChips extends StatelessWidget {
     label: label,
     child: ClipRect(
       clipper: const _OutsetClipper(),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.none,
-        child: Row(
-          spacing: AppSpacing.space2,
-          children: [
-            for (final (index, option) in options.indexed)
-              RevealOnFocus(
-                child: _RevealWhenSelected(
-                  selected: index == selectedIndex,
-                  child: _Chip(
-                    label: option,
-                    selected: index == selectedIndex,
-                    onTap: () => onChanged(index),
-                  ),
+      child: fitWidth
+          ? LayoutBuilder(
+              builder: (context, constraints) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: _fittingScaler(context, constraints.maxWidth),
                 ),
+                child: _strip(),
               ),
-          ],
+            )
+          : _strip(),
+    ),
+  );
+
+  // The chips' words at the least text scale are what scales; their padding,
+  // border, check mark and gaps do not. The selected chip carries the check
+  // and the heavier weight.
+  TextScaler _fittingScaler(BuildContext context, double width) {
+    final bold = MediaQuery.boldTextOf(context);
+    var fixed = AppSpacing.space2 * (options.length - 1);
+    var words = 0.0;
+    for (final (index, option) in options.indexed) {
+      final selected = index == selectedIndex;
+      fixed += 2 * (AppSpacing.space4 + _borderWidth);
+      if (selected) fixed += _checkSize + _gap;
+      final painter = TextPainter(
+        text: TextSpan(
+          text: option,
+          style: _labelStyle.copyWith(
+            fontWeight: bold
+                ? FontWeight.bold
+                : selected
+                ? FontWeight.w600
+                : null,
+          ),
         ),
-      ),
+        textDirection: Directionality.of(context),
+        locale: Localizations.maybeLocaleOf(context),
+        maxLines: 1,
+      )..layout();
+      words += painter.width;
+      painter.dispose();
+    }
+    final fit = words == 0 ? double.infinity : (width - fixed) / words;
+    return MediaQuery.textScalerOf(context)
+        .clamp(maxScaleFactor: math.max(1, fit));
+  }
+
+  Widget _strip() => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    clipBehavior: Clip.none,
+    child: Row(
+      spacing: AppSpacing.space2,
+      children: [
+        for (final (index, option) in options.indexed)
+          RevealOnFocus(
+            child: _RevealWhenSelected(
+              selected: index == selectedIndex,
+              child: _Chip(
+                label: option,
+                selected: index == selectedIndex,
+                onTap: () => onChanged(index),
+              ),
+            ),
+          ),
+      ],
     ),
   );
 }

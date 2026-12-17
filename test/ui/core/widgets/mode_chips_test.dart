@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart' hide Icon;
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -29,6 +29,7 @@ Future<void> _pump(
   double textScale = 1,
   double width = 360,
   bool disableAnimations = false,
+  bool boldText = false,
 }) async {
   tester.view
     ..physicalSize = Size(width, 800)
@@ -42,6 +43,7 @@ Future<void> _pump(
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(textScale),
             disableAnimations: disableAnimations,
+            boldText: boldText,
           ),
           child: child,
         ),
@@ -405,6 +407,88 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(_scroll(tester).pixels, 0);
+    });
+  });
+
+  group('fitWidth caps the text scale so the chips stand in the width '
+      '(D-300)', () {
+    Widget two({bool fit = true}) => ModeChips(
+      label: 'نص تجريبي',
+      options: const ['نص تجريبي أول', 'نص تجريبي ثان'],
+      selectedIndex: 0,
+      onChanged: (_) {},
+      fitWidth: fit,
+    );
+
+    double extent(WidgetTester tester) => tester
+        .state<ScrollableState>(find.byType(Scrollable))
+        .position
+        .maxScrollExtent;
+
+    double scaleOf(WidgetTester tester) =>
+        MediaQuery.textScalerOf(tester.element(find.byType(Text).first))
+            .scale(1);
+
+    testWidgets('without it the strip scrolls at 200% text', (tester) async {
+      await _pump(tester, two(fit: false), textScale: 2);
+      expect(extent(tester), greaterThan(0));
+      expect(scaleOf(tester), 2);
+    });
+
+    for (final width in [390.0, 360.0]) {
+      for (final scale in [2.0, 3.0]) {
+        testWidgets('${width.toInt()} wide at x$scale: nothing scrolls, the '
+            'scale is capped between 1 and the system one', (tester) async {
+          await _pump(tester, two(), textScale: scale, width: width);
+          expect(extent(tester), lessThanOrEqualTo(0.01));
+          // The cap is the largest that fits, not a smaller one.
+          expect(
+            tester.getSize(find.byType(Row).first).width,
+            greaterThan(width - 2),
+          );
+          expect(scaleOf(tester), inExclusiveRange(1, scale));
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+
+    for (final width in [390.0, 360.0]) {
+      for (final scale in [2.0, 3.0]) {
+        testWidgets('${width.toInt()} wide at x$scale with bold text: the '
+            'bold words are what is measured, nothing scrolls and the '
+            'labels are whole', (tester) async {
+          await _pump(
+            tester,
+            two(),
+            textScale: scale,
+            width: width,
+            boldText: true,
+          );
+          expect(extent(tester), lessThanOrEqualTo(0.01));
+          for (final label in ['نص تجريبي أول', 'نص تجريبي ثان']) {
+            final paragraph = tester.renderObject<RenderParagraph>(
+              find.text(label),
+            );
+            expect(paragraph.didExceedMaxLines, isFalse);
+            expect(paragraph.size.width, lessThanOrEqualTo(width));
+          }
+          expect(scaleOf(tester), inExclusiveRange(1, scale));
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+
+    testWidgets('at the least scale nothing changes', (tester) async {
+      await _pump(tester, two());
+      expect(extent(tester), 0);
+      expect(scaleOf(tester), 1);
+    });
+
+    testWidgets('never goes below 1: where even that does not fit, the strip '
+        'scrolls as before', (tester) async {
+      await _pump(tester, two(), textScale: 3, width: 150);
+      expect(scaleOf(tester), 1);
+      expect(extent(tester), greaterThan(0));
     });
   });
 }
