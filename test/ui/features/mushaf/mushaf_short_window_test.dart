@@ -208,15 +208,13 @@ void main() {
               '${footScale.toStringAsFixed(2)}',
             );
             expect(textHeight, greaterThan(0));
-            // A foot already at factor 1 may take more than the half; above
-            // 1 it is held to it.
-            if (footScale > 1) {
-              expect(
-                textHeight,
-                greaterThanOrEqualTo(under0 / 2 - 0.5),
-                reason: 'text $textHeight of $under0',
-              );
-            }
+            // The header leaves the foot room (D-299) and the foot is held to
+            // half of what lies under the header, so the text keeps its half.
+            expect(
+              textHeight,
+              greaterThanOrEqualTo(under0 / 2 - 0.5),
+              reason: 'text $textHeight of $under0',
+            );
             expect(footScale, inInclusiveRange(1, scale));
             expect(scaleIn(tester, fit(0)), inInclusiveRange(1, scale));
 
@@ -328,39 +326,42 @@ void main() {
   });
 
   group('in a window that is not short', () {
-    for (final scale in [1.0, 2.0]) {
-      for (final playing in [false, true]) {
-        testWidgets('390x844, text scale $scale, '
+    const portraits = [
+      (Size(390, 844), [1.0, 2.0], [false, true]),
+      (Size(360, 640), [2.0, 3.0], [true]),
+    ];
+    for (final (size, scales, recitations) in portraits) {
+      for (final scale in scales) {
+        for (final playing in recitations) {
+          testWidgets(
+            '${size.width.toInt()}x${size.height.toInt()}, text scale $scale, '
             '${playing ? 'with' : 'without'} a recitation: the tab bar stays, '
             'the page number stays under the player bar, the text keeps '
-            'its half', (tester) async {
-          await open(
-            tester,
-            const Size(390, 844),
-            scale: scale,
-            top: 24,
-            playing: playing,
-          );
+            'its half',
+            (tester) async {
+              await open(tester, size, scale: scale, top: 24, playing: playing);
 
-          expect(tester.takeException(), isNull);
-          expect(chrome.tabBarVisible, isTrue);
-          expect(tabBar(), findsOneWidget);
-          expect(mark(), findsOneWidget);
-          expect(bar(), playing ? findsOneWidget : findsNothing);
+              expect(tester.takeException(), isNull);
+              expect(chrome.tabBarVisible, isTrue);
+              expect(tabBar(), findsOneWidget);
+              expect(mark(), findsOneWidget);
+              expect(bar(), playing ? findsOneWidget : findsNothing);
 
-          final textHeight = tester.getSize(text()).height;
-          final under0 = under(tester);
-          rows.add(
-            '390x844 | 24 | $scale | ${playing ? 'yes' : 'no'} | '
-            '${column(tester).height.toStringAsFixed(1)} | '
-            '${tester.getSize(fit(0)).height.toStringAsFixed(1)} | '
-            '${tester.getSize(fit(1)).height.toStringAsFixed(1)} | '
-            '${textHeight.toStringAsFixed(1)} | '
-            '${(textHeight / under0).toStringAsFixed(2)} | '
-            '${scaleIn(tester, fit(1)).toStringAsFixed(2)}',
+              final textHeight = tester.getSize(text()).height;
+              final under0 = under(tester);
+              rows.add(
+                '${size.width.toInt()}x${size.height.toInt()} | 24 | $scale | ${playing ? 'yes' : 'no'} | '
+                '${column(tester).height.toStringAsFixed(1)} | '
+                '${tester.getSize(fit(0)).height.toStringAsFixed(1)} | '
+                '${tester.getSize(fit(1)).height.toStringAsFixed(1)} | '
+                '${textHeight.toStringAsFixed(1)} | '
+                '${(textHeight / under0).toStringAsFixed(2)} | '
+                '${scaleIn(tester, fit(1)).toStringAsFixed(2)}',
+              );
+              expect(textHeight, greaterThanOrEqualTo(under0 / 2 - 0.5));
+            },
           );
-          expect(textHeight, greaterThanOrEqualTo(under0 / 2 - 0.5));
-        });
+        }
       }
     }
 

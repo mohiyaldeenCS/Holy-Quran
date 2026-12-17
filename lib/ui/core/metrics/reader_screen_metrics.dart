@@ -122,10 +122,26 @@ abstract final class ReaderScreenMetrics {
   /// box keeps half the stage whenever it can. Negative where the foot alone
   /// is more than half the column: the header then stays at 1.
   static double pageHeaderBudget(double column, {required bool playerBar}) =>
-      math.min(
-        column * (1 - pageBoxMinShare),
-        column - 2 * pageFootHeight(playerBar: playerBar),
-      );
+      _headerBudget(column, pageFootHeight(playerBar: playerBar));
+
+  /// The height of the surah reader's foot at text scale 1 (D-299): the page
+  /// number's line within its padding, and, with a [playerBar], the player
+  /// bar within its own. The player bar is counted with the number although
+  /// a short window shows it in the number's place (D-298): the larger foot
+  /// is the safe one.
+  static double surahFootHeight({required bool playerBar}) =>
+      footerPadding.vertical +
+      AppTextStyles.secondary.fontSize! * AppTextStyles.secondary.height! +
+      (playerBar ? playerBarPadding.vertical + ReaderPlayerBar.minHeight : 0);
+
+  /// What the surah reader's header may take above its height at text scale
+  /// 1 in a [column] (D-299), as [pageHeaderBudget] does for the page reader,
+  /// with the surah reader's foot.
+  static double surahHeaderBudget(double column, {required bool playerBar}) =>
+      _headerBudget(column, surahFootHeight(playerBar: playerBar));
+
+  static double _headerBudget(double column, double foot) =>
+      math.min(column * (1 - pageBoxMinShare), column - 2 * foot);
 
   /// The height of the window, under the status bar, below which the page
   /// reader is short (D-295): 538 = header 132 + tab bar 92 + 2 × (foot band

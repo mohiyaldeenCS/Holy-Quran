@@ -237,10 +237,14 @@ class _Reader extends StatelessWidget {
       builder: (context, constraints) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // The header, held to half the column at most, so that it never
-          // leaves the text no room (D-293).
+          // The header, held to half the column at most and to what leaves
+          // the foot room, so that it never leaves the text none (D-299).
           TextScaleFit(
             maxHeight: constraints.maxHeight,
+            budget: ReaderScreenMetrics.surahHeaderBudget(
+              constraints.maxHeight,
+              playerBar: viewModel.hasPlayerBar,
+            ),
             hold: viewModel.distractionFree,
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -308,6 +312,9 @@ class _Reader extends StatelessWidget {
                   // tree, their children come and go with the state.
                   TextScaleFit(
                     maxHeight: area.maxHeight,
+                    budget:
+                        area.maxHeight *
+                        (1 - ReaderScreenMetrics.pageBoxMinShare),
                     basis: viewModel.hasPlayerBar,
                     hold: viewModel.distractionFree,
                     child: Column(
