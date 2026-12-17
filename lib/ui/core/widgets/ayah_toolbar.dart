@@ -43,6 +43,10 @@ final class AyahToolbar extends StatelessWidget {
   final VoidCallback? onUndo;
   final String? notice;
 
+  /// The height of the toolbar without a notice: its targets,
+  /// [AppSizes.targetMin] high, inside the selection frame on both sides.
+  static const double height = AppSizes.targetMin + 2 * _frame;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;

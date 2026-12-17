@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/data/repositories/quran_text_repository.dart';
 import 'package:holyquran/domain/models/edition_map.dart';
 import 'package:holyquran/domain/models/mark_span.dart';
+import 'package:holyquran/domain/models/pack_integrity.dart';
 import 'package:holyquran/domain/models/pack_manifest.dart';
 import 'package:holyquran/domain/models/pack_text.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
@@ -346,5 +347,39 @@ void main() {
     await viewModel.open.execute();
 
     expect(viewModel.anchor, same(anchor));
+  });
+
+  test('a reader shown again does not save the ayah it was asked to open at '
+      'a second time', () async {
+    final positions = FakeReadingPositionRepository();
+    final viewModel = rig.viewModel(
+      address: at(2, 5),
+      savesOpening: true,
+      positions: positions,
+    );
+    addTearDown(viewModel.dispose);
+    await viewModel.open.execute();
+    expect(positions.saved, [at(2, 5)]);
+
+    // Another reader moves the position on; this one follows it.
+    await positions.save(at(3, 1));
+    await pumpEventQueue();
+    expect(viewModel.anchor, at(3, 1));
+
+    // The pack stops serving and serves again: the reader is shown again, no
+    // other reader saved meanwhile, and the address it was asked for is the
+    // one it reopens at.
+    addTearDown(
+      () => rig.integrity.report(MushafRig.packId, const IntegrityOk()),
+    );
+    rig.integrity.report(MushafRig.packId, const IntegrityRepairing());
+    await pumpEventQueue();
+    expect(viewModel.status, ReaderStatus.unavailable);
+    rig.integrity.report(MushafRig.packId, const IntegrityOk());
+    await viewModel.open.execute();
+
+    expect(viewModel.anchor, at(2, 5));
+    expect(positions.saved, [at(2, 5), at(3, 1)]);
+    expect(positions.last, at(3, 1));
   });
 }

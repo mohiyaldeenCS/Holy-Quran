@@ -39,6 +39,19 @@ abstract final class ReaderScreenMetrics {
     bottom: 10,
   );
 
+  /// The page reader's foot band, under the page (D-292): sides `space-3`,
+  /// top `space-2`, and below it `padding-bottom: 10px`, the footer's
+  /// (`Screens.dc.html` l.87). The boards draw no page-mode reader: the sides
+  /// and top are readings from the tokens, as the toolbar's room is
+  /// ([toolbarPadding]).
+  static const EdgeInsetsDirectional pageFootPadding =
+      EdgeInsetsDirectional.fromSTEB(
+        AppSpacing.space3,
+        AppSpacing.space2,
+        AppSpacing.space3,
+        10,
+      );
+
   /// A surah's header and its text, each inset by the column's sides and
   /// followed by the gap between the column's parts (`Screens.dc.html`,
   /// `gap: 22px`); the gap after the text, before the next surah's header,
@@ -73,15 +86,36 @@ abstract final class ReaderScreenMetrics {
   /// draws no note mark.
   static const double noteMarkGap = AppSpacing.space1;
 
-  /// Where the ayah toolbar floats over the text: `space-3` from the edges of
-  /// the reading area. The boards draw no toolbar (PRD §7.6 names it
-  /// described, not drawn), so this is a reading from the tokens.
+  /// Where the ayah toolbar floats over the text in surah mode: `space-3`
+  /// from the edges of the reading area. The boards draw no toolbar (PRD §7.6
+  /// names it described, not drawn), so this is a reading from the tokens.
   static const EdgeInsets toolbarPadding = EdgeInsets.all(AppSpacing.space3);
 
   /// How far down the screen the surah that a pinch anchors in is taken to
   /// be: the middle, as the fingers of a pinch usually are. An engineering
   /// choice, not a drawn value.
   static const double pinchFocus = 0.5;
+
+  /// The least share of the height under the page reader's header that the
+  /// page box keeps: the foot band and the player bar at the system text
+  /// scale are held to the rest, by capping their text scale (D-293). The
+  /// header itself is held to the rest of the reader's column the same way,
+  /// so that it never leaves the page no room. An engineering choice, not a
+  /// drawn value.
+  static const double pageBoxMinShare = 0.5;
+
+  /// The height of the window, under the status bar, below which the page
+  /// reader is short (D-295): 538 = header 132 + tab bar 92 + 2 × (foot band
+  /// 69 + padded player bar 88), at text scale 1 and with no insets. Under
+  /// it the page box cannot keep its half with the tab bar and the player
+  /// bar under the foot, so the tab bar is held hidden and the player bar
+  /// stands in the foot band. An engineering value, not a drawn one.
+  static const double pageShortHeight = 538;
+
+  /// How much further than the proportion says each try goes while a text
+  /// scale is capped to fit, so that the search ends in a few frames: heights
+  /// grow in jumps as text wraps. An engineering choice, not a drawn value.
+  static const double scaleFitStep = 0.97;
 
   /// The player bar under the reader, `margin: 0 16px 20px`
   /// (`Screens.dc.html` l.88, the paper reader with tajweed colours, the bar

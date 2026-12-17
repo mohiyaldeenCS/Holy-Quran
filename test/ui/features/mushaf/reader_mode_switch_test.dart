@@ -14,6 +14,7 @@ import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.
 import 'package:holyquran/ui/features/mushaf/view_models/reader_mode_view_model.dart';
 import 'package:holyquran/ui/features/mushaf/views/mushaf_screen.dart';
 import 'package:holyquran/ui/features/mushaf/views/page_reader_screen.dart';
+import 'package:holyquran/ui/features/mushaf/views/reader_mode_switch.dart';
 import 'package:holyquran/utils/result.dart';
 import 'package:provider/provider.dart';
 
@@ -25,6 +26,9 @@ import 'page_reader_rig.dart';
 final _l10n = lookupAppLocalizations(const Locale('ar'));
 
 QuranAddress _at(int surah, int ayah) => QuranAddress('hafs', surah, ayah);
+
+// The extras the stub routes were given, in order.
+final _extras = <Object?>[];
 
 // The mode switch of RD-04 in both readers: the other mode opens at the ayah
 // in view, and the choice is remembered.
@@ -40,6 +44,8 @@ void main() {
     rig.close();
     await root.delete(recursive: true);
   });
+
+  setUp(_extras.clear);
 
   Finder chip(String label) =>
       find.descendant(of: find.byType(ModeChips), matching: find.text(label));
@@ -59,6 +65,7 @@ void main() {
           path: path,
           builder: (context, state) {
             went.add(state.uri.path);
+            _extras.add(state.extra);
             // A going to the tab itself says that it wants the surah reader.
             if (state.uri.path == Routes.mushaf) {
               expect(state.extra, Routes.surahReaderExtra);
@@ -130,6 +137,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(went, [Routes.mushafPageOf(first)]);
+      // The switch keeps the place: the reader it opens saves no position.
+      expect(_extras, [Routes.keepsPlaceExtra]);
       expect(settings.readerMode, ReaderMode.page);
     });
 
@@ -142,6 +151,27 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(went, [Routes.mushafPageOf(_at(2, 3))]);
+    });
+
+    testWidgets('with no ayah known, page mode opens the first page, still '
+        'keeping the place', (tester) async {
+      final went = <String>[];
+      final router = routerOf(
+        Provider<ReaderModeViewModel?>.value(
+          value: ReaderModeViewModel(FakeAppSettingsRepository()),
+          child: const ReaderModeSwitch(mode: ReaderMode.surah, ayah: null),
+        ),
+        went,
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(readerRouterApp(router));
+      await tester.pumpAndSettle();
+
+      await tester.tap(chip(_l10n.displayModePage));
+      await tester.pumpAndSettle();
+
+      expect(went, [Routes.mushafPage(1)]);
+      expect(_extras, [Routes.keepsPlaceExtra]);
     });
 
     testWidgets('the chip of the mode shown does nothing', (tester) async {
@@ -240,6 +270,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(went, [Routes.mushafRead(_at(1, 1))]);
+      expect(_extras, [Routes.keepsPlaceExtra]);
       expect(settings.readerMode, ReaderMode.surah);
     });
 

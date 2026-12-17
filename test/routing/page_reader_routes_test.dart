@@ -8,6 +8,7 @@ import 'package:holyquran/data/repositories/mushaf_page_repository.dart';
 import 'package:holyquran/data/repositories/quran_index_repository.dart';
 import 'package:holyquran/data/repositories/reading_position_repository.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
+import 'package:holyquran/domain/models/reader_mode.dart';
 import 'package:holyquran/routing/router.dart';
 import 'package:holyquran/routing/routes.dart';
 import 'package:holyquran/routing/routes/home_routes.dart';
@@ -46,6 +47,7 @@ void main() {
     String location, {
     bool withPages = true,
     ReadingPositionRepository? positions,
+    ReaderMode readerMode = ReaderMode.surah,
   }) async {
     tester.view
       ..physicalSize = pageReaderPhone
@@ -68,7 +70,7 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider<AppSettingsRepository>.value(
-            value: FakeAppSettingsRepository(),
+            value: FakeAppSettingsRepository(readerMode: readerMode),
           ),
           Provider<QuranIndexRepository>.value(value: rig.index),
           if (positions != null)
@@ -140,14 +142,31 @@ void main() {
   testWidgets('turning a page saves the first ayah of the page turned to, so '
       'that the tab reopens there (RD-12)', (tester) async {
     final positions = FakeReadingPositionRepository();
-    await pumpApp(tester, Routes.mushafPage(1), positions: positions);
+    await pumpApp(
+      tester,
+      Routes.mushaf,
+      positions: positions,
+      readerMode: ReaderMode.page,
+    );
     final model = modelOf(tester);
     await loaded(tester, model);
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    // The tab's own reader opened the first page: no one asked for it.
     expect(positions.saved, isEmpty);
 
     model.turnTo(3);
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pumpAndSettle();
+
+    expect(positions.saved, [QuranAddress('hafs', 1, 5)]);
+  });
+
+  testWidgets('a link to a page saves that page\'s first ayah as the '
+      'position, once', (tester) async {
+    final positions = FakeReadingPositionRepository();
+    await pumpApp(tester, Routes.mushafPage(3), positions: positions);
+    await loaded(tester, modelOf(tester));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
 
     expect(positions.saved, [QuranAddress('hafs', 1, 5)]);
   });

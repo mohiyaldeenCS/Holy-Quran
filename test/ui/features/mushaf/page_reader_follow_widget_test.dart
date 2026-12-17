@@ -47,9 +47,10 @@ void main() {
     WidgetTester tester, {
     int page = 5,
     bool reduceMotion = false,
+    Size size = pageReaderPhone,
   }) async {
     tester.view
-      ..physicalSize = pageReaderPhone
+      ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     model = PageReaderViewModel(pages: pack, page: page, player: player);
@@ -111,7 +112,9 @@ void main() {
   double deckPage(WidgetTester tester) =>
       tester.widget<PageView>(find.byType(PageView)).controller!.page!;
 
-  Finder returnButton() => find.text(_l10n.returnToRecitation);
+  // The foot lays the way back out always and shows it while it is offered
+  // (D-292), so it is found by being touchable.
+  Finder returnButton() => find.text(_l10n.returnToRecitation).hitTestable();
 
   Future<void> turnByHand(WidgetTester tester, double dx) async {
     await tester.fling(pages.first, Offset(dx, 0), 1000);
@@ -119,6 +122,36 @@ void main() {
   }
 
   group('the recited ayah (SY-01)', () {
+    testWidgets('on the last ayah of a page, at 360x640, has its rectangles '
+        'inside the visible box', (tester) async {
+      // Two lines at the very foot of the page.
+      const foot = [
+        PageBox(left: 20000, right: 300000, top: 30000, bottom: 15000),
+        PageBox(left: 20000, right: 150000, top: 15000, bottom: 0),
+      ];
+      pack.spanResults[5] = Ok([
+        AyahSpan(address: ayah(1), boxes: [firstAyahBox]),
+        AyahSpan(address: ayah(9), boxes: foot),
+      ]);
+      pack.pages[ayah(9)] = const Ok(5);
+      await open(tester, size: const Size(360, 640));
+
+      await reach(tester, 9);
+
+      final painted = recited(tester).boxes;
+      expect(painted, foot);
+      final c = camera(tester);
+      final visible = Offset.zero & c.viewport;
+      expect(visible.height, greaterThan(0));
+      for (final box in painted) {
+        final rect = c.rectOf(box);
+        expect(rect.top, greaterThanOrEqualTo(visible.top - 1e-6));
+        expect(rect.bottom, lessThanOrEqualTo(visible.bottom + 1e-6));
+        expect(rect.left, greaterThanOrEqualTo(visible.left - 1e-6));
+        expect(rect.right, lessThanOrEqualTo(visible.right + 1e-6));
+      }
+    });
+
     testWidgets('is painted from its rectangles, and cleared at the end', (
       tester,
     ) async {
@@ -325,19 +358,27 @@ void main() {
       expect(returnButton(), findsOneWidget);
     });
 
-    testWidgets('the way back sits above the selected ayah\'s toolbar', (
+    testWidgets('a selected ayah\'s toolbar takes the way back\'s place in '
+        'the foot, which gives it back when the selection ends', (
       tester,
     ) async {
       await open(tester);
       await reach(tester, 1);
       await turnByHand(tester, 300);
       await turnByHand(tester, -300);
+      final foot = tester.getRect(find.byKey(const ValueKey('foot')));
+      final button = tester.getRect(find.text(_l10n.returnToRecitation));
+
       model.select(ayah(1));
       await tester.pumpAndSettle();
+      expect(returnButton(), findsNothing);
+      expect(find.byType(AyahToolbar), findsOneWidget);
+      expect(tester.getRect(find.byKey(const ValueKey('foot'))), foot);
 
-      final button = tester.getRect(returnButton());
-      final toolbar = tester.getRect(find.byType(AyahToolbar));
-      expect(button.bottom, lessThanOrEqualTo(toolbar.top));
+      model.clearSelection();
+      await tester.pumpAndSettle();
+      expect(returnButton(), findsOneWidget);
+      expect(tester.getRect(find.text(_l10n.returnToRecitation)), button);
     });
   });
 

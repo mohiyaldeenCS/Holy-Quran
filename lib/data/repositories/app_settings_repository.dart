@@ -48,6 +48,31 @@ abstract class AppSettingsRepository extends ChangeNotifier {
   Future<Result<void>> setKeepScreenAwake(bool keepAwake);
   Future<Result<void>> setSurahTextScale(double scale);
   Future<Result<void>> setReaderMode(ReaderMode mode);
+
+  final _readerModeChoice = ValueNotifier<ReaderMode?>(null);
+
+  /// The reader mode chosen last in this run of the app, even when it could
+  /// not be stored (D-282); null while none was chosen. Listeners hear of
+  /// every choice at once, before the write is done.
+  ValueListenable<ReaderMode?> get readerModeChoice => _readerModeChoice;
+
+  /// The reader mode in force (`RD-04`): the one chosen last in this run,
+  /// else the one stored in [readerMode].
+  ReaderMode get readerModeInForce => _readerModeChoice.value ?? readerMode;
+
+  /// Puts [mode] in force at once, then stores it. A write that fails leaves
+  /// the stored mode as it was, so the next run uses that one, and [mode]
+  /// stays in force for the rest of this run.
+  Future<Result<void>> chooseReaderMode(ReaderMode mode) {
+    _readerModeChoice.value = mode;
+    return setReaderMode(mode);
+  }
+
+  @override
+  void dispose() {
+    _readerModeChoice.dispose();
+    super.dispose();
+  }
 }
 
 /// [AppSettingsRepository] over the user database's settings.
