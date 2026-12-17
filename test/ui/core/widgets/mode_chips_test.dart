@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart' hide Icon;
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -29,6 +29,7 @@ Future<void> _pump(
   double textScale = 1,
   double width = 360,
   bool disableAnimations = false,
+  bool boldText = false,
 }) async {
   tester.view
     ..physicalSize = Size(width, 800)
@@ -42,6 +43,7 @@ Future<void> _pump(
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(textScale),
             disableAnimations: disableAnimations,
+            boldText: boldText,
           ),
           child: child,
         ),
@@ -444,6 +446,32 @@ void main() {
             tester.getSize(find.byType(Row).first).width,
             greaterThan(width - 2),
           );
+          expect(scaleOf(tester), inExclusiveRange(1, scale));
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+
+    for (final width in [390.0, 360.0]) {
+      for (final scale in [2.0, 3.0]) {
+        testWidgets('${width.toInt()} wide at x$scale with bold text: the '
+            'bold words are what is measured, nothing scrolls and the '
+            'labels are whole', (tester) async {
+          await _pump(
+            tester,
+            two(),
+            textScale: scale,
+            width: width,
+            boldText: true,
+          );
+          expect(extent(tester), lessThanOrEqualTo(0.01));
+          for (final label in ['نص تجريبي أول', 'نص تجريبي ثان']) {
+            final paragraph = tester.renderObject<RenderParagraph>(
+              find.text(label),
+            );
+            expect(paragraph.didExceedMaxLines, isFalse);
+            expect(paragraph.size.width, lessThanOrEqualTo(width));
+          }
           expect(scaleOf(tester), inExclusiveRange(1, scale));
           expect(tester.takeException(), isNull);
         });

@@ -12,15 +12,9 @@ import 'package:holyquran/ui/core/theme/tokens.g.dart';
 /// marker's place so the text keeps flowing, and shrunk rather than cut if it
 /// does not fit. Read as «صفحة n».
 final class PageMark extends StatelessWidget {
-  const PageMark({required this.page, super.key}) : _drawn = true;
-
-  /// Only read, not drawn: where the interface gives the number's place to
-  /// something else, the page is still named to a screen reader (AX-02,
-  /// D-300). It takes no room.
-  const PageMark.announced({required this.page, super.key}) : _drawn = false;
+  const PageMark({required this.page, super.key});
 
   final int page;
-  final bool _drawn;
 
   @override
   Widget build(BuildContext context) {
@@ -28,22 +22,40 @@ final class PageMark extends StatelessWidget {
     return Semantics(
       container: true,
       label: AppLocalizations.of(context).pageLabel(digits),
-      child: !_drawn
-          ? const SizedBox.shrink()
-          : ExcludeSemantics(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  digits,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: AppTextStyles.secondary.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: context.colors.accent,
-                  ),
-                ),
-              ),
+      child: ExcludeSemantics(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            digits,
+            maxLines: 1,
+            softWrap: false,
+            style: AppTextStyles.secondary.copyWith(
+              fontWeight: FontWeight.w600,
+              color: context.colors.accent,
             ),
+          ),
+        ),
+      ),
     );
   }
+}
+
+/// The page's name, read and not drawn, over the [child] that has taken the
+/// number's place (AX-02, D-300). It is a node of its own with the area of
+/// the [child], because a node with no area is dropped from the semantics
+/// tree. The [child] is a node under it, so that what it says is not merged
+/// into the page's name and its own nodes stay reachable by themselves. It
+/// adds no room and draws nothing.
+final class PageAnnounced extends StatelessWidget {
+  const PageAnnounced({required this.page, required this.child, super.key});
+
+  final int page;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    label: AppLocalizations.of(context).pageLabel(arabicDigits(page)),
+    child: Semantics(container: true, child: child),
+  );
 }

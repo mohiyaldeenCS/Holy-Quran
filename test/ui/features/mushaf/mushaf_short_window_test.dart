@@ -156,12 +156,10 @@ void main() {
     ),
     matching: find.byType(Text),
   );
-  // The same number as a screen reader is given it, drawn or not.
-  Finder announced() => find.descendant(
-    of: find.byType(TextScaleFit).at(1),
-    matching: find.bySemanticsLabel(
-      _l10n.pageLabel(arabicDigits(viewModel.position!.page)),
-    ),
+  // The same number as a screen reader is given it, drawn or not: a node of
+  // the semantics tree, which drops one that has no area.
+  SemanticsFinder announced() => find.semantics.byLabel(
+    _l10n.pageLabel(arabicDigits(viewModel.position!.page)),
   );
   Finder fit(int index) => find.byType(TextScaleFit).at(index);
 

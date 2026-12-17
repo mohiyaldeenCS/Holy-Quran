@@ -220,6 +220,20 @@ class _Reader extends StatelessWidget {
     );
   }
 
+  // Where it holds the page number's place, the bar is the page's name for a
+  // screen reader (AX-02, D-300).
+  Widget _playerBar(QuranPosition? named) {
+    final bar = Padding(
+      padding: ReaderScreenMetrics.playerBarPadding,
+      child: RecitationPlayerBar(
+        follow: viewModel.follow,
+        surah: viewModel.playerSurahName!,
+        onStandMode: () => viewModel.setStandMode(true),
+      ),
+    );
+    return named == null ? bar : PageAnnounced(page: named.page, child: bar);
+  }
+
   @override
   Widget build(BuildContext context) {
     final name = viewModel.positionSurahName;
@@ -325,18 +339,9 @@ class _Reader extends StatelessWidget {
                           Padding(
                             padding: ReaderScreenMetrics.footerPadding,
                             child: PageMark(page: position.page),
-                          )
-                        else if (chrome)
-                          PageMark.announced(page: position.page),
-                        if (viewModel.showPlayerBar)
-                          Padding(
-                            padding: ReaderScreenMetrics.playerBarPadding,
-                            child: RecitationPlayerBar(
-                              follow: viewModel.follow,
-                              surah: viewModel.playerSurahName!,
-                              onStandMode: () => viewModel.setStandMode(true),
-                            ),
                           ),
+                        if (viewModel.showPlayerBar)
+                          _playerBar(chrome && !showMark ? position : null),
                       ],
                     ),
                   ),
