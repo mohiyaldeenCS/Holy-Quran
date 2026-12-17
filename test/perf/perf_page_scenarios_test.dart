@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../integration_test/perf/page_scenarios.dart' as scenarios;
+import '../../testing/open_files.dart';
 import '../ui/features/mushaf/page_reader_rig.dart';
 
 // The page-turn scenario of the harness on the synthetic pages pack, so that
@@ -18,6 +19,7 @@ void main() {
   });
   tearDownAll(() async {
     await rig.close();
+    expectNoOpenFilesUnder(root);
     await root.delete(recursive: true);
   });
 

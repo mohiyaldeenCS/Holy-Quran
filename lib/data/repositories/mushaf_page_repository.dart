@@ -306,6 +306,11 @@ final class _OpenPack {
   final Future<Result<VerifiedPack>> _check;
   final List<Future<Result<_OpenPart>>?> _parts;
 
+  // Every database opened, so that closing reaches a part still being
+  // opened, whose file the part's own future cannot yet hand over.
+  final _databases = <PagesPackDatabase>[];
+  bool _closed = false;
+
   String get id => _pack.id;
   String get riwaya => _pack.manifest.riwaya!;
   PagesLayout get layout => _pack.manifest.pagesLayout;
@@ -346,10 +351,12 @@ final class _OpenPack {
       if (hash != entry.sha256) {
         throw FileHashMismatch(_pack.directory, entry.file);
       }
+      if (_closed) throw PackInconsistent(path, 'was closed before it opened');
       final opened = database = PagesPackDatabase.open(
         path,
         formatVersion: _pack.manifest.formatVersion,
       );
+      _databases.add(opened);
       opened.check(entry, index + 1, layout);
       final shared = opened.part().shared;
       final table = switch (await Isolate.run(
@@ -364,14 +371,18 @@ final class _OpenPack {
       return Ok(_OpenPart(path, opened, table));
     } on PackFailure catch (failure) {
       database?.close();
-      _report(id, IntegrityFailed(failure), _pack.version);
+      if (!_closed) _report(id, IntegrityFailed(failure), _pack.version);
       return Failure(failure);
     }
   }
 
   Future<void> close() async {
+    _closed = true;
     final parts = [..._parts.nonNulls];
     _parts.fillRange(0, _parts.length, null);
+    for (final database in _databases) {
+      database.close();
+    }
     for (final part in parts) {
       if (await part case Ok(:final value)) value.database.close();
     }

@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/ui/core/reader/reader_block.dart';
 import 'package:holyquran/ui/core/reader/reader_text_scale.dart';
@@ -11,6 +10,7 @@ import 'package:holyquran/ui/core/widgets/surah_header.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
 
 import '../../../../testing/fakes/fake_app_settings_repository.dart';
+import '../../../../testing/open_files.dart';
 import 'mushaf_harness.dart';
 
 typedef _Marker = ({int surah, int ayah, Offset center, double lineHeight});
@@ -28,6 +28,7 @@ void main() {
   });
   tearDownAll(() async {
     rig.close();
+    expectNoOpenFilesUnder(root);
     await root.delete(recursive: true);
   });
 

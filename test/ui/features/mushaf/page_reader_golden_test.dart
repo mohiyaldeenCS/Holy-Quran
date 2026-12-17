@@ -14,6 +14,7 @@ import 'package:holyquran/utils/result.dart';
 import '../../../../testing/fakes/fake_bookmark_repository.dart';
 import '../../../../testing/fakes/fake_category_repository.dart';
 import '../../../../testing/fakes/fake_player_repository.dart';
+import '../../../../testing/open_files.dart';
 import 'page_reader_rig.dart';
 import 'page_reader_touch_rig.dart';
 import 'recitation_fixture.dart';
@@ -38,6 +39,7 @@ void main() {
   });
   tearDownAll(() async {
     await rig.close();
+    expectNoOpenFilesUnder(root);
     await root.delete(recursive: true);
   });
 

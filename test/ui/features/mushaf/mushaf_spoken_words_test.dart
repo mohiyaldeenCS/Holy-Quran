@@ -18,6 +18,7 @@ import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart'
 import 'package:holyquran/utils/result.dart';
 
 import '../../../../testing/fakes/fake_player_repository.dart';
+import '../../../../testing/open_files.dart';
 import '../../core/reader/reader_fixture.dart';
 import 'mushaf_harness.dart';
 import 'recitation_fixture.dart';
@@ -37,6 +38,7 @@ void main() {
   });
   tearDownAll(() async {
     rig.close();
+    expectNoOpenFilesUnder(root);
     await root.delete(recursive: true);
   });
 

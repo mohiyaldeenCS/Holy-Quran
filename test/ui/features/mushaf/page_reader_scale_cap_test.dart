@@ -16,6 +16,7 @@ import 'package:holyquran/ui/features/mushaf/views/page_reader_stage.dart';
 import 'package:holyquran/ui/features/mushaf/views/text_scale_fit.dart';
 
 import '../../../../testing/fakes/fake_player_repository.dart';
+import '../../../../testing/open_files.dart';
 import 'page_reader_rig.dart';
 import 'page_reader_touch_rig.dart';
 import 'recitation_fixture.dart';
@@ -38,6 +39,7 @@ void main() {
   });
   tearDownAll(() async {
     await rig.close();
+    expectNoOpenFilesUnder(root);
     await root.delete(recursive: true);
   });
 

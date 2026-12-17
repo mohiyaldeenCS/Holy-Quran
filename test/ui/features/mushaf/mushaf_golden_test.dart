@@ -5,12 +5,12 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:holyquran/domain/models/quran_address.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/mushaf_view_model.dart';
 
 import '../../../../testing/fakes/fake_player_repository.dart';
+import '../../../../testing/open_files.dart';
 import 'mushaf_harness.dart';
 import 'recitation_fixture.dart';
 
@@ -31,6 +31,7 @@ void main() {
   });
   tearDownAll(() async {
     rig.close();
+    expectNoOpenFilesUnder(root);
     await root.delete(recursive: true);
   });
 

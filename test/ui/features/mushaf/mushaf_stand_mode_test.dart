@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-
 import 'package:holyquran/domain/models/pack_integrity.dart';
 import 'package:holyquran/domain/models/playback_rules.dart';
 import 'package:holyquran/domain/models/reading_theme.dart';
@@ -26,6 +25,7 @@ import '../../../../testing/fakes/fake_app_settings_repository.dart';
 import '../../../../testing/fakes/fake_keep_awake_repository.dart';
 import '../../../../testing/fakes/fake_player_repository.dart';
 import '../../../../testing/golden.dart';
+import '../../../../testing/open_files.dart';
 import 'mushaf_harness.dart';
 import 'recitation_fixture.dart';
 
@@ -41,6 +41,7 @@ void main() {
   });
   tearDownAll(() async {
     rig.close();
+    expectNoOpenFilesUnder(root);
     await root.delete(recursive: true);
   });
 

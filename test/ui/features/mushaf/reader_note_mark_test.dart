@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:holyquran/domain/models/bookmark.dart';
 import 'package:holyquran/domain/models/note.dart';
 import 'package:holyquran/domain/models/quran_address.dart';
@@ -15,6 +14,7 @@ import 'package:holyquran/ui/features/mushaf/view_models/reader_notes.dart';
 import '../../../../testing/fakes/fake_bookmark_repository.dart';
 import '../../../../testing/fakes/fake_category_repository.dart';
 import '../../../../testing/fakes/fake_note_repository.dart';
+import '../../../../testing/open_files.dart';
 import 'mushaf_harness.dart';
 
 QuranAddress _at(int ayah) => QuranAddress('hafs', 2, ayah);
@@ -41,6 +41,7 @@ void main() {
   });
   tearDownAll(() async {
     rig.close();
+    expectNoOpenFilesUnder(root);
     await root.delete(recursive: true);
   });
 

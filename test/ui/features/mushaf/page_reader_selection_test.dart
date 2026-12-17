@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:holyquran/ui/core/widgets/ayah_toolbar.dart';
 import 'package:holyquran/ui/features/mushaf/view_models/page_reader_view_model.dart';
 
+import '../../../../testing/open_files.dart';
 import 'mushaf_harness.dart';
 import 'page_reader_rig.dart';
 import 'page_reader_touch_rig.dart';
@@ -26,6 +27,7 @@ void main() {
   });
   tearDownAll(() async {
     await rig.close();
+    expectNoOpenFilesUnder(root);
     await root.delete(recursive: true);
   });
 
