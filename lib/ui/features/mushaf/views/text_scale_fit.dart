@@ -1,10 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:holyquran/ui/core/metrics/reader_screen_metrics.dart';
 
-// Steps are sums of a rung with no exact binary form, so 1.15 is stored as
-// 1.1500000000000001 and would not count as at most 1.15.
-const _stepTolerance = 1e-9;
-
 typedef _Basis = ({double width, double system, Object? basis});
 typedef _Inputs = ({double width, double system, Object? basis, double budget});
 typedef _Search = ({int low, int high, double budget});
@@ -105,7 +101,7 @@ class _TextScaleFitState extends State<TextScaleFit> {
   // The largest step not above [cap], null for the top step.
   int? _stepAtMost(double cap) {
     final index = _ladder.lastIndexWhere(
-      (step) => step <= cap + _stepTolerance,
+      (step) => step <= cap + ReaderScreenMetrics.scaleFitStepTolerance,
     );
     return index < 0 || index == _ladder.length - 1 ? null : index;
   }

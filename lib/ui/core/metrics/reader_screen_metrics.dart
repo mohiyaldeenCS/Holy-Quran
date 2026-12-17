@@ -156,6 +156,12 @@ abstract final class ReaderScreenMetrics {
   /// top step (D-297). An engineering choice, not a drawn value.
   static const double scaleFitRung = 0.05;
 
+  /// How far above a cap a step of that ladder may stand and still count as at
+  /// most the cap: steps are sums of a rung with no exact binary form, so 1.15
+  /// is stored as 1.1500000000000001 (D-297). An engineering value, not a
+  /// drawn one.
+  static const double scaleFitStepTolerance = 1e-9;
+
   /// The player bar under the reader, `margin: 0 16px 20px`
   /// (`Screens.dc.html` l.88, the paper reader with tajweed colours, the bar
   /// `height: 68px`).
