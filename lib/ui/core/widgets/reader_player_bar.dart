@@ -69,6 +69,9 @@ class ReaderPlayerBar extends StatelessWidget {
   final VoidCallback? onNext;
   final VoidCallback? onStandMode;
 
+  /// The bar's height at text scale 1, which grows with larger text.
+  static const double minHeight = _minHeight;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);

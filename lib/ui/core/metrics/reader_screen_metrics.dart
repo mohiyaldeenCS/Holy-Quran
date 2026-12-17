@@ -1,7 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/painting.dart';
 
 import 'package:holyquran/ui/core/metrics/reader_metrics.dart';
 import 'package:holyquran/ui/core/theme/tokens.g.dart';
+import 'package:holyquran/ui/core/widgets/ayah_toolbar.dart';
+import 'package:holyquran/ui/core/widgets/reader_player_bar.dart';
 
 /// Surah-mode reader screen metrics the boards draw that are not tokens
 /// (docs/DESIGN_SYSTEM.md, "Metrics that are not tokens"). The text column's
@@ -99,10 +103,29 @@ abstract final class ReaderScreenMetrics {
   /// The least share of the height under the page reader's header that the
   /// page box keeps: the foot band and the player bar at the system text
   /// scale are held to the rest, by capping their text scale (D-293). The
-  /// header itself is held to the rest of the reader's column the same way,
-  /// so that it never leaves the page no room. An engineering choice, not a
-  /// drawn value.
+  /// header itself is held to this share of the reader's column the same way,
+  /// and to what leaves the foot room (D-299), so that it never leaves the
+  /// page none. An engineering choice, not a drawn value.
   static const double pageBoxMinShare = 0.5;
+
+  /// The height of the page reader's foot at text scale 1 (D-299): the foot
+  /// band, the height of the tallest thing it holds, the ayah toolbar, within
+  /// its padding, and, with a [playerBar], the player bar within its own.
+  static double pageFootHeight({required bool playerBar}) =>
+      pageFootPadding.vertical +
+      AyahToolbar.height +
+      (playerBar ? playerBarPadding.vertical + ReaderPlayerBar.minHeight : 0);
+
+  /// What the page reader's header may take above its height at text scale 1
+  /// in a [column] (D-299): [pageBoxMinShare] of it away, and never so much
+  /// that twice the foot at scale 1 does not fit under it, so that the page
+  /// box keeps half the stage whenever it can. Negative where the foot alone
+  /// is more than half the column: the header then stays at 1.
+  static double pageHeaderBudget(double column, {required bool playerBar}) =>
+      math.min(
+        column * (1 - pageBoxMinShare),
+        column - 2 * pageFootHeight(playerBar: playerBar),
+      );
 
   /// The height of the window, under the status bar, below which the page
   /// reader is short (D-295): 538 = header 132 + tab bar 92 + 2 × (foot band
@@ -112,10 +135,10 @@ abstract final class ReaderScreenMetrics {
   /// stands in the foot band. An engineering value, not a drawn one.
   static const double pageShortHeight = 538;
 
-  /// How much further than the proportion says each try goes while a text
-  /// scale is capped to fit, so that the search ends in a few frames: heights
-  /// grow in jumps as text wraps. An engineering choice, not a drawn value.
-  static const double scaleFitStep = 0.97;
+  /// The distance between two steps of the ladder of text scale factors the
+  /// cap is found on: 1, then steps of this, up to the system factor as the
+  /// top step (D-297). An engineering choice, not a drawn value.
+  static const double scaleFitRung = 0.05;
 
   /// The player bar under the reader, `margin: 0 16px 20px`
   /// (`Screens.dc.html` l.88, the paper reader with tajweed colours, the bar
